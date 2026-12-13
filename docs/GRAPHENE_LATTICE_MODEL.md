@@ -76,23 +76,23 @@ The preferred extraction boundary is now `GrapheneDB::put_extraction()`, documen
 
 ## Lattice inspection
 
-Applications can inspect durable lattice topology directly:
+For storage-independent research queries, use the explicit C++ API:
 
 ```cpp
-std::vector<uint32_t> neighbors = db.lattice_neighbors(node_id, max_hops);
+auto nearby = db.lattice_neighborhood(node_id, NeighborhoodKind::Geometric, max_hops);
+auto connected = db.lattice_neighborhood(node_id, NeighborhoodKind::Bonded, max_hops);
+auto outgoing = db.lattice_neighborhood(node_id, NeighborhoodKind::DirectedBonded, max_hops);
 ```
 
-The API respects snapshot visibility within the current uncompacted process
-epoch. Deleted nodes and their incident bonds disappear from current results,
-while an older snapshot can still see them until compaction. Compaction writes
-only the current visible state, so historical snapshots are not durable across
-compaction/reopen in this RC.
+- Geometric: traverses occupied same-layer hex cells, irrespective of edge records.
+- Bonded: traverses actual visible Sigma, Pi, VanDerWaals, Defect and Synthetic bonds in either direction, including cross-layer bonds.
+- DirectedBonded: traverses the same bonds only from source to destination.
 
-The CLI exposes the same view:
+All modes return sorted distinct reachable node IDs within the requested number of hops, excluding the starting node. Zero hops, unknown or invisible start nodes, invalid modes and future snapshots return empty results. Unoccupied coordinates do not bridge geometric paths. Ordinary non-lattice edges do not participate in bonded traversal. These modes are independent of physical lattice storage settings.
 
-```bash
-graphenedb_cli neighbors <path> <dim> <node-id> [max-hops]
-```
+An optional fourth argument selects a snapshot. Historical geometric queries reconstruct a retained coordinate view; bonded queries filter the stored adjacency by snapshot visibility. Deleted nodes and their incident bonds disappear from current results, and reusing a coordinate does not change a retained older view. Historical records may be discarded by compaction or reopen; this API does not introduce durable historical MVCC.
+
+The original `db.lattice_neighbors(node_id, max_hops)` and CLI `neighbors` command remain compatibility APIs. They retain their pre-existing storage-dependent behavior: dense mode walks geometric neighbors and sparse mode walks explicit bonds. New mathematical workloads should use the explicit API. The C ABI and HTTP/CLI interfaces are unchanged in this iteration.
 
 ## TSV import
 
