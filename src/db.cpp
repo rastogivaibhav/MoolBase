@@ -2184,6 +2184,70 @@ std::vector<uint32_t> GrapheneDB::lattice_neighbors(uint32_t node_id, uint32_t m
   return out;
 }
 
+std::vector<uint32_t> GrapheneDB::lattice_neighborhood(uint32_t node_id, NeighborhoodKind kind, uint32_t max_hops, uint64_t snap) const {
+  std::shared_lock lock(impl_->mu);
+  if (!impl_->open || max_hops == 0) return {};
+  const uint64_t current = impl_->version - 1;
+  if (snap == kInfVersion) snap = current;
+  if (snap > current || node_id >= impl_->nodes.size() ||
+      !visible_node(impl_->nodes[node_id], snap) || !impl_->nodes[node_id].lattice)
+    return {};
+  if (kind != NeighborhoodKind::Geometric && kind != NeighborhoodKind::Bonded &&
+      kind != NeighborhoodKind::DirectedBonded) return {};
+
+  // The live coordinate map only describes the current snapshot. For older
+  // retained snapshots reconstruct the coordinate view once, so deletion and
+  // coordinate reuse cannot change which cell a historical query visits.
+  decltype(impl_->lattice_nodes) historical;
+  const auto* cells = &impl_->lattice_nodes;
+  if (kind == NeighborhoodKind::Geometric && snap != current) {
+    for (const auto& n : impl_->nodes) {
+      if (n.lattice && visible_node(n, snap)) historical.emplace(*n.lattice, n.id);
+    }
+    cells = &historical;
+  }
+
+  std::vector<uint32_t> result;
+  std::vector<std::pair<uint32_t, uint32_t>> queue{{node_id, 0}};
+  std::unordered_set<uint32_t> seen{node_id};
+  for (size_t i = 0; i < queue.size(); ++i) {
+    const auto [id, depth] = queue[i];
+    if (depth >= max_hops) continue;
+    auto visit = [&](uint32_t next) {
+      if (next < impl_->nodes.size() && visible_node(impl_->nodes[next], snap) &&
+          impl_->nodes[next].lattice && seen.insert(next).second) {
+        result.push_back(next);
+        queue.emplace_back(next, depth + 1);
+      }
+    };
+    if (kind == NeighborhoodKind::Geometric) {
+      for (const auto& coord : Impl::hex_neighbor_coords(*impl_->nodes[id].lattice)) {
+        if (!coord) continue;
+        const auto it = cells->find(*coord);
+        if (it != cells->end()) visit(it->second);
+      }
+      continue;
+    }
+    // General adjacency retains historical edge IDs, unlike lattice_edges,
+    // which can omit retired bonds after rebuild. Filter by bond and MVCC.
+    auto follow = [&](const auto& index, bool outgoing) {
+      const auto it = index.find(id);
+      if (it == index.end()) return;
+      for (uint32_t eid : it->second) {
+        if (eid >= impl_->edges.size()) continue;
+        const auto& e = impl_->edges[eid];
+        if (!is_lattice_bond(e.bond_type) || !visible_edge(e, impl_->nodes, snap)) continue;
+        if (outgoing && e.from == id) visit(e.to);
+        if (!outgoing && e.to == id) visit(e.from);
+      }
+    };
+    follow(impl_->out_edges, true);
+    if (kind == NeighborhoodKind::Bonded) follow(impl_->in_edges, false);
+  }
+  std::sort(result.begin(), result.end());
+  return result;
+}
+
 std::vector<Edge> GrapheneDB::incoming_edges(uint32_t node_id, uint64_t snap) const {
   std::shared_lock lock(impl_->mu);
   if (snap == kInfVersion) snap = impl_->version - 1;
