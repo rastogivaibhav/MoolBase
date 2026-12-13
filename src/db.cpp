@@ -1,6 +1,8 @@
 #include "graphene/db.hpp"
 #include "graphene/faiss_index.hpp"
 #include "graphene/lattice_placement.hpp"
+#include "graphene/hex_geometry.hpp"
+#include <limits>
 #include "graphene/platform.hpp"
 #include "graphene/vector_index.hpp"
 #include "graphene/kdtree_index.hpp"
@@ -232,18 +234,14 @@ bool parse_lattice(const std::string& s, std::optional<LatticeCoord>* out) {
 
 bool are_same_layer_hex_neighbors(const LatticeCoord& a, const LatticeCoord& b) {
   if (a.layer != b.layer) return false;
-  const int dq = b.q - a.q;
-  const int dr = b.r - a.r;
-  return (dq == 1 && dr == 0) || (dq == 1 && dr == -1) ||
-         (dq == 0 && dr == -1) || (dq == -1 && dr == 0) ||
-         (dq == -1 && dr == 1) || (dq == 0 && dr == 1);
+  return hex_geometry::distance(a, b) == 1;
 }
 
 bool are_cross_layer_neighbors(const LatticeCoord& a, const LatticeCoord& b, LayerCoupling coupling) {
   if (a.layer == b.layer) return false;
   if (coupling == LayerCoupling::None || coupling == LayerCoupling::SameLayer) return false;
-  const int dq = std::abs(b.q - a.q);
-  const int dr = std::abs(b.r - a.r);
+  const int64_t dq = hex_geometry::abs64(int64_t(b.q) - a.q);
+  const int64_t dr = hex_geometry::abs64(int64_t(b.r) - a.r);
   return dq <= 1 && dr <= 1;
 }
 
@@ -348,18 +346,9 @@ struct GrapheneDB::Impl {
   }
 
   static bool axial_disk_ordinal(int32_t q, int32_t r, uint32_t radius, uint64_t* out) {
-    const int32_t R = static_cast<int32_t>(radius);
-    const int32_t s = -q - r;
-    if (std::max({std::abs(q), std::abs(r), std::abs(s)}) > R) return false;
-    uint64_t idx = 0;
-    for (int32_t qq = -R; qq < q; ++qq) {
-      const int32_t rmin = std::max(-R, -qq - R);
-      const int32_t rmax = std::min(R, -qq + R);
-      idx += static_cast<uint64_t>(rmax - rmin + 1);
-    }
-    const int32_t rmin = std::max(-R, -q - R);
-    idx += static_cast<uint64_t>(r - rmin);
-    *out = idx;
+    const auto ordinal = hex_geometry::axial_ordinal(q, r, radius);
+    if (!ordinal) return false;
+    *out = *ordinal;
     return true;
   }
 
@@ -473,14 +462,14 @@ struct GrapheneDB::Impl {
     ++live_edge_count;
   }
 
-  static int32_t hex_ring_distance(const LatticeCoord& c) {
-    const int32_t s = -c.q - c.r;
-    return std::max({std::abs(c.q), std::abs(c.r), std::abs(s)});
+  static int64_t hex_ring_distance(const LatticeCoord& c) {
+    return hex_geometry::distance(LatticeCoord{0, 0, c.layer}, c);
   }
 
-  static std::array<LatticeCoord, 6> hex_neighbor_coords(const LatticeCoord& c) {
-    return {{{c.q + 1, c.r, c.layer}, {c.q + 1, c.r - 1, c.layer}, {c.q, c.r - 1, c.layer},
-             {c.q - 1, c.r, c.layer}, {c.q - 1, c.r + 1, c.layer}, {c.q, c.r + 1, c.layer}}};
+  static std::array<std::optional<LatticeCoord>, 6> hex_neighbor_coords(const LatticeCoord& c) {
+    std::array<std::optional<LatticeCoord>, 6> result;
+    for (size_t i = 0; i < result.size(); ++i) result[i] = hex_geometry::neighbor(c, i);
+    return result;
   }
 
   static int opposite_hex_dir(int i) { return (i + 3) % 6; }
@@ -493,7 +482,8 @@ struct GrapheneDB::Impl {
     cell.node_id = n.id;
     auto dirs = hex_neighbor_coords(*n.lattice);
     for (size_t i = 0; i < dirs.size(); ++i) {
-      auto it = lattice_nodes.find(dirs[i]);
+      if (!dirs[i]) continue;
+      auto it = lattice_nodes.find(*dirs[i]);
       if (it != lattice_nodes.end() && it->second < nodes.size() && visible_node(nodes[it->second], snap)) {
         cell.neighbor_nodes[i] = it->second;
       }
@@ -524,7 +514,14 @@ struct GrapheneDB::Impl {
     if (!axial_disk_ordinal(coord.q, coord.r, radius, &ordinal)) {
       return Status::error(ErrorCode::InvalidInput, "lattice coord outside physical lattice radius");
     }
-    *out = static_cast<uint64_t>(coord.layer) * cells_per_layer(radius) + ordinal;
+    // Reserve room for the entire record, not just the starting offset.
+    const auto max_offset = static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max());
+    const auto max_ordinal = (max_offset - sizeof(PhysicalLatticeHeader) - sizeof(PhysicalCellRecord)) / sizeof(PhysicalCellRecord);
+    const auto layer = static_cast<uint64_t>(coord.layer);
+    const auto per_layer = cells_per_layer(radius);
+    if (ordinal > max_ordinal || layer > (max_ordinal - ordinal) / per_layer)
+      return Status::error(ErrorCode::InvalidInput, "physical lattice offset exceeds stream range");
+    *out = layer * per_layer + ordinal;
     return Status::ok();
   }
 
@@ -629,7 +626,8 @@ struct GrapheneDB::Impl {
       c.node_id = n.id;
       auto dirs = hex_neighbor_coords(*n.lattice);
       for (size_t i = 0; i < dirs.size(); ++i) {
-        auto it = lattice_nodes.find(dirs[i]);
+        if (!dirs[i]) continue;
+        auto it = lattice_nodes.find(*dirs[i]);
         if (it != lattice_nodes.end() && it->second < nodes.size() && visible_node(nodes[it->second], snap)) {
           c.neighbor_nodes[i] = it->second;
         }
@@ -703,14 +701,9 @@ struct GrapheneDB::Impl {
 
     std::map<uint64_t, PhysicalCellRecord> records;
     for (const auto& c : cells) {
-      uint64_t ordinal = 0;
-      if (!axial_disk_ordinal(c.coord.q, c.coord.r, radius, &ordinal)) {
-        return Status::error(ErrorCode::InvalidInput, "lattice coord outside physical lattice radius");
-      }
-      if (c.coord.layer < 0) {
-        return Status::error(ErrorCode::InvalidInput, "physical lattice primary requires a non-negative layer");
-      }
-      uint64_t absolute = static_cast<uint64_t>(c.coord.layer) * header.cells_per_layer + ordinal;
+      uint64_t absolute = 0;
+      auto st = physical_absolute_ordinal_unlocked(c.coord, &absolute);
+      if (!st) return st;
       PhysicalCellRecord rec;
       rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
       for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
@@ -737,12 +730,9 @@ struct GrapheneDB::Impl {
     if (!idx) return Status::error(ErrorCode::IoError, "cannot write nodeidx tmp");
     idx << "# node_id\tlayer\tq\tr\tordinal\n";
     for (const auto& c : cells) {
-      uint64_t ordinal = 0;
-      (void)axial_disk_ordinal(c.coord.q, c.coord.r, radius, &ordinal);
-      if (c.coord.layer < 0) {
-        return Status::error(ErrorCode::InvalidInput, "physical lattice primary requires a non-negative layer");
-      }
-      uint64_t absolute = static_cast<uint64_t>(c.coord.layer) * header.cells_per_layer + ordinal;
+      uint64_t absolute = 0;
+      auto st = physical_absolute_ordinal_unlocked(c.coord, &absolute);
+      if (!st) return st;
       idx << c.node_id << '\t' << c.coord.layer << '\t' << c.coord.q << '\t' << c.coord.r << '\t' << absolute << '\n';
     }
     idx.flush(); idx.close();
@@ -1396,6 +1386,8 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
   std::unique_lock lock(impl_->mu);
   if (impl_->open) return Status::ok();
   if (options.dimension == 0) return Status::error(ErrorCode::InvalidOption, "dimension must be greater than zero");
+  if (options.physical_lattice_primary && options.physical_lattice_radius > hex_geometry::max_physical_radius)
+    return Status::error(ErrorCode::InvalidOption, "physical lattice radius exceeds supported bound");
   impl_->dir = path;
   impl_->wal_path = path / "graphene.wal";
   impl_->data_path = path / "graphene.data";
