@@ -180,3 +180,43 @@ are used by this mechanism.
 The L04 acceptance fixture covers repeated factors, wrong multiplicity,
 cross-scope substitutions, independently generated rivals, exact witnesses,
 re-review after restart, budget exhaustion and cyclic abstention.
+
+## L05: structural abstraction discovery
+
+At the fixed point of product-rule composition, HypoKosh groups active
+derived rules by the sorted multiplicities of their distinct factors.
+For example, x*x*y and m*v*v share the canonical exponent shape [1,2].
+A shape requires two verified derived witnesses in distinct semantic
+scopes. It is a computational pattern, not evidence that the scopes
+or quantities are interchangeable. Primitive assertions alone cannot
+establish a learned pattern.
+
+Patterns have their own metadata schema and durable witness IDs.
+They share the existing record and publication budgets, including the
+four-write background slice bound. They are never premises for L01
+composition and do not create observation edges. The worker tracks
+abstractions separately from derived rules. The scheduler's existing
+independent L04 review qualifies the witnesses before publication.
+
+FiberBundleBuilder::cognitive_abstractions reconstructs the active
+pattern view from a pinned rule snapshot, validates canonical shapes,
+witness identities and scope distinction, then independently rechecks
+the witnesses with a bounded L04 verifier. Forged, retired or duplicate
+records are excluded. The read fails closed on verification budget
+exhaustion. A surviving pair of scopes may rediscover a retired pattern
+under a new record identity. This does not delete the retired record.
+
+bind_cognitive_abstraction requires a matching active *derived* rule,
+even in a previously unseen scope, and independently verifies its local
+proof. It produces local symbol slots ordered by multiplicity and then
+symbol name. It never asserts an equation from a template alone.
+A pattern can be bound to a new locally proven expression but is not yet
+an executable skill; L06 must qualify safe execution and measure benefit.
+
+The abstraction grammar is limited to explicit product multiplicities:
+no arbitrary algebraic anti-unification, dimensional inference, semantic
+discovery, measured inference savings or cryptographic proof of witness
+authenticity. Cross-scope recurrence is not statistical independence.
+L05 tests automatic background discovery, held-out local binding,
+same-arity rejection, forged metadata, persistence, retirement and
+relearning. The existing empirical runtime is unchanged.
