@@ -38,6 +38,16 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognitive_displacement_fixture tools/cognitive_displacement_fixture.cpp)
+  target_link_libraries(graphenedb_cognitive_displacement_fixture PRIVATE graphenedb)
+  find_package(Python3 QUIET COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME graphenedb_cognitive_displacement_oracle_tests
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/cognitive_displacement_benchmark.py
+        --fixture $<TARGET_FILE:graphenedb_cognitive_displacement_fixture> --mode oracle)
+    set_tests_properties(graphenedb_cognitive_displacement_oracle_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;benchmark")
+  endif()
+
   add_executable(graphenedb_cognitive_sharing_tests tests/test_cognitive_sharing.cpp)
   target_link_libraries(graphenedb_cognitive_sharing_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_cognitive_sharing_tests COMMAND graphenedb_cognitive_sharing_tests)
