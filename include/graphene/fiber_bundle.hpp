@@ -130,6 +130,11 @@ class FiberBundleBuilder {
   // then execute checked int64 products. No partial results on failure.
   Status execute_cognitive_skill(const GrapheneDB& db, const CognitiveSkillRequest& request,
       const std::vector<CognitiveInputs>& rows, CognitiveSkillResult* out) const;
+
+  // Host supplies the authenticated principal; never expose raw DB access to agents.
+  Status execute_shared_skill(const GrapheneDB& db, const std::string& principal,
+      uint32_t grant_id, const std::vector<CognitiveInputs>& rows,
+      CognitiveSharedResult* out) const;
 };
 
 const char* fiber_path_role_name(FiberPathRole role);
