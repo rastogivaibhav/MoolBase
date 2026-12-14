@@ -93,3 +93,38 @@ Use the active FiberBundle rule view to revalidate retired dependencies.
 The new worker is not enabled by default and does not change the empirical
 reasoning loop. This is a narrow C++ experimental capability, not yet
 autonomous goal generation or general reasoning.
+
+## L03: endogenous investigation priorities
+
+HypoKosh now builds an exact (scope, output) producer index from the active
+FiberBundle proof view and enumerates only compatible substitutions.
+Investigations are generated without a user query, target output, or model.
+The scheduler ranks candidates lexicographically by:
+
+1. Number of distinct primitive downstream outputs consuming the proposed output
+   (a structural proxy for possible reuse, not observed workload demand).
+2. Number of distinct declared seed domains in the proof ancestry.
+3. Number of distinct seed ancestors (not independent evidence).
+4. Smaller factor count, followed by canonical expression and parent IDs.
+
+The top-K collection is bounded and deduplicated by canonical expression.
+Ranking cannot modify proof validity or empirical confidence. Exact DWM
+substitution checks and snapshot-guarded WAL publication remain mandatory.
+The cycle report exposes eligible proof count, pair checks, completeness
+of the priority scan and the first successfully published goal with its
+priority components. Counters reflect compatible producer/consumer checks,
+not the cost of index construction or all CPU operations.
+
+If the pair budget interrupts enumeration, no candidate from that epoch is
+published: the worker parks as BudgetLimited if no progress was made.
+Increase the budget and restart to explore the remainder. If only the
+publication budget is exhausted, the top-ranked subset can be committed;
+later slices rebuild the active view and consider the remainder.
+This is a deterministic heuristic within the typed product grammar.
+There is no learned curiosity policy, counterexample search, contradiction
+prioritization, persistent frontier, or demonstrated inference-cost saving
+yet. Domain and semantic identifiers remain caller-provided.
+
+The L03 fixture compares indexed candidate enumeration to an exhaustive
+reference, verifies a reusable bridge outranks an earlier unrelated candidate,
+and checks bounded publication, order invariance, persistence and closure.
