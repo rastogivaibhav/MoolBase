@@ -48,6 +48,7 @@ struct CognitiveOptions {
   size_t max_factors{16};
 };
 struct CognitiveReport {
+  uint64_t examined_snapshot{0};
   size_t epochs{0};
   size_t pair_checks{0};
   size_t proposed{0};
@@ -57,6 +58,25 @@ struct CognitiveReport {
   size_t invalid_records{0};
   bool quiescent{false};
   std::string stop_reason;
+};
+
+enum class CognitiveBackgroundState : uint8_t {
+  Stopped, Waiting, Learning, Quiescent, BudgetLimited, Failed
+};
+struct CognitiveBackgroundOptions {
+  uint32_t idle_ms{100};
+  uint32_t poll_ms{25};
+  // Each background slice performs at most one epoch and four new writes
+  // regardless of the larger synchronous limits.
+  CognitiveOptions slice;
+};
+struct CognitiveBackgroundReport {
+  CognitiveBackgroundState state{CognitiveBackgroundState::Stopped};
+  uint64_t cycles{0};
+  uint64_t total_added{0};
+  uint64_t contention_retries{0};
+  CognitiveReport last_cycle;
+  Status last_status;
 };
 
 } // namespace graphene
