@@ -123,6 +123,9 @@ class FiberBundleBuilder {
   // Templates are active only with two valid, distinct-scope derived witnesses.
   Status cognitive_abstractions(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
       std::vector<CognitiveAbstraction>* out, size_t* invalid_records) const;
+  // Re-enumerate uniqueness at the pinned snapshot; no semantic promotion.
+  Status cognitive_analogies(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      size_t max_checks, std::vector<CognitiveAnalogy>* out, size_t* invalid_records) const;
   Status bind_cognitive_abstraction(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
       uint32_t abstraction_id, uint32_t rule_id, CognitiveBinding* out) const;
 
