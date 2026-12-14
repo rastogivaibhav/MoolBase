@@ -1,5 +1,6 @@
 #pragma once
 #include "graphene/types.hpp"
+#include "graphene/cognitive.hpp"
 #include <filesystem>
 #include <memory>
 #include <shared_mutex>
@@ -16,6 +17,11 @@ public:
   Status open(const std::filesystem::path& path, const DBOptions& options);
   Status close();
   bool is_open() const;
+
+  // Opt-in, database-owned worker. Starts once per open session; close joins it.
+  Status start_cognition(const CognitiveBackgroundOptions& options = {});
+  Status stop_cognition();
+  CognitiveBackgroundReport cognition_status() const;
 
   // Returns a valid capability only when observed_provenance is RequireAuthority
   // and key equals DBOptions::authority_key (constant-time comparison).
@@ -48,6 +54,9 @@ public:
   Status validate(std::string* out_report = nullptr) const;
 
 private:
+  friend class ModelWorldScheduler;
+  Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
+  void stop_cognition_unlocked(); // lifecycle mutex held
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
