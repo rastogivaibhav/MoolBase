@@ -338,3 +338,48 @@ symbolic router. A conventional program with known formulas can solve the
 entire fixture without an LLM. A follow-up must test independently curated
 workloads, natural-language routing, model/tool baselines, training costs,
 latency distribution, and sustained safe coverage before commercial claims.
+
+## L09: seeded held-out qualification
+
+This qualification uses a committed generator with independently seeded
+structure and numerical-input streams. Twelve isolated databases per run
+receive shuffled primitive equations with randomized scope and symbol names,
+variable multiplicities, two recurring witness scopes, a deeper target
+scope and a nonrecurring decoy. No composite answers or numerical test
+inputs are inserted. All axioms, including the deeper target topology,
+are supplied before learning; this is sealed learning, not a claim of
+unseen-domain zero-shot generalization.
+
+After native autonomous closure and restart, a trusted host identifies
+an applicable derived skill using only the active records, requested
+scope/output and available input names, then grants it to one principal.
+Sixty-four numeric rows per trial are generated after learning and binding.
+An independent recursive evaluator with memoization uses only original
+axioms and supplied inputs; it never consumes acquired rules, compiled
+plans or abstraction metadata. The native batch must agree exactly.
+Nonrecurring decoys must remain uncovered; wrong-principal and revoked
+grant attempts must be rejected. Denials never trigger model fallback.
+
+Run the deterministic CI fixture or supply a new reproducible seed:
+~~~sh
+cmake --build build --target graphenedb_cognitive_blind_qualification_tests
+ctest --test-dir build -R '^graphenedb_cognitive_blind_qualification_tests$' --output-on-failure
+./build/graphenedb_cognitive_blind_qualification_tests 20261214
+~~~
+
+Reported operation counts are actual multiplication counts for the
+recursive reference and native plan; the native implementation avoids
+multiplication on zero inputs. Timings are cumulative per run: native
+learning, recursive evaluation, and native shared execution (including
+authorization, proof replay and plan compilation). Database initialization,
+restart, skill selection, grant creation and fixture generation are not
+included. These are small illustrative timings, not production latency
+or a claim of comparable end-to-end throughput.
+
+This is generator-held-out arithmetic, not an externally curated blind
+scientific challenge. The family remains the restricted product grammar,
+with a deliberately recurring shape in every trial. The unsupported
+decoy can be solved by the independent evaluator. There is no LLM call
+or token-savings measurement in this gate. The benchmark is intended
+to expose correctness, coverage limitations and overhead, including
+cases where a conventional symbolic implementation wins.
