@@ -1,4 +1,8 @@
 #include "graphene/db.hpp"
+#include "graphene/model_world.hpp"
+#include <condition_variable>
+#include <thread>
+#include <exception>
 #include "graphene/faiss_index.hpp"
 #include "graphene/lattice_placement.hpp"
 #include "graphene/platform.hpp"
@@ -283,6 +287,13 @@ struct GrapheneDB::Impl {
   };
 
   mutable std::shared_mutex mu;
+  // Lifecycle serializes start/stop/open/close; never held by the worker.
+  std::mutex cognitive_lifecycle;
+  mutable std::mutex cognitive_mu;
+  std::condition_variable cognitive_cv;
+  std::thread cognitive_thread;
+  bool cognitive_stop{false};
+  CognitiveBackgroundReport cognitive_report;
   bool open{false};
   std::string maintenance_warning;
   fs::path dir, wal_path, data_path, manifest_path, physical_lattice_path, physical_lattice_bin_path, nodeidx_path, lock_path;
@@ -1393,6 +1404,7 @@ GrapheneDB::GrapheneDB() : impl_(new Impl()) {}
 GrapheneDB::~GrapheneDB() { close(); }
 
 Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   std::unique_lock lock(impl_->mu);
   if (impl_->open) return Status::ok();
   if (options.dimension == 0) return Status::error(ErrorCode::InvalidOption, "dimension must be greater than zero");
@@ -1480,6 +1492,8 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
 }
 
 Status GrapheneDB::close() {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  stop_cognition_unlocked();
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::ok();
   auto st = impl_->write_manifest();
@@ -1489,13 +1503,145 @@ Status GrapheneDB::close() {
   return st;
 }
 
+CognitiveBackgroundReport GrapheneDB::cognition_status() const {
+  std::lock_guard lock(impl_->cognitive_mu);
+  return impl_->cognitive_report;
+}
+
+void GrapheneDB::stop_cognition_unlocked() {
+  {
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_stop=true;
+  }
+  impl_->cognitive_cv.notify_all();
+  if(impl_->cognitive_thread.joinable())impl_->cognitive_thread.join();
+  std::lock_guard lock(impl_->cognitive_mu);
+  impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
+}
+
+Status GrapheneDB::stop_cognition() {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  stop_cognition_unlocked();
+  return Status::ok();
+}
+
+Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  {
+    std::shared_lock lock(impl_->mu);
+    if(!impl_->open)return Status::error(ErrorCode::NotOpen,"database closed");
+    if(impl_->opt.require_lattice || impl_->opt.physical_lattice_storage || impl_->opt.physical_lattice_primary)
+      return Status::error(ErrorCode::UnsupportedMode,"background cognition currently requires non-lattice storage");
+  }
+  if(impl_->cognitive_thread.joinable())
+    return Status::error(ErrorCode::LockBusy,"stop existing cognitive worker first");
+  if(options.poll_ms<5||options.poll_ms>60000||options.idle_ms<options.poll_ms||
+      options.idle_ms>600000||!options.slice.max_records||options.slice.max_records>4096||
+      !options.slice.max_pair_checks||options.slice.max_pair_checks>1000000||
+      !options.slice.max_new_rules||options.slice.max_new_rules>4096||
+      !options.slice.max_factors||options.slice.max_factors>32)
+    return Status::error(ErrorCode::InvalidOption,"invalid background cognitive limits");
+  {
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_stop=false;
+    impl_->cognitive_report={};
+    impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
+  }
+  try {
+    impl_->cognitive_thread=std::thread([this,options] {
+      try {
+        using Clock=std::chrono::steady_clock;
+        auto changed=Clock::now();
+        auto seen=snapshot();
+        std::optional<uint64_t> settled;
+        auto slice=options.slice;
+        slice.max_epochs=1;
+        slice.max_new_rules=std::min<size_t>(4,slice.max_new_rules);
+        for(;;){
+          {
+            std::unique_lock lock(impl_->cognitive_mu);
+            if(impl_->cognitive_cv.wait_for(lock,std::chrono::milliseconds(options.poll_ms),
+                [this]{return impl_->cognitive_stop;}))break;
+          }
+          const auto current=snapshot();
+          const auto now=Clock::now();
+          if(current!=seen){
+            seen=current;changed=now;settled.reset();
+            std::lock_guard lock(impl_->cognitive_mu);
+            impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
+            continue;
+          }
+          if((settled&&*settled==current)||now-changed<std::chrono::milliseconds(options.idle_ms))continue;
+          {
+            std::lock_guard lock(impl_->cognitive_mu);
+            if(impl_->cognitive_stop)break;
+            impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          CognitiveReport cycle;
+          auto status=ModelWorldScheduler().run_cognitive(*this,slice,&cycle);
+          // A successful slice can publish multiple nodes. Wait for another
+          // idle window before the next slice. No false quiescence after writes.
+          changed=Clock::now();
+          std::lock_guard lock(impl_->cognitive_mu);
+          auto& report=impl_->cognitive_report;
+          ++report.cycles;report.total_added+=cycle.added;
+          report.last_cycle=cycle;report.last_status=status;
+          if(impl_->cognitive_stop)break;
+          if(!status){
+            if(status.code==ErrorCode::LockBusy){
+              ++report.contention_retries;
+              report.state=CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            report.state=CognitiveBackgroundState::Failed;
+            break;
+          }
+          if(cycle.added){
+            report.state=CognitiveBackgroundState::Waiting;
+            continue;
+          }
+          // Park on the snapshot actually examined, not a later snapshot
+          // that might already contain foreground changes.
+          settled=cycle.examined_snapshot;
+          report.state=cycle.quiescent?CognitiveBackgroundState::Quiescent:
+                                      CognitiveBackgroundState::BudgetLimited;
+        }
+      }catch(const std::exception& e){
+        std::lock_guard lock(impl_->cognitive_mu);
+        impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,e.what());
+        impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+      }catch(...){
+        std::lock_guard lock(impl_->cognitive_mu);
+        impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,"unknown cognitive worker failure");
+        impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+      }
+    });
+  }catch(const std::exception& e){
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+    impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,e.what());
+    return impl_->cognitive_report.last_status;
+  }
+  return Status::ok();
+}
+
 bool GrapheneDB::is_open() const { std::shared_lock lock(impl_->mu); return impl_->open; }
 uint64_t GrapheneDB::snapshot() const { std::shared_lock lock(impl_->mu); return impl_->version ? impl_->version - 1 : 0; }
 uint32_t GrapheneDB::dimension() const { std::shared_lock lock(impl_->mu); return impl_->opt.dimension; }
 
 Status GrapheneDB::put_node(const NodeInput& input, uint32_t* out_id) {
-  std::unique_lock lock(impl_->mu);
+  return put_node_at_snapshot(input,std::nullopt,out_id);
+}
+
+Status GrapheneDB::put_node_at_snapshot(const NodeInput& input,
+    std::optional<uint64_t> expected, uint32_t* out_id) {
+  std::unique_lock lock(impl_->mu,std::defer_lock);
+  if (expected) {
+    if (!lock.try_lock()) return Status::error(ErrorCode::LockBusy,"cognition yielded to database access");
+  } else lock.lock();
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+  if (expected && *expected != impl_->version-1)
+    return Status::error(ErrorCode::LockBusy,"cognitive snapshot changed");
   std::string reason;
   if (!impl_->vector_valid(input.vector, &reason)) return Status::error(ErrorCode::DimensionMismatch, reason);
   auto lst = impl_->validate_lattice_node_input(input);
