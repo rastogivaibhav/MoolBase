@@ -26,6 +26,8 @@ struct CognitiveRule {
   uint32_t consumer{0};
   uint32_t producer{0};
   std::vector<uint32_t> seed_ancestors;
+  bool teacher{false};
+  std::string teacher_source;
 };
 // Scheduling utility only: these counts do not measure truth, probability,
 // evidence independence or empirical confidence.
@@ -111,6 +113,17 @@ struct CognitiveSharedResult {
   uint32_t grant_id{0};
   std::string principal;
   CognitiveSkillResult skill;
+};
+// Explicit product procedure proposed by an untrusted teacher. Source is
+// host-supplied attribution, not authenticated evidence or a trust score.
+struct TeacherProcedure {
+  CognitiveSpec spec;
+  std::string source;
+};
+struct TeacherProcedureReport {
+  CognitiveSelfPlayReport verification;
+  std::optional<uint32_t> rule_id;
+  bool created{false};
 };
 struct CognitiveOptions {
   size_t max_epochs{16};
