@@ -80,7 +80,7 @@ bool parse(const Node& n,CognitiveRule& r) {
     parse_id(get("cognition.producer"),r.producer)&&
     r.consumer<r.id&&r.producer<r.id&&r.consumer!=r.producer;
 }
-Status write(GrapheneDB& db,const CognitiveRule& r,uint32_t* id) {
+NodeInput rule_node(GrapheneDB& db,const CognitiveRule& r) {
   NodeInput n;
   n.content="Conditional product: "+r.spec.output+" = "+join(r.spec.factors);
   n.vector.assign(db.dimension(),0.0f);
@@ -91,7 +91,7 @@ Status write(GrapheneDB& db,const CognitiveRule& r,uint32_t* id) {
     n.metadata["cognition.consumer"]=std::to_string(r.consumer);
     n.metadata["cognition.producer"]=std::to_string(r.producer);
   }
-  return db.put_node(n,id);
+  return n;
 }
 } // namespace
 
@@ -194,22 +194,23 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
   std::sort(spec.factors.begin(),spec.factors.end());
   if(!valid(spec)||!token(domain))return invalid("invalid seed");
   std::vector<CognitiveRule> active;size_t bad=0;
-  auto s=FiberBundleBuilder().cognitive_rules(db,db.snapshot(),hard_records,&active,&bad);
+  const auto snap=db.snapshot();
+  auto s=FiberBundleBuilder().cognitive_rules(db,snap,hard_records,&active,&bad);
   if(!s)return s;
   // Conflicting or malformed historical records require an operator review,
   // except that inactive derived records may survive ordinary retirement.
   // Read all current seeds, including those excluded by replay.
-  for(auto id:db.metadata_search(schema,version)){
-    auto node=db.get_node(id);CognitiveRule r;
+  for(auto id:db.metadata_search(schema,version,snap)){
+    auto node=db.get_node(id,snap);CognitiveRule r;
     if(!node||!parse(*node,r))return invalid("malformed cognitive record");
     if(!r.primitive||output_key(r.spec)!=output_key(spec))continue;
     if(r.spec.factors!=spec.factors)return invalid("conflicting primitive definition");
     if(out_id)*out_id=r.id;
     return Status::ok();
   }
-  if(db.metadata_search(schema,version).size()>=hard_records)return invalid("record budget");
+  if(db.metadata_search(schema,version,snap).size()>=hard_records)return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain=std::move(domain);r.primitive=true;
-  return write(db,r,out_id);
+  return db.put_node_at_snapshot(rule_node(db,r),snap,out_id);
 }
 
 Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
@@ -223,6 +224,7 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
   if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
   for(size_t epoch=0;epoch<opt.max_epochs;++epoch){
     const auto snap=db.snapshot();
+    report->examined_snapshot=snap;
     std::vector<CognitiveRule> active;
     auto s=FiberBundleBuilder().cognitive_rules(db,snap,opt.max_records,&active,&report->invalid_records);
     if(!s){report->stop_reason="record_or_read_error";return s;}
@@ -247,13 +249,10 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
       if(!DialecticEngine(db).challenge_composition(*a,*b,candidate.spec).accepted){
         ++report->rejected;continue;
       }
-      // This is a diagnostic guard, not an atomic CAS. Exclusive access is a
-      // required precondition; normal concurrent ingestion is not supported.
-      if(db.snapshot()!=expected_snapshot){report->stop_reason="snapshot_changed";return invalid("concurrent cognitive modification");}
       CognitiveRule r;
       r.spec=candidate.spec;r.domain="composed";r.consumer=a->id;r.producer=b->id;
-      s=write(db,r,nullptr);
-      if(!s){report->stop_reason="write_error";return s;}
+      s=db.put_node_at_snapshot(rule_node(db,r),expected_snapshot,nullptr);
+      if(!s){report->stop_reason=s.code==ErrorCode::LockBusy?"snapshot_or_lock_busy":"write_error";return s;}
       ++expected_snapshot;++accepted;++report->added;
     }
     if(proposed.pair_budget_exhausted){report->stop_reason="pair_budget";return Status::ok();}
