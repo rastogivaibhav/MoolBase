@@ -7,6 +7,7 @@
 #include <map>
 #include <iterator>
 #include <functional>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -449,6 +450,101 @@ Status FiberBundleBuilder::bind_cognitive_abstraction(const GrapheneDB& db,uint6
   out->abstraction_id=a->id;out->rule_id=r->id;
   out->scope=r->spec.scope;out->output=r->spec.output;out->exponents=a->exponents;
   for(const auto& slot:slots(r->spec))out->symbols.push_back(slot.second);
+  return Status::ok();
+}
+
+Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
+    const CognitiveSkillRequest& request,const std::vector<CognitiveInputs>& rows,
+    CognitiveSkillResult* out) const {
+  if(!out)return invalid("skill result required");
+  *out={};
+  constexpr size_t max_rows=4096;
+  constexpr uint64_t magnitude_limit=uint64_t{1}<<63;
+  if(rows.empty()||rows.size()>max_rows||!token(request.scope)||!token(request.output))
+    return invalid("invalid skill request or batch size");
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  CognitiveSkillResult result;
+  result.snapshot=snap;
+  auto status=bind_cognitive_abstraction(db,snap,request.max_records,
+      request.abstraction_id,request.rule_id,&result.binding);
+  if(!status)return status;
+  const auto& binding=result.binding;
+  if(binding.scope!=request.scope||binding.output!=request.output)
+    return invalid("skill scope or output mismatch");
+  const size_t n=binding.symbols.size();
+  if(!n||n!=binding.exponents.size()||n>hard_factors)
+    return invalid("invalid skill binding");
+  size_t total_factors=0;
+  for(auto exponent:binding.exponents){
+    if(!exponent||exponent>hard_factors-total_factors)
+      return invalid("invalid skill exponent");
+    total_factors+=exponent;
+  }
+
+  // Compile a bounded, internal multiply-only register plan. The expression
+  // and its exponents come from the verified binding, never caller bytecode.
+  // Binary exponentiation exploits repeated factors; each power starts at
+  // its input register and never emits a multiply by an artificial identity.
+  struct Multiply {size_t left,right;};
+  std::vector<Multiply> plan;
+  auto emit=[&](size_t a,size_t b){
+    plan.push_back({a,b});return n+plan.size()-1;
+  };
+  size_t answer=0;
+  for(size_t slot=0;slot<n;++slot){
+    const auto exponent=binding.exponents[slot];
+    uint32_t bit=1;
+    while(bit<=exponent/2)bit*=2;
+    size_t power=slot;
+    for(bit/=2;bit;bit/=2){
+      power=emit(power,power);
+      if(exponent&bit)power=emit(power,slot);
+    }
+    answer=slot==0?power:emit(answer,power);
+  }
+  if(plan.size()>hard_factors-1)return invalid("skill plan complexity");
+  result.plan_multiplications=plan.size();
+  result.values.reserve(rows.size());
+  std::vector<uint64_t> registers(n+plan.size());
+  for(const auto& row:rows){
+    if(row.size()!=n)return invalid("skill input arity mismatch");
+    bool zero=false,negative=false;
+    for(size_t i=0;i<n;++i){
+      auto input=row.find(binding.symbols[i]);
+      if(input==row.end())return invalid("missing exact skill input");
+      const auto value=input->second;
+      zero=zero||value==0;
+      if(value<0&&(binding.exponents[i]&1))negative=!negative;
+      // Unsigned conversion and subtraction are defined modulo 2^64,
+      // including INT64_MIN; no signed negation of that value.
+      registers[i]=value<0?uint64_t{0}-static_cast<uint64_t>(value):
+                           static_cast<uint64_t>(value);
+    }
+    // All names were validated first. A zero factor makes the exact product
+    // zero regardless of other magnitudes, without false overflow.
+    if(zero){result.values.push_back(0);continue;}
+    for(size_t i=0;i<plan.size();++i){
+      const auto a=registers[plan[i].left],b=registers[plan[i].right];
+      if(b&&a>magnitude_limit/b)return invalid("skill arithmetic overflow");
+      registers[n+i]=a*b;
+      ++result.multiplications;
+    }
+    const auto magnitude=registers[answer];
+    if(!negative&&magnitude>=magnitude_limit)return invalid("skill arithmetic overflow");
+    if(negative&&magnitude==magnitude_limit)
+      result.values.push_back(std::numeric_limits<int64_t>::min());
+    else{
+      const auto value=static_cast<int64_t>(magnitude);
+      result.values.push_back(negative?-value:value);
+    }
+  }
+  // No durable executable handle: each batch revalidates the current
+  // witnesses. A concurrent write invalidates this attempt conservatively.
+  // The returned snapshot is the basis of the result, not a future lease.
+  if(!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"skill snapshot changed; retry");
+  *out=std::move(result);
   return Status::ok();
 }
 
