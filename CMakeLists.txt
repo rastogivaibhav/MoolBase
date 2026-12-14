@@ -38,6 +38,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_background_cognition_tests tests/test_background_cognition.cpp)
+  target_link_libraries(graphenedb_background_cognition_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_background_cognition_tests COMMAND graphenedb_background_cognition_tests)
+  set_tests_properties(graphenedb_background_cognition_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;concurrency")
+
   add_executable(graphenedb_native_cognitive_cycle_tests tests/test_native_cognitive_cycle.cpp)
   target_link_libraries(graphenedb_native_cognitive_cycle_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_native_cognitive_cycle_tests COMMAND graphenedb_native_cognitive_cycle_tests)
