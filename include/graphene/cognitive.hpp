@@ -105,6 +105,18 @@ struct CognitiveSkillResult {
   size_t plan_multiplications{0};
   uint64_t multiplications{0};
 };
+// Shared, trusted-database goal routing. Scope is a semantic key, not ACL.
+enum class CognitiveGoalDisposition : uint8_t { NoSkill, Solved };
+struct CognitiveGoal {
+  std::string scope;
+  std::string output;
+  size_t max_records{4096};
+};
+struct CognitiveGoalResult {
+  CognitiveGoalDisposition disposition{CognitiveGoalDisposition::NoSkill};
+  uint64_t snapshot{0};
+  CognitiveSkillResult skill;
+};
 struct CognitiveOptions {
   size_t max_epochs{16};
   size_t max_records{4096};
