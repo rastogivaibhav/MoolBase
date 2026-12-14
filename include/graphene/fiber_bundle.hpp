@@ -114,6 +114,11 @@ class FiberBundleBuilder {
  public:
   FiberBundle build(const BundleSet& bundles) const;
   static uint64_t hash(const FiberBundle& bundle);
+
+  // Reconstruct active proof lineage at a pinned snapshot. Invalid or retired
+  // dependencies never become available as executable conditional rules.
+  Status cognitive_rules(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      std::vector<CognitiveRule>* out, size_t* invalid_records) const;
 };
 
 const char* fiber_path_role_name(FiberPathRole role);
