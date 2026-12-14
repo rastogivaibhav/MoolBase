@@ -38,6 +38,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognitive_inheritance_tests tests/test_cognitive_inheritance.cpp)
+  target_link_libraries(graphenedb_cognitive_inheritance_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_inheritance_tests COMMAND graphenedb_cognitive_inheritance_tests)
+  set_tests_properties(graphenedb_cognitive_inheritance_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
   add_executable(graphenedb_cognitive_skills_tests tests/test_cognitive_skills.cpp)
   target_link_libraries(graphenedb_cognitive_skills_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_cognitive_skills_tests COMMAND graphenedb_cognitive_skills_tests)
