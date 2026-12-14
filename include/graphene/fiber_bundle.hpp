@@ -130,6 +130,11 @@ class FiberBundleBuilder {
   // then execute checked int64 products. No partial results on failure.
   Status execute_cognitive_skill(const GrapheneDB& db, const CognitiveSkillRequest& request,
       const std::vector<CognitiveInputs>& rows, CognitiveSkillResult* out) const;
+
+  // Discover an active skill by goal and exact free-symbol input names.
+  // A successful NoSkill is distinct from validation, contention or execution errors.
+  Status execute_cognitive_goal(const GrapheneDB& db, const CognitiveGoal& goal,
+      const std::vector<CognitiveInputs>& rows, CognitiveGoalResult* out) const;
 };
 
 const char* fiber_path_role_name(FiberPathRole role);
