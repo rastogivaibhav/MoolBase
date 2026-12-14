@@ -383,3 +383,39 @@ decoy can be solved by the independent evaluator. There is no LLM call
 or token-savings measurement in this gate. The benchmark is intended
 to expose correctness, coverage limitations and overhead, including
 cases where a conventional symbolic implementation wins.
+
+## L10: learning explicit teacher procedures
+
+The trusted host can pass an untrusted model's explicit product expression
+to ModelWorldScheduler::import_teacher_procedure. The proposed output,
+scope, factors and source label are data, not executable code. The native
+DWM verifier independently expands scoped primitive axioms to exact
+monomial normal forms, generates rivals and rejects refuted/inconclusive
+proposals before publication. The teacher cannot add axioms or empirical
+evidence through this API. Existing equivalent canonical records are
+returned without counting a new acquisition.
+
+The accepted shortcut is one conditional rule, persisted with its
+attribution and the complete sorted scoped primitive ID set. This can
+skip the intermediate composition search; it cannot prove anything beyond
+the trusted axioms. FiberBundle replay rechecks the exact expression and
+seed set with a shared bounded verification budget. A changed seed set,
+including a newly added unrelated seed in the same scope, conservatively
+invalidates the teacher shortcut and its derived descendants. Conflicting
+scoped primitive definitions block import. Source labels are not
+authenticated model identities. Raw database write access remains trusted.
+
+Once recurring shapes are established across scopes, the ordinary L05-L07
+pipeline can bind, compile and share a teacher shortcut. The test imports
+two shortcuts before the autonomous closure, rejects wrong multiplicity,
+cross-scope factors, budget exhaustion and forged expressions, and checks
+100 held-out rows, restart and retirement. The test binary optionally
+accepts a teacher's explicit factor list as command-line arguments;
+other fixture axioms and the second witness remain host-provided.
+
+This is a restricted multiplicative procedure, not a general code-learning
+engine or extraction of hidden model reasoning. Teacher proposals are
+verified using already available knowledge; the native scheduler could
+derive the same expression without a teacher. The benefit of the teacher
+as search guidance must be compared against that baseline. No general
+model-training or inference-cost claim follows from this gate.
