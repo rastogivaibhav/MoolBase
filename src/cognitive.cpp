@@ -548,6 +548,77 @@ Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
   return Status::ok();
 }
 
+Status FiberBundleBuilder::execute_cognitive_goal(const GrapheneDB& db,
+    const CognitiveGoal& goal,const std::vector<CognitiveInputs>& rows,CognitiveGoalResult* out) const {
+  if(!out)return invalid("goal result required");
+  *out={};
+  if(!token(goal.scope)||!token(goal.output)||rows.empty()||rows.size()>4096||
+     !goal.max_records||goal.max_records>hard_records||rows.front().empty()||
+     rows.front().size()>hard_factors)return invalid("invalid goal or batch");
+  std::set<std::string> names;
+  for(const auto& item:rows.front()){
+    if(!token(item.first)||item.first==goal.output)return invalid("invalid goal input name");
+    names.insert(item.first);
+  }
+  for(const auto& row:rows){
+    if(row.size()!=names.size())return invalid("mixed goal input arity");
+    for(const auto& name:names)if(!row.count(name))return invalid("mixed goal input names");
+  }
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  std::vector<CognitiveRule> active;size_t bad=0;
+  auto status=cognitive_rules(db,snap,goal.max_records,&active,&bad);
+  if(!status)return status;
+  std::vector<CognitiveAbstraction> patterns;
+  status=cognitive_abstractions(db,snap,goal.max_records,&patterns,&bad);
+  if(!status)return status;
+  // Consumers supply values of free symbols only, not inconsistent values
+  // of defined intermediate quantities. Check all scoped primitive records,
+  // including definitions excluded by the active view due to conflict.
+  bool intermediate=false;
+  for(auto id:db.metadata_search(schema,version,snap)){
+    auto node=db.get_node(id,snap);
+    if(!node)continue;
+    const auto& m=node->metadata;
+    auto kind=m.find("cognition.kind"),scope=m.find("cognition.scope"),output=m.find("cognition.output");
+    if(kind!=m.end()&&kind->second=="seed"&&scope!=m.end()&&scope->second==goal.scope&&
+       output!=m.end()&&names.count(output->second))intermediate=true;
+  }
+  auto finish_miss=[&](){
+    if(!db.is_open()||db.snapshot()!=snap)
+      return Status::error(ErrorCode::LockBusy,"goal snapshot changed; retry");
+    out->snapshot=snap;
+    return Status::ok();
+  };
+  if(intermediate)return finish_miss();
+  const CognitiveRule* selected=nullptr;
+  const CognitiveAbstraction* pattern=nullptr;
+  // A semantic goal must not silently choose between different expressions
+  // with the same set of names. This is checked even if one has no template.
+  for(const auto& r:active){
+    if(r.primitive||r.spec.scope!=goal.scope||r.spec.output!=goal.output)continue;
+    std::set<std::string> factors(r.spec.factors.begin(),r.spec.factors.end());
+    if(factors!=names)continue;
+    if(selected&&selected->spec.factors!=r.spec.factors)
+      return invalid("ambiguous goal expressions");
+    if(!selected||r.id<selected->id)selected=&r;
+  }
+  if(!selected)return finish_miss();
+  const auto exponents=shape(selected->spec);
+  for(const auto& a:patterns)if(a.exponents==exponents){pattern=&a;break;}
+  if(!pattern)return finish_miss();
+  if(!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"goal snapshot changed; retry");
+  CognitiveSkillResult result;
+  status=execute_cognitive_skill(db,{pattern->id,selected->id,goal.scope,goal.output,goal.max_records},rows,&result);
+  if(!status)return status;
+  if(result.snapshot!=snap||!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"goal snapshot changed; retry");
+  out->snapshot=snap;out->disposition=CognitiveGoalDisposition::Solved;
+  out->skill=std::move(result);
+  return Status::ok();
+}
+
 CognitiveProposalBatch HypoKoshEngine::propose_compositions(
     const std::vector<CognitiveRule>& rules,size_t max_pair_checks,
     size_t max_candidates,size_t max_factors) const {
