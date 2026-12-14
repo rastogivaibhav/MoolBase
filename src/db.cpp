@@ -1539,7 +1539,8 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
       options.idle_ms>600000||!options.slice.max_records||options.slice.max_records>4096||
       !options.slice.max_pair_checks||options.slice.max_pair_checks>1000000||
       !options.slice.max_new_rules||options.slice.max_new_rules>4096||
-      !options.slice.max_factors||options.slice.max_factors>32)
+      !options.slice.max_factors||options.slice.max_factors>32||
+      !options.slice.max_self_play_steps||options.slice.max_self_play_steps>1000000)
     return Status::error(ErrorCode::InvalidOption,"invalid background cognitive limits");
   {
     std::lock_guard lock(impl_->cognitive_mu);
