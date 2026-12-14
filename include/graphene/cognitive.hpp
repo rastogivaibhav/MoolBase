@@ -100,6 +100,13 @@ struct CognitiveSkillRequest {
   std::string output;
   size_t max_records{4096};
 };
+// Trusted host discovery of an existing skill, not an authorization grant.
+enum class CognitiveSkillSelectionState : uint8_t { Unavailable, Available, Ambiguous };
+struct CognitiveSkillSelection {
+  uint64_t snapshot{0};
+  CognitiveSkillSelectionState state{CognitiveSkillSelectionState::Unavailable};
+  std::optional<CognitiveSkillRequest> request;
+};
 struct CognitiveSkillResult {
   uint64_t snapshot{0};
   CognitiveBinding binding;
