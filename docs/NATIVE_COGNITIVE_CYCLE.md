@@ -559,3 +559,52 @@ curated. The reference compiler is deliberately generic, not a
 maximally optimized compiler, and no third-party solver, vector index,
 semantic similarity cache or real-world agent orchestration is benchmarked.
 Native skill coverage must not be confused with mathematical solvability.
+
+## L14: sealed background learning and fixed-point observation
+
+The native worker exposes cumulative compatible pair checks, self-play
+steps and prior-rule reviews since start_cognition, including work on
+retryable slices. These counters reset on worker restart and are not
+durable history. The experiment aggregates sessions explicitly.
+
+The acceptance executable initializes two databases with the same 14
+primitive equations. After sealing, the harness performs no application
+writes, teacher imports or explicit scheduler calls. Only the existing
+background worker may publish derived rules and abstractions. A static
+control never starts cognition. Snapshot-consistent read-only probes
+check the unchanged primitive content, absence of observation edges,
+and numerical execution against direct independent evaluation. Probes
+that race a changing snapshot retry; correctness counts refer to
+successful snapshot-consistent execution probes, including any discarded
+telemetry samples. Telemetry samples are observational, not atomic
+multi-field transactions, and file sizes are best-effort snapshots.
+
+The host stops the worker after at least three of seven derived rules,
+holds it stopped, closes/reopens the database and starts it again.
+After six of seven task families are executable, it checks quiescence,
+then holds the unchanged database with no probes or external inputs.
+During the hold, no new cycles, pair checks, self-play steps or database
+versions may occur. A final reopen and worker restart must reach
+quiescence without duplicate publication. The seven-family symbolic
+reference could compute all tasks immediately; singleton abstention is
+an existing policy limitation.
+
+Build and run:
+~~~sh
+cmake --build build --target graphenedb_cognitive_sealed_background_tests
+ctest --test-dir build -R '^graphenedb_cognitive_sealed_background_tests$' --output-on-failure
+./build/graphenedb_cognitive_sealed_background_tests 60
+~~~
+
+The optional argument selects a 1–3600 second quiet hold (CI default
+2 seconds). Output records actual steady-clock elapsed milliseconds,
+coverage, process CPU time and database file bytes. CPU includes all
+threads, not per-worker attribution; file bytes are not process RAM
+or allocated disk blocks. No live models are used. The fixture has
+no network client, but is not an OS-enforced sealed sandbox. It proves
+bounded autonomous background consolidation and recovery, and tests
+whether the system continues reasoning at an unchanged fixed point.
+It cannot prove open-ended improvement; the expected current behavior
+is a parked worker after finite closure. Longer holds test stability,
+not additional learning. This is graceful interruption, not crash
+or power-loss fault injection.

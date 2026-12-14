@@ -206,6 +206,10 @@ struct CognitiveBackgroundReport {
   uint64_t total_abstractions_added{0};
   uint64_t total_analogies_added{0};
   uint64_t contention_retries{0};
+  // Cumulative work since the last successful start, including retries.
+  uint64_t total_pair_checks{0};
+  uint64_t total_self_play_steps{0};
+  uint64_t total_reviewed_rules{0};
   CognitiveReport last_cycle;
   Status last_status;
 };
