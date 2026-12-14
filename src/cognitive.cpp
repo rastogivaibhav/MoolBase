@@ -548,6 +548,70 @@ Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
   return Status::ok();
 }
 
+namespace {
+constexpr char grant_schema[]="cognition.grant";
+constexpr char grant_version[]="shared-skill-v1";
+constexpr size_t max_grants=4096;
+}
+
+Status ModelWorldScheduler::grant_cognitive_skill(GrapheneDB& db,
+    const std::string& principal,const CognitiveSkillRequest& skill,uint32_t* grant_id) const {
+  if(!grant_id||!token(principal)||!token(skill.scope)||!token(skill.output)||
+      !skill.max_records||skill.max_records>hard_records)
+    return invalid("invalid shared skill grant");
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  CognitiveBinding binding;
+  auto s=FiberBundleBuilder().bind_cognitive_abstraction(db,snap,skill.max_records,
+      skill.abstraction_id,skill.rule_id,&binding);
+  if(!s)return s;
+  if(binding.scope!=skill.scope||binding.output!=skill.output)
+    return invalid("grant scope or output mismatch");
+  if(db.metadata_search(grant_schema,grant_version,snap).size()>=max_grants)
+    return invalid("grant record budget");
+  NodeInput n;
+  n.content="Host-authorized shared skill grant";
+  n.vector.assign(db.dimension(),0.0f);
+  n.metadata={{grant_schema,grant_version},{"grant.principal",principal},
+      {"grant.abstraction",std::to_string(skill.abstraction_id)},
+      {"grant.rule",std::to_string(skill.rule_id)},{"grant.scope",skill.scope},
+      {"grant.output",skill.output},{"grant.max_records",std::to_string(skill.max_records)}};
+  return db.put_node_at_snapshot(n,snap,grant_id);
+}
+
+Status FiberBundleBuilder::execute_shared_skill(const GrapheneDB& db,
+    const std::string& principal,uint32_t grant_id,const std::vector<CognitiveInputs>& rows,
+    CognitiveSharedResult* out) const {
+  if(!out)return invalid("shared result required");
+  *out={};
+  if(!token(principal))return invalid("shared skill denied");
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  auto node=db.get_node(grant_id,snap);
+  if(!node)return invalid("shared skill denied");
+  auto get=[&](const char* k){
+    auto it=node->metadata.find(k);return it==node->metadata.end()?std::string{}:it->second;
+  };
+  CognitiveSkillRequest req;
+  uint32_t records=0;
+  if(get(grant_schema)!=grant_version||get("grant.principal")!=principal||
+      !parse_id(get("grant.abstraction"),req.abstraction_id)||
+      !parse_id(get("grant.rule"),req.rule_id)||
+      !parse_id(get("grant.max_records"),records)||!records||records>hard_records||
+      req.abstraction_id>=grant_id||req.rule_id>=grant_id)
+    return invalid("shared skill denied");
+  req.scope=get("grant.scope");req.output=get("grant.output");req.max_records=records;
+  CognitiveSharedResult result;
+  auto status=execute_cognitive_skill(db,req,rows,&result.skill);
+  if(!status)return status;
+  // Both authorization and proof execution must describe the same snapshot.
+  // Neither the result nor the grant is a lease on future state.
+  if(result.skill.snapshot!=snap||!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"shared skill snapshot changed");
+  result.principal=principal;result.grant_id=grant_id;
+  *out=std::move(result);return Status::ok();
+}
+
 CognitiveProposalBatch HypoKoshEngine::propose_compositions(
     const std::vector<CognitiveRule>& rules,size_t max_pair_checks,
     size_t max_candidates,size_t max_factors) const {
