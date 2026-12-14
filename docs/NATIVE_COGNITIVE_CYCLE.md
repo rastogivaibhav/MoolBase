@@ -419,3 +419,47 @@ verified using already available knowledge; the native scheduler could
 derive the same expression without a teacher. The benefit of the teacher
 as search guidance must be compared against that baseline. No general
 model-training or inference-cost claim follows from this gate.
+
+## L11: unsupervised structural correspondence discovery
+
+Enable CognitiveOptions::discover_analogies (default false), or set it
+in CognitiveBackgroundOptions::slice, to explore analogies after ordinary
+rule and abstraction closure. The trusted host supplies scoped primitive
+equations, not concept mappings. HypoKosh enumerates bijections over
+anonymous symbol sets from two scopes; symbol spelling, units and
+declared domain labels are not matching evidence. DWM checks the entire
+directed equation multiset, including output direction and repeated
+factors. A second valid bijection is sufficient to abstain. A complete
+search with exactly one valid bijection admits a conditional structural
+correspondence. A complete search with no valid bijection refutes the
+structural match. No partial or budget-exhausted scan publishes a map.
+
+This is whole-graph isomorphism in the existing product grammar, not
+natural-language semantic understanding or a learned embedding model.
+The graph must have at most eight symbols per scope, unique output
+definitions and no cycles. At most 32 scopes and 1,000,000 candidate
+bijection checks per cycle are supported. Unsupported pairs are counted;
+quiescence means no additional supported mappings, not exhaustive
+discovery over arbitrary knowledge. The enumeration is factorial in the
+worst case. It is deliberately small, not a scalable graph matcher.
+Lattice and CorrectiveEscape are not changed by this gate.
+
+An admitted record preserves the complete sorted seed IDs of both scopes,
+canonical mapping and scope pair, and shares the existing publication and
+record budgets. FiberBundleBuilder::cognitive_analogies reconstructs
+uniqueness from current primitive records, checks exact metadata, and
+excludes duplicates, retired witnesses and forged mappings. Changes to
+either seed set invalidate its prior record conservatively. Replay is
+bounded and fails closed on incomplete search. Analogies are not rules,
+do not assert semantic equivalence, and cannot authorize cross-scope
+substitution or skill execution. A proposed transfer must still be
+independently verified in the target scope through DWM.
+
+The acceptance fixture uses differently named, differently ordered
+primitive graphs, a same-size non-isomorphic decoy and symmetric scopes
+with multiple valid mappings. It checks six inferred correspondences,
+budget abstention, background discovery, independent local verification
+of a mapped formula, persistence, forged metadata and retirement.
+This tests structural roles, not physical meaning, new empirical facts,
+or increased native problem-solving coverage. All target equations
+were supplied before learning.

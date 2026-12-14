@@ -648,6 +648,199 @@ Status FiberBundleBuilder::execute_shared_skill(const GrapheneDB& db,
   *out=std::move(result);return Status::ok();
 }
 
+namespace {
+constexpr char analogy_version[]="product-analogy-v1";
+constexpr size_t analogy_max_symbols=8;
+constexpr size_t analogy_max_scopes=32;
+using ScopePair=std::pair<std::string,std::string>;
+
+struct ScopeGraph {
+  std::vector<CognitiveSpec> equations;
+  std::vector<uint32_t> ids;
+  std::set<std::string> symbols;
+  bool supported{true};
+};
+
+// Only primitive records, including conflicting ones excluded by the
+// operational view, are eligible. Never build a graph from learned shortcuts.
+Status analogy_seeds(const GrapheneDB& db,uint64_t snap,size_t max_records,
+    std::vector<CognitiveRule>* seeds){
+  seeds->clear();
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(!max_records||max_records>hard_records||snap>db.snapshot())
+    return invalid("invalid analogy snapshot or record budget");
+  auto ids=db.metadata_search(schema,version,snap);
+  auto patterns=db.metadata_search(schema,abstraction_version,snap);
+  auto analogies=db.metadata_search(schema,analogy_version,snap);
+  if(ids.size()+patterns.size()+analogies.size()>max_records)return invalid("analogy record budget");
+  std::sort(ids.begin(),ids.end());
+  for(auto id:ids){
+    auto node=db.get_node(id,snap);
+    CognitiveRule r;
+    if(!node||!parse(*node,r))return invalid("malformed cognitive record");
+    if(r.primitive)seeds->push_back(std::move(r));
+  }
+  return Status::ok();
+}
+std::string encode_mapping(const std::map<std::string,std::string>& mapping){
+  std::vector<std::string> fields;
+  for(const auto& [a,b]:mapping){fields.push_back(a);fields.push_back(b);}
+  return join(fields);
+}
+std::string encode_ids(const std::vector<uint32_t>& ids){
+  std::vector<std::string> fields;
+  for(auto id:ids)fields.push_back(std::to_string(id));
+  return join(fields);
+}
+NodeInput analogy_node(GrapheneDB& db,const CognitiveAnalogy& a){
+  NodeInput n;n.content="Conditional relational analogy: "+a.source_scope+" / "+a.target_scope;
+  n.vector.assign(db.dimension(),0.0f);
+  n.metadata={{schema,analogy_version},{"cognition.source_scope",a.source_scope},
+      {"cognition.target_scope",a.target_scope},{"cognition.mapping",encode_mapping(a.mapping)},
+      {"cognition.analogy_seeds",encode_ids(a.seed_ids)}};
+  return n;
+}
+Status read_analogies(const GrapheneDB& db,uint64_t snap,const CognitiveAnalogyBatch& batch,
+    std::vector<CognitiveAnalogy>* out,size_t* invalid_records){
+  out->clear();*invalid_records=0;
+  if(batch.budget_exhausted)return invalid("analogy verification budget");
+  std::map<ScopePair,const CognitiveAnalogy*> by_pair;
+  for(const auto& a:batch.unique)by_pair.emplace(ScopePair{a.source_scope,a.target_scope},&a);
+  auto ids=db.metadata_search(schema,analogy_version,snap);
+  std::sort(ids.begin(),ids.end());std::set<ScopePair> seen;
+  for(auto id:ids){
+    auto n=db.get_node(id,snap);
+    if(!n){++*invalid_records;continue;}
+    auto get=[&](const char* k){auto it=n->metadata.find(k);return it==n->metadata.end()?std::string{}:it->second;};
+    ScopePair pair{get("cognition.source_scope"),get("cognition.target_scope")};
+    auto it=by_pair.find(pair);
+    if(it==by_pair.end()){++*invalid_records;continue;}
+    auto a=*it->second;
+    if(a.seed_ids.empty()||a.seed_ids.back()>=id||get("cognition.mapping")!=encode_mapping(a.mapping)||
+       get("cognition.analogy_seeds")!=encode_ids(a.seed_ids)||!seen.insert(pair).second){
+      ++*invalid_records;continue;
+    }
+    a.id=id;out->push_back(std::move(a));
+  }
+  return Status::ok();
+}
+} // namespace
+
+CognitiveChallenge DialecticEngine::challenge_analogy(
+    const std::vector<CognitiveSpec>& source,const std::vector<CognitiveSpec>& target,
+    const std::map<std::string,std::string>& mapping) const {
+  // Independent exact check of the entire directed, multiplicity-preserving
+  // relation set, including absence of extra relations. No partial match.
+  if(source.empty()||target.empty()||source.size()!=target.size()||
+      source.size()>analogy_max_symbols||mapping.size()>analogy_max_symbols||
+      source.front().scope==target.front().scope)return {false,"incompatible scopes"};
+  using Relation=std::pair<std::string,std::vector<std::string>>;
+  std::multiset<Relation> translated,expected;
+  std::set<std::string> from,to,images;
+  for(const auto& spec:source){
+    if(!valid(spec)||spec.scope!=source.front().scope)return {false,"invalid source"};
+    from.insert(spec.output);from.insert(spec.factors.begin(),spec.factors.end());
+    auto out=mapping.find(spec.output);
+    if(out==mapping.end())return {false,"missing output correspondence"};
+    std::vector<std::string> factors;
+    for(const auto& x:spec.factors){
+      auto it=mapping.find(x);if(it==mapping.end())return {false,"missing factor correspondence"};
+      factors.push_back(it->second);
+    }
+    std::sort(factors.begin(),factors.end());
+    translated.emplace(out->second,std::move(factors));
+  }
+  for(const auto& spec:target){
+    if(!valid(spec)||spec.scope!=target.front().scope)return {false,"invalid target"};
+    to.insert(spec.output);to.insert(spec.factors.begin(),spec.factors.end());
+    expected.emplace(spec.output,spec.factors);
+  }
+  if(mapping.size()!=from.size()||from.size()!=to.size())return {false,"not a total bijection"};
+  for(const auto& [a,b]:mapping)
+    if(!from.count(a)||!to.count(b)||!images.insert(b).second)return {false,"not a total bijection"};
+  return translated==expected?CognitiveChallenge{true,"exact relation preservation"}:
+                              CognitiveChallenge{false,"relation or multiplicity mismatch"};
+}
+
+CognitiveAnalogyBatch HypoKoshEngine::discover_analogies(
+    const std::vector<CognitiveRule>& seeds,size_t max_checks) const {
+  CognitiveAnalogyBatch result;
+  if(!max_checks||max_checks>1000000||seeds.size()>hard_records){
+    result.budget_exhausted=true;return result;
+  }
+  std::map<std::string,ScopeGraph> graphs;
+  for(const auto& seed:seeds){
+    if(!seed.primitive||!valid(seed.spec))continue;
+    auto& g=graphs[seed.spec.scope];
+    g.equations.push_back(seed.spec);g.ids.push_back(seed.id);
+    g.symbols.insert(seed.spec.output);g.symbols.insert(seed.spec.factors.begin(),seed.spec.factors.end());
+  }
+  if(graphs.size()>analogy_max_scopes){result.budget_exhausted=true;return result;}
+  for(auto& [scope,g]:graphs){
+    (void)scope;
+    std::set<std::string> outputs;
+    for(const auto& equation:g.equations)
+      if(!outputs.insert(equation.output).second)g.supported=false;
+    if(g.symbols.size()>analogy_max_symbols||g.equations.size()>analogy_max_symbols)
+      g.supported=false;
+    // Cyclic relations are not an eligible analogy graph for this gate.
+    std::map<std::string,std::vector<std::string>> defs;
+    for(const auto& e:g.equations)defs.emplace(e.output,e.factors);
+    if(g.supported){
+      std::set<std::string> visiting,done;
+      std::function<bool(const std::string&)> acyclic=[&](const std::string& x){
+        if(done.count(x)||!defs.count(x))return true;
+        if(!visiting.insert(x).second)return false;
+        for(const auto& y:defs.at(x))if(!acyclic(y))return false;
+        visiting.erase(x);done.insert(x);return true;
+      };
+      for(const auto& x:g.symbols)if(!acyclic(x)){g.supported=false;break;}
+    }
+    std::sort(g.ids.begin(),g.ids.end());
+  }
+  DialecticEngine dwm(db_);
+  for(auto a=graphs.begin();a!=graphs.end();++a)for(auto b=std::next(a);b!=graphs.end();++b){
+    const auto& x=a->second;const auto& y=b->second;
+    if(!x.supported||!y.supported){++result.unsupported;continue;}
+    if(x.symbols.size()!=y.symbols.size()||x.equations.size()!=y.equations.size()){
+      ++result.refuted;continue;
+    }
+    std::vector<std::string> left(x.symbols.begin(),x.symbols.end()),right(y.symbols.begin(),y.symbols.end());
+    std::map<std::string,std::string> winner;
+    size_t matches=0;
+    // Exhaustive candidate generation proves uniqueness within the supported
+    // finite grammar; finding two witnesses is sufficient to abstain.
+    do{
+      if(result.checks>=max_checks){result.budget_exhausted=true;return result;}
+      ++result.checks;
+      std::map<std::string,std::string> mapping;
+      for(size_t i=0;i<left.size();++i)mapping.emplace(left[i],right[i]);
+      if(dwm.challenge_analogy(x.equations,y.equations,mapping).accepted){
+        ++matches;if(matches==1)winner=std::move(mapping);else break;
+      }
+    }while(std::next_permutation(right.begin(),right.end()));
+    if(matches==0){++result.refuted;continue;}
+    if(matches>1){++result.ambiguous;continue;}
+    CognitiveAnalogy learned;
+    learned.source_scope=a->first;learned.target_scope=b->first;learned.mapping=std::move(winner);
+    std::set_union(x.ids.begin(),x.ids.end(),y.ids.begin(),y.ids.end(),std::back_inserter(learned.seed_ids));
+    result.unique.push_back(std::move(learned));
+  }
+  return result;
+}
+
+Status FiberBundleBuilder::cognitive_analogies(const GrapheneDB& db,uint64_t snap,size_t max_records,
+    size_t max_checks,std::vector<CognitiveAnalogy>* out,size_t* invalid_records) const {
+  if(!out||!invalid_records)return invalid("analogy output required");
+  out->clear();*invalid_records=0;
+  if(snap==kInfVersion)snap=db.snapshot();
+  std::vector<CognitiveRule> seeds;
+  auto s=analogy_seeds(db,snap,max_records,&seeds);
+  if(!s)return s;
+  auto batch=HypoKoshEngine(db).discover_analogies(seeds,max_checks);
+  return read_analogies(db,snap,batch,out,invalid_records);
+}
+
 CognitiveProposalBatch HypoKoshEngine::propose_compositions(
     const std::vector<CognitiveRule>& rules,size_t max_pair_checks,
     size_t max_candidates,size_t max_factors) const {
@@ -769,7 +962,8 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
     return Status::ok();
   }
   if(db.metadata_search(schema,version,snap).size()+
-      db.metadata_search(schema,abstraction_version,snap).size()>=hard_records)return invalid("record budget");
+      db.metadata_search(schema,abstraction_version,snap).size()+
+      db.metadata_search(schema,analogy_version,snap).size()>=hard_records)return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain=std::move(domain);r.primitive=true;
   return db.put_node_at_snapshot(rule_node(db,r),snap,out_id);
 }
@@ -813,7 +1007,8 @@ Status ModelWorldScheduler::import_teacher_procedure(GrapheneDB& db,
   }
   if(seeds.size()<2)return invalid("teacher procedure requires scoped primitive lineage");
   if(db.metadata_search(schema,version,snap).size()+
-      db.metadata_search(schema,abstraction_version,snap).size()>=hard_records)
+      db.metadata_search(schema,abstraction_version,snap).size()+
+      db.metadata_search(schema,analogy_version,snap).size()>=hard_records)
     return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain="teacher";r.teacher=true;
   r.teacher_source=proposal.source;
@@ -832,7 +1027,8 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
      opt.max_records>hard_records||!opt.max_pair_checks||opt.max_pair_checks>1000000||
      !opt.max_new_rules||opt.max_new_rules>hard_records||
      !opt.max_factors||opt.max_factors>hard_factors||
-     !opt.max_self_play_steps||opt.max_self_play_steps>1000000)return invalid("invalid cognitive budget");
+     !opt.max_self_play_steps||opt.max_self_play_steps>1000000||
+     !opt.max_analogy_checks||opt.max_analogy_checks>1000000)return invalid("invalid cognitive budget");
   if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
   for(size_t epoch=0;epoch<opt.max_epochs;++epoch){
     const auto snap=db.snapshot();
@@ -874,13 +1070,14 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
     s=read_abstractions(db,snap,opt.max_records,active,&patterns,&report->invalid_abstractions);
     if(!s){report->stop_reason="record_or_read_error";return s;}
     const size_t count=db.metadata_search(schema,version,snap).size()+
-        db.metadata_search(schema,abstraction_version,snap).size();
-    if(count>=opt.max_records||report->added+report->abstractions_added>=opt.max_new_rules){
+        db.metadata_search(schema,abstraction_version,snap).size()+
+        db.metadata_search(schema,analogy_version,snap).size();
+    if(count>=opt.max_records||report->added+report->abstractions_added+report->analogies_added>=opt.max_new_rules){
       report->stop_reason="rule_budget";return Status::ok();
     }
     if(report->pair_checks>=opt.max_pair_checks){report->stop_reason="pair_budget";return Status::ok();}
     ++report->epochs;
-    const size_t cap=std::min(opt.max_records-count,opt.max_new_rules-report->added-report->abstractions_added);
+    const size_t cap=std::min(opt.max_records-count,opt.max_new_rules-report->added-report->abstractions_added-report->analogies_added);
     auto proposed=HypoKoshEngine(db).propose_compositions(active,
         opt.max_pair_checks-report->pair_checks,cap,opt.max_factors);
     report->pair_checks+=proposed.pair_checks;
@@ -936,6 +1133,26 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
         ++expected_snapshot;++report->abstractions_added;
       }
       if(!learned.empty())continue;
+      if(opt.discover_analogies){
+        std::vector<CognitiveRule> seeds;
+        s=analogy_seeds(db,snap,opt.max_records,&seeds);if(!s)return s;
+        auto batch=HypoKoshEngine(db).discover_analogies(seeds,opt.max_analogy_checks-report->analogy_checks);
+        report->analogy_checks+=batch.checks;report->analogy_ambiguous=batch.ambiguous;
+        report->analogy_refuted=batch.refuted;report->analogy_unsupported=batch.unsupported;
+        if(batch.budget_exhausted){report->stop_reason="analogy_budget";return Status::ok();}
+        std::vector<CognitiveAnalogy> existing;
+        s=read_analogies(db,snap,batch,&existing,&report->invalid_analogies);if(!s)return s;
+        std::set<ScopePair> known;for(const auto& a:existing)known.emplace(a.source_scope,a.target_scope);
+        size_t published=0;
+        for(const auto& a:batch.unique){
+          if(known.count({a.source_scope,a.target_scope}))continue;
+          if(published>=cap){report->stop_reason="rule_budget";return Status::ok();}
+          s=db.put_node_at_snapshot(analogy_node(db,a),expected_snapshot,nullptr);
+          if(!s){report->stop_reason=s.code==ErrorCode::LockBusy?"snapshot_or_lock_busy":"write_error";return s;}
+          ++expected_snapshot;++published;++report->analogies_added;
+        }
+        if(published)continue;
+      }
     }
     if(!accepted){
       // Rejections are not discoveries; do not falsely report a fixed point.

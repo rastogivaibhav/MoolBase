@@ -179,6 +179,9 @@ class DialecticEngine {
 
   // Independent symbolic normalization and autonomous rival generation.
   // Only the supplied active seed definitions are used, never derived claims.
+  CognitiveChallenge challenge_analogy(const std::vector<CognitiveSpec>& source,
+      const std::vector<CognitiveSpec>& target,
+      const std::map<std::string,std::string>& mapping) const;
   CognitiveSelfPlayReport self_play(const std::vector<CognitiveRule>& active,
       const CognitiveSpec& candidate, size_t max_steps) const;
 

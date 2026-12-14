@@ -125,6 +125,22 @@ struct TeacherProcedureReport {
   std::optional<uint32_t> rule_id;
   bool created{false};
 };
+// Unique scoped product-graph correspondence, not semantic identity.
+struct CognitiveAnalogy {
+  uint32_t id{0};
+  std::string source_scope;
+  std::string target_scope;
+  std::map<std::string,std::string> mapping;
+  std::vector<uint32_t> seed_ids;
+};
+struct CognitiveAnalogyBatch {
+  std::vector<CognitiveAnalogy> unique;
+  size_t checks{0};
+  size_t ambiguous{0};
+  size_t refuted{0};
+  size_t unsupported{0};
+  bool budget_exhausted{false};
+};
 struct CognitiveOptions {
   size_t max_epochs{16};
   size_t max_records{4096};
@@ -132,6 +148,8 @@ struct CognitiveOptions {
   size_t max_new_rules{256};
   size_t max_factors{16};
   size_t max_self_play_steps{1000000};
+  bool discover_analogies{false};
+  size_t max_analogy_checks{1000000};
 };
 struct CognitiveReport {
   uint64_t examined_snapshot{0};
@@ -153,6 +171,12 @@ struct CognitiveReport {
   size_t added{0};
   size_t abstractions_added{0};
   size_t invalid_abstractions{0};
+  size_t analogies_added{0};
+  size_t invalid_analogies{0};
+  size_t analogy_checks{0};
+  size_t analogy_ambiguous{0};
+  size_t analogy_refuted{0};
+  size_t analogy_unsupported{0};
   size_t invalid_records{0};
   bool quiescent{false};
   std::string stop_reason;
@@ -173,6 +197,7 @@ struct CognitiveBackgroundReport {
   uint64_t cycles{0};
   uint64_t total_added{0};
   uint64_t total_abstractions_added{0};
+  uint64_t total_analogies_added{0};
   uint64_t contention_retries{0};
   CognitiveReport last_cycle;
   Status last_status;

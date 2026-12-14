@@ -1540,7 +1540,8 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
       !options.slice.max_pair_checks||options.slice.max_pair_checks>1000000||
       !options.slice.max_new_rules||options.slice.max_new_rules>4096||
       !options.slice.max_factors||options.slice.max_factors>32||
-      !options.slice.max_self_play_steps||options.slice.max_self_play_steps>1000000)
+      !options.slice.max_self_play_steps||options.slice.max_self_play_steps>1000000||
+      !options.slice.max_analogy_checks||options.slice.max_analogy_checks>1000000)
     return Status::error(ErrorCode::InvalidOption,"invalid background cognitive limits");
   {
     std::lock_guard lock(impl_->cognitive_mu);
@@ -1587,6 +1588,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
           auto& report=impl_->cognitive_report;
           ++report.cycles;report.total_added+=cycle.added;
           report.total_abstractions_added+=cycle.abstractions_added;
+          report.total_analogies_added+=cycle.analogies_added;
           report.last_cycle=cycle;report.last_status=status;
           if(impl_->cognitive_stop)break;
           if(!status){
@@ -1598,7 +1600,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
             report.state=CognitiveBackgroundState::Failed;
             break;
           }
-          if(cycle.added||cycle.abstractions_added){
+          if(cycle.added||cycle.abstractions_added||cycle.analogies_added){
             report.state=CognitiveBackgroundState::Waiting;
             continue;
           }

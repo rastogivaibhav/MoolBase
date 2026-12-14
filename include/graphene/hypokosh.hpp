@@ -35,6 +35,8 @@ class HypoKoshEngine {
   CognitiveProposalBatch propose_compositions(const std::vector<CognitiveRule>& rules,
       size_t max_pair_checks, size_t max_candidates, size_t max_factors) const;
 
+  CognitiveAnalogyBatch discover_analogies(const std::vector<CognitiveRule>& seeds,
+      size_t max_checks) const;
   std::vector<CognitiveAbstraction> propose_abstractions(
       const std::vector<CognitiveRule>& active,
       const std::vector<CognitiveAbstraction>& existing, size_t limit) const;
