@@ -38,6 +38,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognitive_blind_qualification_tests tests/test_cognitive_blind_qualification.cpp)
+  target_link_libraries(graphenedb_cognitive_blind_qualification_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_blind_qualification_tests COMMAND graphenedb_cognitive_blind_qualification_tests)
+  set_tests_properties(graphenedb_cognitive_blind_qualification_tests PROPERTIES TIMEOUT 90 LABELS "experimental;cognition;benchmark")
+
   add_executable(graphenedb_cognitive_displacement_fixture tools/cognitive_displacement_fixture.cpp)
   target_link_libraries(graphenedb_cognitive_displacement_fixture PRIVATE graphenedb)
   find_package(Python3 QUIET COMPONENTS Interpreter)
