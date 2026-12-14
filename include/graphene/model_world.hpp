@@ -101,8 +101,9 @@ class ModelWorldScheduler {
  public:
   ModelWorldSchedulerReport run(const ModelWorld& world, size_t max_findings = 256) const;
 
-  // Opt-in research methods. Caller must provide exclusive access to a dedicated
-  // cognition database for the entire operation (no concurrent writers/readers).
+  // Opt-in research methods for trusted typed knowledge. Conditional writes
+  // fail with LockBusy if the snapshot changes; retry after contention.
+  // Callers must not race open/close or write raw cognition metadata.
   Status add_cognitive_seed(GrapheneDB& db, CognitiveSpec spec, std::string domain,
       uint32_t* out_id = nullptr) const;
   Status run_cognitive(GrapheneDB& db, const CognitiveOptions& options,
