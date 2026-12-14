@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <map>
+#include <iterator>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -169,23 +170,99 @@ CognitiveProposalBatch HypoKoshEngine::propose_compositions(
     size_t max_candidates,size_t max_factors) const {
   CognitiveProposalBatch report;
   std::set<Key> known;
-  for(const auto& r:rules)known.insert(key(r.spec));
-  for(const auto& a:rules)for(const auto& b:rules){
-    if(report.pair_checks>=max_pair_checks){report.pair_budget_exhausted=true;return report;}
-    ++report.pair_checks;
-    if(a.id==b.id||a.spec.scope!=b.spec.scope)continue;
-    auto factor=std::find(a.spec.factors.begin(),a.spec.factors.end(),b.spec.output);
-    if(factor==a.spec.factors.end())continue;
-    if(a.spec.factors.size()-1+b.spec.factors.size()>max_factors)continue;
-    CognitiveSpec next=a.spec;
-    next.factors.erase(next.factors.begin()+std::distance(a.spec.factors.begin(),factor));
-    next.factors.insert(next.factors.end(),b.spec.factors.begin(),b.spec.factors.end());
-    std::sort(next.factors.begin(),next.factors.end());
-    if(!valid(next)||known.count(key(next)))continue;
-    if(report.candidates.size()>=max_candidates){report.proposal_budget_exhausted=true;return report;}
-    known.insert(key(next));
-    report.candidates.push_back({std::move(next),a.id,b.id});
+  std::map<OutputKey,std::vector<const CognitiveRule*>> producers;
+  std::map<OutputKey,std::set<std::string>> seed_consumers;
+  std::map<uint32_t,std::string> seed_domains;
+  std::vector<const CognitiveRule*> ordered;
+  for(const auto& r:rules){
+    if(!valid(r.spec))continue;
+    known.insert(key(r.spec));
+    producers[output_key(r.spec)].push_back(&r);
+    ordered.push_back(&r);
+    if(r.primitive){
+      seed_domains.emplace(r.id,r.domain);
+      for(const auto& factor:r.spec.factors)
+        seed_consumers[{r.spec.scope,factor}].insert(r.spec.output);
+    }
   }
+  // Stable order even when a caller supplies an unordered active view.
+  auto rule_less=[](const CognitiveRule* a,const CognitiveRule* b){return a->id<b->id;};
+  std::sort(ordered.begin(),ordered.end(),rule_less);
+  for(auto& entry:producers)std::sort(entry.second.begin(),entry.second.end(),rule_less);
+
+  // Prefer a bridge with many distinct primitive downstream outputs, then
+  // cross-domain coverage and more seed ancestors, then lower factor cost.
+  // These are deterministic structural utility proxies, not truth scores.
+  auto better=[](const CognitiveCandidate& a,const CognitiveCandidate& b){
+    const auto& x=a.priority;const auto& y=b.priority;
+    if(x.downstream_outputs!=y.downstream_outputs)return x.downstream_outputs>y.downstream_outputs;
+    if(x.seed_domains!=y.seed_domains)return x.seed_domains>y.seed_domains;
+    if(x.seed_ancestors!=y.seed_ancestors)return x.seed_ancestors>y.seed_ancestors;
+    if(x.factor_cost!=y.factor_cost)return x.factor_cost<y.factor_cost;
+    if(key(a.spec)!=key(b.spec))return key(a.spec)<key(b.spec);
+    return std::tie(a.consumer,a.producer)<std::tie(b.consumer,b.producer);
+  };
+  using Ranked=std::set<CognitiveCandidate,decltype(better)>;
+  Ranked ranked(better);
+  std::map<Key,Ranked::iterator> retained;
+  auto keep=[&](CognitiveCandidate candidate){
+    auto k=key(candidate.spec);
+    auto old=retained.find(k);
+    if(old!=retained.end()){
+      if(!better(candidate,*old->second))return;
+      ranked.erase(old->second);retained.erase(old);
+    }else if(ranked.size()>=max_candidates){
+      report.proposal_budget_exhausted=true;
+      if(ranked.empty()||!better(candidate,*std::prev(ranked.end())))return;
+      auto last=std::prev(ranked.end());
+      retained.erase(key(last->spec));ranked.erase(last);
+    }
+    auto pos=ranked.insert(std::move(candidate)).first;
+    retained.emplace(std::move(k),pos);
+  };
+
+  // Index probes replace the Cartesian scan. Repeated occurrences of the
+  // same factor need only one substitution per producer in this commutative
+  // grammar. Count actual producer/consumer checks, not index lookups.
+  for(const auto* a:ordered){
+    std::string previous;
+    for(const auto& factor:a->spec.factors){
+      if(factor==previous)continue;
+      previous=factor;
+      auto matches=producers.find({a->spec.scope,factor});
+      if(matches==producers.end())continue;
+      for(const auto* b:matches->second){
+        if(a->id==b->id)continue;
+        if(report.pair_checks>=max_pair_checks){
+          report.pair_budget_exhausted=true;
+          report.candidates.assign(ranked.begin(),ranked.end());
+          return report;
+        }
+        ++report.pair_checks;
+        if(a->spec.factors.size()-1+b->spec.factors.size()>max_factors)continue;
+        CognitiveSpec next=a->spec;
+        next.factors.erase(std::find(next.factors.begin(),next.factors.end(),factor));
+        next.factors.insert(next.factors.end(),b->spec.factors.begin(),b->spec.factors.end());
+        std::sort(next.factors.begin(),next.factors.end());
+        if(!valid(next)||known.count(key(next)))continue;
+        ++report.eligible_proofs;
+        CognitivePriority priority;
+        auto consumers=seed_consumers.find(output_key(next));
+        if(consumers!=seed_consumers.end())priority.downstream_outputs=consumers->second.size();
+        auto ancestry=lineage(*a,*b);
+        priority.seed_ancestors=ancestry.size();
+        std::set<std::string> domains;
+        for(auto id:ancestry){
+          auto domain=seed_domains.find(id);
+          if(domain!=seed_domains.end())domains.insert(domain->second);
+        }
+        priority.seed_domains=domains.size();
+        priority.factor_cost=next.factors.size();
+        keep({std::move(next),a->id,b->id,priority});
+      }
+    }
+  }
+  report.candidates.assign(ranked.begin(),ranked.end());
   return report;
 }
 
@@ -239,6 +316,13 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
         opt.max_pair_checks-report->pair_checks,cap,opt.max_factors);
     report->pair_checks+=proposed.pair_checks;
     report->proposed+=proposed.candidates.size();
+    report->eligible_proofs+=proposed.eligible_proofs;
+    // A partial scan cannot establish the best investigation. Do not publish
+    // an arbitrary prefix or claim a fixed point when the scan is incomplete.
+    if(proposed.pair_budget_exhausted){
+      report->priority_scan_complete=false;
+      report->stop_reason="pair_budget";return Status::ok();
+    }
     std::map<uint32_t,const CognitiveRule*> by_id;
     for(const auto& r:active)by_id.emplace(r.id,&r);
     size_t accepted=0;
@@ -253,9 +337,9 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
       r.spec=candidate.spec;r.domain="composed";r.consumer=a->id;r.producer=b->id;
       s=db.put_node_at_snapshot(rule_node(db,r),expected_snapshot,nullptr);
       if(!s){report->stop_reason=s.code==ErrorCode::LockBusy?"snapshot_or_lock_busy":"write_error";return s;}
+      if(!report->first_selected)report->first_selected=candidate;
       ++expected_snapshot;++accepted;++report->added;
     }
-    if(proposed.pair_budget_exhausted){report->stop_reason="pair_budget";return Status::ok();}
     if(proposed.proposal_budget_exhausted){report->stop_reason="rule_budget";return Status::ok();}
     if(!accepted){
       // Rejections are not discoveries; do not falsely report a fixed point.
