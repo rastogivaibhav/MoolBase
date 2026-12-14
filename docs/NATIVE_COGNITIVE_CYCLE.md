@@ -262,3 +262,34 @@ Equal optimized operation counts do not establish a database-specific
 performance gain. No inference-cost or wall-clock speedup claim is made.
 Additional tests exercise int64 boundaries, zero factors, all-or-nothing
 failure, applicability, retirement, restart and relearning.
+
+## L07: host-mediated collective skill inheritance
+
+A trusted application host can grant an authenticated principal permission
+to invoke a specific active abstraction/local proof/scope/output tuple.
+ModelWorldScheduler::grant_cognitive_skill validates applicability and
+publishes the grant through the snapshot-guarded write path. Agents
+invoke FiberBundleBuilder::execute_shared_skill using the grant ID.
+The host, not agent-supplied text, supplies the authenticated principal.
+No grant, wrong principal, retired grant, or retired proof fails closed.
+Retiring the grant node via delete_node revokes that grant without
+revoking other principals' grants. Grants persist across reopen and
+never automatically transfer to a newly relearned abstraction identity.
+
+The shared call validates authorization and native execution against
+the same snapshot, returns the grant ID/principal and the snapshot-bound
+skill result, and does not mutate the database. This is an explicit
+host-mediated capability mechanism inside one trusted database, NOT an
+authentication protocol, tenant isolation boundary, network API or
+tamper-proof grant store. The host exclusively controls direct database
+access, metadata mutation, principal authentication and grant issuance.
+An agent must never get a raw GrapheneDB handle, arbitrary read access,
+or the unrestricted L06 API. The caller must not race open/close.
+Grants are bounded separately (4096 visible grant records); no expiry,
+delegation, federation, cryptographic signature or automatic trust
+between separate deployments is introduced. Execution is limited to
+the verified product grammar and cannot learn from unverified agent text.
+
+The acceptance test covers two distinct principals using the same skill,
+wrong-principal rejection, default denial, durable authorization,
+individual revocation and invalidated dependencies.
