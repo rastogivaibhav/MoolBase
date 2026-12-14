@@ -7,6 +7,7 @@ project(GrapheneDB VERSION 0.6.0 LANGUAGES C CXX)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
 target_sources(graphenedb PRIVATE
+  src/cognitive.cpp
   src/entity_resolution.cpp
   src/epistemic_receipt.cpp
   src/epistemic_control.cpp
@@ -37,6 +38,86 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognitive_sealed_background_tests tests/test_cognitive_sealed_background.cpp)
+  target_link_libraries(graphenedb_cognitive_sealed_background_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_sealed_background_tests COMMAND graphenedb_cognitive_sealed_background_tests)
+  set_tests_properties(graphenedb_cognitive_sealed_background_tests PROPERTIES TIMEOUT 45 LABELS "experimental;cognition;concurrency;benchmark")
+
+  add_executable(graphenedb_cognitive_comparative_fixture tools/cognitive_comparative_fixture.cpp)
+  target_link_libraries(graphenedb_cognitive_comparative_fixture PRIVATE graphenedb)
+  find_package(Python3 QUIET COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME graphenedb_cognitive_comparative_tests
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/cognitive_comparative_benchmark.py
+        --fixture $<TARGET_FILE:graphenedb_cognitive_comparative_fixture> --mode native)
+    set_tests_properties(graphenedb_cognitive_comparative_tests PROPERTIES TIMEOUT 90 LABELS "experimental;cognition;benchmark")
+  endif()
+
+  add_executable(graphenedb_cognitive_adaptive_coverage_tests tests/test_cognitive_adaptive_coverage.cpp)
+  target_link_libraries(graphenedb_cognitive_adaptive_coverage_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_adaptive_coverage_tests COMMAND graphenedb_cognitive_adaptive_coverage_tests)
+  set_tests_properties(graphenedb_cognitive_adaptive_coverage_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;benchmark")
+
+  add_executable(graphenedb_cognitive_analogies_tests tests/test_cognitive_analogies.cpp)
+  target_link_libraries(graphenedb_cognitive_analogies_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_analogies_tests COMMAND graphenedb_cognitive_analogies_tests)
+  set_tests_properties(graphenedb_cognitive_analogies_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+  add_executable(graphenedb_cognitive_teacher_tests tests/test_cognitive_teacher.cpp)
+  target_link_libraries(graphenedb_cognitive_teacher_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_teacher_tests COMMAND graphenedb_cognitive_teacher_tests)
+  set_tests_properties(graphenedb_cognitive_teacher_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;adversarial")
+
+  add_executable(graphenedb_cognitive_blind_qualification_tests tests/test_cognitive_blind_qualification.cpp)
+  target_link_libraries(graphenedb_cognitive_blind_qualification_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_blind_qualification_tests COMMAND graphenedb_cognitive_blind_qualification_tests)
+  set_tests_properties(graphenedb_cognitive_blind_qualification_tests PROPERTIES TIMEOUT 90 LABELS "experimental;cognition;benchmark")
+
+  add_executable(graphenedb_cognitive_displacement_fixture tools/cognitive_displacement_fixture.cpp)
+  target_link_libraries(graphenedb_cognitive_displacement_fixture PRIVATE graphenedb)
+  find_package(Python3 QUIET COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME graphenedb_cognitive_displacement_oracle_tests
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/cognitive_displacement_benchmark.py
+        --fixture $<TARGET_FILE:graphenedb_cognitive_displacement_fixture> --mode oracle)
+    set_tests_properties(graphenedb_cognitive_displacement_oracle_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;benchmark")
+  endif()
+
+  add_executable(graphenedb_cognitive_sharing_tests tests/test_cognitive_sharing.cpp)
+  target_link_libraries(graphenedb_cognitive_sharing_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_sharing_tests COMMAND graphenedb_cognitive_sharing_tests)
+  set_tests_properties(graphenedb_cognitive_sharing_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+  add_executable(graphenedb_cognitive_skills_tests tests/test_cognitive_skills.cpp)
+  target_link_libraries(graphenedb_cognitive_skills_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_skills_tests COMMAND graphenedb_cognitive_skills_tests)
+  set_tests_properties(graphenedb_cognitive_skills_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+  add_executable(graphenedb_cognitive_abstractions_tests tests/test_cognitive_abstractions.cpp)
+  target_link_libraries(graphenedb_cognitive_abstractions_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_abstractions_tests COMMAND graphenedb_cognitive_abstractions_tests)
+  set_tests_properties(graphenedb_cognitive_abstractions_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+  add_executable(graphenedb_cognitive_self_play_tests tests/test_cognitive_self_play.cpp)
+  target_link_libraries(graphenedb_cognitive_self_play_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_self_play_tests COMMAND graphenedb_cognitive_self_play_tests)
+  set_tests_properties(graphenedb_cognitive_self_play_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;adversarial")
+
+  add_executable(graphenedb_cognitive_priorities_tests tests/test_cognitive_priorities.cpp)
+  target_link_libraries(graphenedb_cognitive_priorities_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_priorities_tests COMMAND graphenedb_cognitive_priorities_tests)
+  set_tests_properties(graphenedb_cognitive_priorities_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+  add_executable(graphenedb_background_cognition_tests tests/test_background_cognition.cpp)
+  target_link_libraries(graphenedb_background_cognition_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_background_cognition_tests COMMAND graphenedb_background_cognition_tests)
+  set_tests_properties(graphenedb_background_cognition_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition;concurrency")
+
+  add_executable(graphenedb_native_cognitive_cycle_tests tests/test_native_cognitive_cycle.cpp)
+  target_link_libraries(graphenedb_native_cognitive_cycle_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_native_cognitive_cycle_tests COMMAND graphenedb_native_cognitive_cycle_tests)
+  set_tests_properties(graphenedb_native_cognitive_cycle_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
   add_executable(graphenedb_epistemic_process_runtime_runner
                  tools/epistemic_process_runtime_runner.cpp)
   target_link_libraries(graphenedb_epistemic_process_runtime_runner PRIVATE graphenedb)

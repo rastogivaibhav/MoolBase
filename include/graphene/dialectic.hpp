@@ -2,6 +2,7 @@
 
 #include "graphene/db.hpp"
 #include "graphene/epistemic.hpp"
+#include "graphene/cognitive.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -171,6 +172,18 @@ class GrapheneEvidenceExpander {
 class DialecticEngine {
  public:
   explicit DialecticEngine(const GrapheneDB& db);
+
+  // Exact, typed substitution challenge; separate from empirical opposition.
+  CognitiveChallenge challenge_composition(const CognitiveRule& consumer,
+      const CognitiveRule& producer, const CognitiveSpec& candidate) const;
+
+  // Independent symbolic normalization and autonomous rival generation.
+  // Only the supplied active seed definitions are used, never derived claims.
+  CognitiveChallenge challenge_analogy(const std::vector<CognitiveSpec>& source,
+      const std::vector<CognitiveSpec>& target,
+      const std::map<std::string,std::string>& mapping) const;
+  CognitiveSelfPlayReport self_play(const std::vector<CognitiveRule>& active,
+      const CognitiveSpec& candidate, size_t max_steps) const;
 
   BundleSet expand(const std::vector<float>& query,
                    uint64_t query_signature,
