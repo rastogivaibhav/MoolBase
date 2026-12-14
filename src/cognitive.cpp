@@ -6,6 +6,7 @@
 #include <charconv>
 #include <map>
 #include <iterator>
+#include <functional>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -119,6 +120,131 @@ CognitiveChallenge DialecticEngine::challenge_composition(
     if(count!=0)return {false,"factor multiplicity mismatch"};
   }
   return {true,"exact substitution under seed axioms"};
+}
+
+CognitiveSelfPlayReport DialecticEngine::self_play(
+    const std::vector<CognitiveRule>& active,const CognitiveSpec& candidate,
+    size_t max_steps) const {
+  CognitiveSelfPlayReport report;
+  if(!valid(candidate)||max_steps==0||max_steps>1000000||active.size()>hard_records){
+    report.budget_exhausted=max_steps==0;
+    report.reason="invalid self-play input or budget";return report;
+  }
+  using Monomial=std::map<std::string,uint64_t>;
+  // Bound expansion depth, number of distinct leaves and exponents separately
+  // from the work budget. No huge integers or sampled arithmetic are needed.
+  constexpr uint64_t max_exponent=1000000;
+  constexpr size_t max_leaves=4096;
+  constexpr size_t max_depth=64;
+  auto step=[&](){
+    if(report.steps>=max_steps){
+      report.budget_exhausted=true;report.reason="self-play step budget";return false;
+    }
+    ++report.steps;return true;
+  };
+  std::map<std::string,std::vector<std::string>> definitions;
+  std::set<std::string> ambiguous;
+  for(const auto& rule:active){
+    if(!step())return report;
+    if(!rule.primitive||rule.spec.scope!=candidate.scope)continue;
+    if(!valid(rule.spec)){report.reason="invalid scoped seed";return report;}
+    auto [it,inserted]=definitions.emplace(rule.spec.output,rule.spec.factors);
+    if(!inserted&&it->second!=rule.spec.factors)ambiguous.insert(rule.spec.output);
+  }
+  if(!definitions.count(candidate.output)){
+    report.reason="output has no active seed definition";return report;
+  }
+  std::map<std::string,Monomial> memo;
+  std::set<std::string> visiting;
+  auto add=[&](Monomial& dst,const Monomial& src){
+    for(const auto& [symbol,count]:src){
+      if(!step())return false;
+      auto& existing=dst[symbol];
+      if(count>max_exponent-existing||dst.size()>max_leaves){
+        report.reason="normalization complexity limit";return false;
+      }
+      existing+=count;
+    }
+    return true;
+  };
+  // This verifier deliberately does not reuse the candidate's proof parents
+  // or the local substitution algorithm. Only scoped primitive axioms enter.
+  std::function<const Monomial*(const std::string&,size_t)> expand;
+  expand=[&](const std::string& symbol,size_t depth)->const Monomial*{
+    if(!step())return nullptr;
+    if(depth>max_depth){report.reason="normalization depth limit";return nullptr;}
+    auto cached=memo.find(symbol);
+    if(cached!=memo.end())return &cached->second;
+    if(ambiguous.count(symbol)){report.reason="ambiguous reachable seed";return nullptr;}
+    if(!visiting.insert(symbol).second){report.reason="cyclic reachable seed";return nullptr;}
+    Monomial result;
+    auto definition=definitions.find(symbol);
+    if(definition==definitions.end())result.emplace(symbol,1);
+    else for(const auto& factor:definition->second){
+      auto term=expand(factor,depth+1);
+      if(!term||!add(result,*term)){visiting.erase(symbol);return nullptr;}
+    }
+    visiting.erase(symbol);
+    return &memo.emplace(symbol,std::move(result)).first->second;
+  };
+  auto normalize=[&](const std::vector<std::string>& factors,Monomial& result){
+    for(const auto& factor:factors){
+      auto term=expand(factor,0);
+      if(!term||!add(result,*term))return false;
+    }
+    return true;
+  };
+  auto left=expand(candidate.output,0);
+  if(!left)return report;
+  auto compare=[&](const std::vector<std::string>& factors,bool generated,bool& same){
+    Monomial right;
+    if(!normalize(factors,right))return false;
+    auto a=left->begin(),b=right.cbegin();
+    same=true;
+    while(a!=left->end()||b!=right.end()){
+      if(!step())return false;
+      std::string symbol;
+      uint64_t x=0,y=0;
+      if(b==right.end()||(a!=left->end()&&a->first<b->first)){
+        symbol=a->first;x=a->second;++a;
+      }else if(a==left->end()||b->first<a->first){
+        symbol=b->first;y=b->second;++b;
+      }else{
+        symbol=a->first;x=a->second;y=b->second;++a;++b;
+      }
+      if(x!=y){
+        same=false;
+        if(!report.first_counterexample)
+          report.first_counterexample=CognitiveCounterexample{
+            std::move(symbol),x,y,factors,generated};
+        return true;
+      }
+    }
+    return true;
+  };
+  bool equal=false;
+  if(!compare(candidate.factors,false,equal))return report;
+  if(!equal){
+    report.verdict=CognitiveVerdict::Refuted;
+    report.reason="distinct exact normal forms";return report;
+  }
+  // Generate competing conjectures, rather than waiting for a caller to
+  // supply one. Dropping or repeating a factor probes missing and duplicated
+  // dependencies. Each counterexample is an exact assignment, not an
+  // empirical observation or an additional independent evidence family.
+  auto omitted=candidate.factors;
+  omitted.erase(omitted.begin());
+  auto repeated=candidate.factors;
+  repeated.insert(repeated.begin(),candidate.factors.front());
+  for(const auto* rival:{&omitted,&repeated}){
+    bool same=false;
+    if(!compare(*rival,true,same))return report;
+    ++report.rivals_tested;
+    if(!same)++report.rivals_refuted;
+  }
+  report.verdict=CognitiveVerdict::Equivalent;
+  report.reason="equal exact normal forms; generated rivals evaluated";
+  return report;
 }
 
 Status FiberBundleBuilder::cognitive_rules(const GrapheneDB& db,uint64_t snap,
@@ -297,7 +423,8 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
   if(!opt.max_epochs||opt.max_epochs>64||!opt.max_records||
      opt.max_records>hard_records||!opt.max_pair_checks||opt.max_pair_checks>1000000||
      !opt.max_new_rules||opt.max_new_rules>hard_records||
-     !opt.max_factors||opt.max_factors>hard_factors)return invalid("invalid cognitive budget");
+     !opt.max_factors||opt.max_factors>hard_factors||
+     !opt.max_self_play_steps||opt.max_self_play_steps>1000000)return invalid("invalid cognitive budget");
   if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
   for(size_t epoch=0;epoch<opt.max_epochs;++epoch){
     const auto snap=db.snapshot();
@@ -305,6 +432,36 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
     std::vector<CognitiveRule> active;
     auto s=FiberBundleBuilder().cognitive_rules(db,snap,opt.max_records,&active,&report->invalid_records);
     if(!s){report->stop_reason="record_or_read_error";return s;}
+    // Re-examine prior acquired knowledge before deriving anything else.
+    // An incomplete or failed independent challenge blocks this epoch rather
+    // than silently treating a conditional derivation as established fact.
+    DialecticEngine dwm(db);
+    auto self_play=[&](const CognitiveSpec& spec){
+      const auto remaining=opt.max_self_play_steps-report->self_play_steps;
+      CognitiveSelfPlayReport result;
+      if(remaining==0){
+        result.budget_exhausted=true;result.reason="self-play step budget";
+      }else result=dwm.self_play(active,spec,remaining);
+      report->self_play_steps+=result.steps;
+      report->rivals_tested+=result.rivals_tested;
+      report->rivals_refuted+=result.rivals_refuted;
+      if(result.first_counterexample&&(!report->first_counterexample||
+          (report->first_counterexample->generated_rival&&!result.first_counterexample->generated_rival)))
+        report->first_counterexample=result.first_counterexample;
+      if(result.verdict==CognitiveVerdict::Refuted)++report->self_play_refuted;
+      if(result.verdict==CognitiveVerdict::Inconclusive)++report->self_play_inconclusive;
+      return result;
+    };
+    for(const auto& rule:active){
+      if(rule.primitive)continue;
+      ++report->reviewed_rules;
+      auto review=self_play(rule.spec);
+      if(review.verdict!=CognitiveVerdict::Equivalent){
+        report->stop_reason=review.budget_exhausted?"self_play_budget":
+            review.verdict==CognitiveVerdict::Refuted?"self_play_review_refuted":"self_play_inconclusive";
+        return Status::ok();
+      }
+    }
     const size_t count=db.metadata_search(schema,version,snap).size();
     if(count>=opt.max_records||report->added>=opt.max_new_rules){
       report->stop_reason="rule_budget";return Status::ok();
@@ -325,14 +482,30 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
     }
     std::map<uint32_t,const CognitiveRule*> by_id;
     for(const auto& r:active)by_id.emplace(r.id,&r);
-    size_t accepted=0;
-    uint64_t expected_snapshot=snap;
+    // Preflight the ranked batch before any writes. Budget exhaustion or an
+    // inconclusive independent verifier cannot publish an unchecked prefix.
+    std::vector<const CognitiveCandidate*> qualified;
     for(const auto& candidate:proposed.candidates){
       ++report->challenged;
       auto a=by_id.at(candidate.consumer),b=by_id.at(candidate.producer);
-      if(!DialecticEngine(db).challenge_composition(*a,*b,candidate.spec).accepted){
+      if(!dwm.challenge_composition(*a,*b,candidate.spec).accepted){
         ++report->rejected;continue;
       }
+      auto trial=self_play(candidate.spec);
+      if(trial.verdict==CognitiveVerdict::Refuted){
+        ++report->rejected;continue;
+      }
+      if(trial.verdict==CognitiveVerdict::Inconclusive){
+        report->stop_reason=trial.budget_exhausted?"self_play_budget":"self_play_inconclusive";
+        return Status::ok();
+      }
+      qualified.push_back(&candidate);
+    }
+    size_t accepted=0;
+    uint64_t expected_snapshot=snap;
+    for(const auto* selected:qualified){
+      const auto& candidate=*selected;
+      auto a=by_id.at(candidate.consumer),b=by_id.at(candidate.producer);
       CognitiveRule r;
       r.spec=candidate.spec;r.domain="composed";r.consumer=a->id;r.producer=b->id;
       s=db.put_node_at_snapshot(rule_node(db,r),expected_snapshot,nullptr);
