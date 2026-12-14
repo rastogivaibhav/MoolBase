@@ -262,3 +262,28 @@ Equal optimized operation counts do not establish a database-specific
 performance gain. No inference-cost or wall-clock speedup claim is made.
 Additional tests exercise int64 boundaries, zero factors, all-or-nothing
 failure, applicability, retirement, restart and relearning.
+
+## L07: collective skill inheritance
+
+Independent trusted consumers of the same open database can request
+`FiberBundleBuilder::execute_cognitive_goal` using only the exact scope,
+output, and named free-symbol values. They need not know abstraction IDs,
+rule IDs, proof parents or how another consumer acquired the capability.
+The resolver checks all matching derived rules for expression ambiguity,
+requires a current verified abstraction, then delegates to L06's checked
+execution. It rejects intermediate defined quantities as free inputs.
+All rows in a batch must have the same exact input names.
+
+A successful result is either Solved (with the L06 binding, snapshot and
+values) or NoSkill (no applicable active capability). Invalid input,
+ambiguous expressions, overflow, verifier errors and concurrent changes
+are errors, not permission to silently invoke a fallback. NoSkill is a
+capability miss, not a negative truth claim. A scope is a semantic key,
+not an authentication or authorization boundary. This is shared
+knowledge within one trusted DB, not multi-tenant isolation, remote agent
+identity, cross-database export, or an authorization protocol. Consumers
+must not race open/close. Every request revalidates the current proof;
+retirement blocks reuse and surviving witnesses can relearn a pattern.
+
+L07 tests independent consumer objects, restart, unseen local scope,
+intermediate inputs, mixed batches, overflow, retirement and rediscovery.
