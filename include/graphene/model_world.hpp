@@ -100,6 +100,13 @@ struct ModelWorldSchedulerReport {
 class ModelWorldScheduler {
  public:
   ModelWorldSchedulerReport run(const ModelWorld& world, size_t max_findings = 256) const;
+
+  // Opt-in research methods. Caller must provide exclusive access to a dedicated
+  // cognition database for the entire operation (no concurrent writers/readers).
+  Status add_cognitive_seed(GrapheneDB& db, CognitiveSpec spec, std::string domain,
+      uint32_t* out_id = nullptr) const;
+  Status run_cognitive(GrapheneDB& db, const CognitiveOptions& options,
+      CognitiveReport* report) const;
 };
 
 }  // namespace graphene

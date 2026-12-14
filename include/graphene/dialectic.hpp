@@ -2,6 +2,7 @@
 
 #include "graphene/db.hpp"
 #include "graphene/epistemic.hpp"
+#include "graphene/cognitive.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -171,6 +172,10 @@ class GrapheneEvidenceExpander {
 class DialecticEngine {
  public:
   explicit DialecticEngine(const GrapheneDB& db);
+
+  // Exact, typed substitution challenge; separate from empirical opposition.
+  CognitiveChallenge challenge_composition(const CognitiveRule& consumer,
+      const CognitiveRule& producer, const CognitiveSpec& candidate) const;
 
   BundleSet expand(const std::vector<float>& query,
                    uint64_t query_signature,
