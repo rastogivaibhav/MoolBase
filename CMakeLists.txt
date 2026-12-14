@@ -7,6 +7,7 @@ project(GrapheneDB VERSION 0.6.0 LANGUAGES C CXX)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
 target_sources(graphenedb PRIVATE
+  src/cognitive.cpp
   src/entity_resolution.cpp
   src/epistemic_receipt.cpp
   src/epistemic_control.cpp
@@ -37,6 +38,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_native_cognitive_cycle_tests tests/test_native_cognitive_cycle.cpp)
+  target_link_libraries(graphenedb_native_cognitive_cycle_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_native_cognitive_cycle_tests COMMAND graphenedb_native_cognitive_cycle_tests)
+  set_tests_properties(graphenedb_native_cognitive_cycle_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
   add_executable(graphenedb_epistemic_process_runtime_runner
                  tools/epistemic_process_runtime_runner.cpp)
   target_link_libraries(graphenedb_epistemic_process_runtime_runner PRIVATE graphenedb)
