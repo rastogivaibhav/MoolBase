@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <optional>
+#include <map>
 #include <vector>
 
 namespace graphene {
@@ -86,6 +87,23 @@ struct CognitiveBinding {
   std::string output;
   std::vector<std::string> symbols;
   std::vector<uint32_t> exponents;
+};
+// A skill is compiled from an active abstraction and a locally proven rule.
+// Names are scoped and exact; no caller-supplied executable program is accepted.
+using CognitiveInputs = std::map<std::string,int64_t>;
+struct CognitiveSkillRequest {
+  uint32_t abstraction_id{0};
+  uint32_t rule_id{0};
+  std::string scope;
+  std::string output;
+  size_t max_records{4096};
+};
+struct CognitiveSkillResult {
+  uint64_t snapshot{0};
+  CognitiveBinding binding;
+  std::vector<int64_t> values;
+  size_t plan_multiplications{0};
+  uint64_t multiplications{0};
 };
 struct CognitiveOptions {
   size_t max_epochs{16};

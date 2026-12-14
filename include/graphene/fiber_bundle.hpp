@@ -125,6 +125,11 @@ class FiberBundleBuilder {
       std::vector<CognitiveAbstraction>* out, size_t* invalid_records) const;
   Status bind_cognitive_abstraction(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
       uint32_t abstraction_id, uint32_t rule_id, CognitiveBinding* out) const;
+
+  // Verify current witnesses and local proof, compile once per bounded batch,
+  // then execute checked int64 products. No partial results on failure.
+  Status execute_cognitive_skill(const GrapheneDB& db, const CognitiveSkillRequest& request,
+      const std::vector<CognitiveInputs>& rows, CognitiveSkillResult* out) const;
 };
 
 const char* fiber_path_role_name(FiberPathRole role);
