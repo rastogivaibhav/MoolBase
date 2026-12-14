@@ -105,6 +105,13 @@ struct CognitiveSkillResult {
   size_t plan_multiplications{0};
   uint64_t multiplications{0};
 };
+// Host-mediated sharing inside one trusted database. The host authenticates
+// principals and exclusively owns the writable GrapheneDB handle.
+struct CognitiveSharedResult {
+  uint32_t grant_id{0};
+  std::string principal;
+  CognitiveSkillResult skill;
+};
 struct CognitiveOptions {
   size_t max_epochs{16};
   size_t max_records{4096};
