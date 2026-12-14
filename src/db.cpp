@@ -1586,6 +1586,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
           std::lock_guard lock(impl_->cognitive_mu);
           auto& report=impl_->cognitive_report;
           ++report.cycles;report.total_added+=cycle.added;
+          report.total_abstractions_added+=cycle.abstractions_added;
           report.last_cycle=cycle;report.last_status=status;
           if(impl_->cognitive_stop)break;
           if(!status){
@@ -1597,7 +1598,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
             report.state=CognitiveBackgroundState::Failed;
             break;
           }
-          if(cycle.added){
+          if(cycle.added||cycle.abstractions_added){
             report.state=CognitiveBackgroundState::Waiting;
             continue;
           }

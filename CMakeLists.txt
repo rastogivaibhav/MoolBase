@@ -38,6 +38,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognitive_abstractions_tests tests/test_cognitive_abstractions.cpp)
+  target_link_libraries(graphenedb_cognitive_abstractions_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognitive_abstractions_tests COMMAND graphenedb_cognitive_abstractions_tests)
+  set_tests_properties(graphenedb_cognitive_abstractions_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
   add_executable(graphenedb_cognitive_self_play_tests tests/test_cognitive_self_play.cpp)
   target_link_libraries(graphenedb_cognitive_self_play_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_cognitive_self_play_tests COMMAND graphenedb_cognitive_self_play_tests)

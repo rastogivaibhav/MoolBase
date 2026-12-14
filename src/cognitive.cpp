@@ -291,6 +291,167 @@ Status FiberBundleBuilder::cognitive_rules(const GrapheneDB& db,uint64_t snap,
   return Status::ok();
 }
 
+namespace {
+constexpr char abstraction_version[]="product-abstraction-v1";
+using Shape=std::vector<uint32_t>;
+
+std::vector<std::pair<uint32_t,std::string>> slots(const CognitiveSpec& spec){
+  std::map<std::string,uint32_t> counts;
+  for(const auto& factor:spec.factors)++counts[factor];
+  std::vector<std::pair<uint32_t,std::string>> result;
+  for(const auto& [symbol,n]:counts)result.emplace_back(n,symbol);
+  std::sort(result.begin(),result.end());
+  return result;
+}
+Shape shape(const CognitiveSpec& spec){
+  Shape out;
+  for(const auto& slot:slots(spec))out.push_back(slot.first);
+  return out;
+}
+std::string encode_shape(const Shape& value){
+  std::string out;
+  for(auto n:value){if(!out.empty())out+=' ';out+=std::to_string(n);}
+  return out;
+}
+NodeInput abstraction_node(GrapheneDB& db,const CognitiveAbstraction& a){
+  NodeInput n;
+  n.content="Conditional product pattern: "+encode_shape(a.exponents);
+  n.vector.assign(db.dimension(),0.0f);
+  n.metadata={{schema,abstraction_version},{"cognition.exponents",encode_shape(a.exponents)},
+    {"cognition.first_witness",std::to_string(a.first_witness)},
+    {"cognition.second_witness",std::to_string(a.second_witness)}};
+  return n;
+}
+// Called with the same pinned rule view as the caller. Never accepts a
+// template as a premise. Templates are computational metadata only.
+Status read_abstractions(const GrapheneDB& db,uint64_t snap,size_t max_records,
+    const std::vector<CognitiveRule>& active,std::vector<CognitiveAbstraction>* out,
+    size_t* invalid_records){
+  out->clear();*invalid_records=0;
+  auto ids=db.metadata_search(schema,abstraction_version,snap);
+  auto rule_count=db.metadata_search(schema,version,snap).size();
+  if(rule_count>max_records||ids.size()>max_records-rule_count)
+    return invalid("combined cognitive record budget exceeded");
+  std::sort(ids.begin(),ids.end());
+  std::map<uint32_t,const CognitiveRule*> by_id;
+  for(const auto& r:active)by_id.emplace(r.id,&r);
+  std::set<Shape> seen;
+  for(auto id:ids){
+    auto node=db.get_node(id,snap);
+    if(!node){++*invalid_records;continue;}
+    auto get=[&](const char* k){
+      auto it=node->metadata.find(k);return it==node->metadata.end()?std::string{}:it->second;
+    };
+    CognitiveAbstraction a;a.id=id;
+    if(!parse_id(get("cognition.first_witness"),a.first_witness)||
+       !parse_id(get("cognition.second_witness"),a.second_witness)||
+       a.first_witness>=a.second_witness||a.second_witness>=id){
+      ++*invalid_records;continue;
+    }
+    auto x=by_id.find(a.first_witness),y=by_id.find(a.second_witness);
+    if(x==by_id.end()||y==by_id.end()||x->second->primitive||y->second->primitive||
+       x->second->spec.scope==y->second->spec.scope){
+      ++*invalid_records;continue;
+    }
+    a.exponents=shape(x->second->spec);
+    if(a.exponents!=shape(y->second->spec)||
+       get("cognition.exponents")!=encode_shape(a.exponents)||
+       !seen.insert(a.exponents).second){
+      ++*invalid_records;continue;
+    }
+    out->push_back(std::move(a));
+  }
+  return Status::ok();
+}
+} // namespace
+
+std::vector<CognitiveAbstraction> HypoKoshEngine::propose_abstractions(
+    const std::vector<CognitiveRule>& active,
+    const std::vector<CognitiveAbstraction>& existing,size_t limit) const {
+  std::set<Shape> known;
+  for(const auto& a:existing)known.insert(a.exponents);
+  std::map<Shape,std::map<std::string,uint32_t>> groups;
+  for(const auto& r:active){
+    if(r.primitive||!valid(r.spec))continue;
+    auto k=shape(r.spec);
+    if(known.count(k))continue;
+    auto& scopes=groups[k];
+    auto [it,inserted]=scopes.emplace(r.spec.scope,r.id);
+    if(!inserted)it->second=std::min(it->second,r.id);
+  }
+  std::vector<CognitiveAbstraction> result;
+  for(const auto& [k,scopes]:groups){
+    if(result.size()>=limit)break;
+    if(scopes.size()<2)continue;
+    // Two smallest witness IDs from different scopes, independent of
+    // input ordering. This is structural recurrence, not evidence independence.
+    std::vector<uint32_t> witnesses;
+    for(const auto& entry:scopes)witnesses.push_back(entry.second);
+    std::sort(witnesses.begin(),witnesses.end());
+    result.push_back({0,k,witnesses[0],witnesses[1]});
+  }
+  return result;
+}
+
+Status FiberBundleBuilder::cognitive_abstractions(const GrapheneDB& db,uint64_t snap,
+    size_t max_records,std::vector<CognitiveAbstraction>* out,size_t* invalid_records) const {
+  if(!out||!invalid_records)return invalid("abstraction output required");
+  out->clear();*invalid_records=0;
+  if(snap==kInfVersion)snap=db.snapshot();
+  std::vector<CognitiveRule> active;size_t bad=0;
+  auto status=cognitive_rules(db,snap,max_records,&active,&bad);
+  if(!status)return status;
+  std::vector<CognitiveAbstraction> structural;
+  status=read_abstractions(db,snap,max_records,active,&structural,invalid_records);
+  if(!status)return status;
+  std::map<uint32_t,const CognitiveRule*> by_id;
+  for(const auto& r:active)by_id.emplace(r.id,&r);
+  std::map<uint32_t,bool> verified;
+  size_t remaining=1000000;
+  DialecticEngine dwm(db);
+  for(auto& a:structural){
+    bool ok=true;
+    for(auto id:{a.first_witness,a.second_witness}){
+      auto it=verified.find(id);
+      if(it==verified.end()){
+        if(!remaining){out->clear();return invalid("abstraction verification budget");}
+        auto trial=dwm.self_play(active,by_id.at(id)->spec,remaining);
+        remaining-=trial.steps;
+        if(trial.budget_exhausted){out->clear();return invalid("abstraction verification budget");}
+        it=verified.emplace(id,trial.verdict==CognitiveVerdict::Equivalent).first;
+      }
+      ok=ok&&it->second;
+    }
+    if(ok)out->push_back(std::move(a));
+    else ++*invalid_records;
+  }
+  return Status::ok();
+}
+
+Status FiberBundleBuilder::bind_cognitive_abstraction(const GrapheneDB& db,uint64_t snap,
+    size_t max_records,uint32_t abstraction_id,uint32_t rule_id,CognitiveBinding* out) const {
+  if(!out)return invalid("binding output required");
+  *out={};
+  if(snap==kInfVersion)snap=db.snapshot();
+  std::vector<CognitiveAbstraction> patterns;size_t bad=0;
+  auto status=cognitive_abstractions(db,snap,max_records,&patterns,&bad);
+  if(!status)return status;
+  auto a=std::find_if(patterns.begin(),patterns.end(),[&](const auto& x){return x.id==abstraction_id;});
+  if(a==patterns.end())return invalid("inactive abstraction");
+  std::vector<CognitiveRule> active;
+  status=cognitive_rules(db,snap,max_records,&active,&bad);
+  if(!status)return status;
+  auto r=std::find_if(active.begin(),active.end(),[&](const auto& x){return x.id==rule_id;});
+  if(r==active.end()||r->primitive||shape(r->spec)!=a->exponents)
+    return invalid("no matching active derived rule");
+  if(DialecticEngine(db).self_play(active,r->spec,1000000).verdict!=CognitiveVerdict::Equivalent)
+    return invalid("local proof not independently verified");
+  out->abstraction_id=a->id;out->rule_id=r->id;
+  out->scope=r->spec.scope;out->output=r->spec.output;out->exponents=a->exponents;
+  for(const auto& slot:slots(r->spec))out->symbols.push_back(slot.second);
+  return Status::ok();
+}
+
 CognitiveProposalBatch HypoKoshEngine::propose_compositions(
     const std::vector<CognitiveRule>& rules,size_t max_pair_checks,
     size_t max_candidates,size_t max_factors) const {
@@ -411,7 +572,8 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
     if(out_id)*out_id=r.id;
     return Status::ok();
   }
-  if(db.metadata_search(schema,version,snap).size()>=hard_records)return invalid("record budget");
+  if(db.metadata_search(schema,version,snap).size()+
+      db.metadata_search(schema,abstraction_version,snap).size()>=hard_records)return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain=std::move(domain);r.primitive=true;
   return db.put_node_at_snapshot(rule_node(db,r),snap,out_id);
 }
@@ -462,13 +624,17 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
         return Status::ok();
       }
     }
-    const size_t count=db.metadata_search(schema,version,snap).size();
-    if(count>=opt.max_records||report->added>=opt.max_new_rules){
+    std::vector<CognitiveAbstraction> patterns;
+    s=read_abstractions(db,snap,opt.max_records,active,&patterns,&report->invalid_abstractions);
+    if(!s){report->stop_reason="record_or_read_error";return s;}
+    const size_t count=db.metadata_search(schema,version,snap).size()+
+        db.metadata_search(schema,abstraction_version,snap).size();
+    if(count>=opt.max_records||report->added+report->abstractions_added>=opt.max_new_rules){
       report->stop_reason="rule_budget";return Status::ok();
     }
     if(report->pair_checks>=opt.max_pair_checks){report->stop_reason="pair_budget";return Status::ok();}
     ++report->epochs;
-    const size_t cap=std::min(opt.max_records-count,opt.max_new_rules-report->added);
+    const size_t cap=std::min(opt.max_records-count,opt.max_new_rules-report->added-report->abstractions_added);
     auto proposed=HypoKoshEngine(db).propose_compositions(active,
         opt.max_pair_checks-report->pair_checks,cap,opt.max_factors);
     report->pair_checks+=proposed.pair_checks;
@@ -514,6 +680,17 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
       ++expected_snapshot;++accepted;++report->added;
     }
     if(proposed.proposal_budget_exhausted){report->stop_reason="rule_budget";return Status::ok();}
+    if(!accepted&&proposed.candidates.empty()){
+      // At rule closure, consolidate recurring computational patterns. All
+      // active witnesses have already passed this epoch's independent review.
+      auto learned=HypoKoshEngine(db).propose_abstractions(active,patterns,cap);
+      for(const auto& a:learned){
+        s=db.put_node_at_snapshot(abstraction_node(db,a),expected_snapshot,nullptr);
+        if(!s){report->stop_reason=s.code==ErrorCode::LockBusy?"snapshot_or_lock_busy":"write_error";return s;}
+        ++expected_snapshot;++report->abstractions_added;
+      }
+      if(!learned.empty())continue;
+    }
     if(!accepted){
       // Rejections are not discoveries; do not falsely report a fixed point.
       report->quiescent=proposed.candidates.empty();

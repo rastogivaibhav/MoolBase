@@ -71,6 +71,22 @@ struct CognitiveSelfPlayReport {
   std::optional<CognitiveCounterexample> first_counterexample;
   std::string reason;
 };
+// A computational pattern, not a cross-scope semantic assertion.
+// Slots are ordered by multiplicity then by the local symbol name.
+struct CognitiveAbstraction {
+  uint32_t id{0};
+  std::vector<uint32_t> exponents;
+  uint32_t first_witness{0};
+  uint32_t second_witness{0};
+};
+struct CognitiveBinding {
+  uint32_t abstraction_id{0};
+  uint32_t rule_id{0};
+  std::string scope;
+  std::string output;
+  std::vector<std::string> symbols;
+  std::vector<uint32_t> exponents;
+};
 struct CognitiveOptions {
   size_t max_epochs{16};
   size_t max_records{4096};
@@ -97,6 +113,8 @@ struct CognitiveReport {
   std::optional<CognitiveCounterexample> first_counterexample;
   size_t rejected{0};
   size_t added{0};
+  size_t abstractions_added{0};
+  size_t invalid_abstractions{0};
   size_t invalid_records{0};
   bool quiescent{false};
   std::string stop_reason;
@@ -116,6 +134,7 @@ struct CognitiveBackgroundReport {
   CognitiveBackgroundState state{CognitiveBackgroundState::Stopped};
   uint64_t cycles{0};
   uint64_t total_added{0};
+  uint64_t total_abstractions_added{0};
   uint64_t contention_retries{0};
   CognitiveReport last_cycle;
   Status last_status;
