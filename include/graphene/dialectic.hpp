@@ -177,6 +177,11 @@ class DialecticEngine {
   CognitiveChallenge challenge_composition(const CognitiveRule& consumer,
       const CognitiveRule& producer, const CognitiveSpec& candidate) const;
 
+  // Independent symbolic normalization and autonomous rival generation.
+  // Only the supplied active seed definitions are used, never derived claims.
+  CognitiveSelfPlayReport self_play(const std::vector<CognitiveRule>& active,
+      const CognitiveSpec& candidate, size_t max_steps) const;
+
   BundleSet expand(const std::vector<float>& query,
                    uint64_t query_signature,
                    const DialecticOptions& options = {},

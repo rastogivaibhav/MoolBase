@@ -128,3 +128,55 @@ yet. Domain and semantic identifiers remain caller-provided.
 The L03 fixture compares indexed candidate enumeration to an exhaustive
 reference, verifies a reusable bridge outranks an earlier unrelated candidate,
 and checks bounded publication, order invariance, persistence and closure.
+
+## L04: bounded dialectical self-play
+
+DWM adds a second verifier for scoped commutative product equations. The
+original exact parent-substitution check is still mandatory. The independent
+verifier uses only active primitive definitions and expands both sides into
+maps of free symbols to nonnegative integer exponents. A mismatch is an
+exact counterexample within the reachable acyclic seed model: set the first
+differing free symbol to 2 and the remaining free symbols to 1. The two
+outputs are represented as powers of 2; no floating-point comparison or
+potentially overflowing evaluation is needed.
+
+For every equivalent candidate, DWM automatically generates two rival
+expressions: omit the first canonical factor, and repeat that factor. It
+tests both rivals by the same independent normalization. This probes lost
+and duplicated dependencies. Rival counterexamples are mathematical
+witnesses, never empirical observations or independent evidence families.
+The witness identifies the opponent expression and whether it was generated.
+The search is deliberately narrow: it does not synthesize arbitrary rival
+programs or prove arbitrary real-world assertions.
+
+At the start of each cognitive epoch, previously acquired active derivations
+are re-reviewed from the current primitive definitions. A failed or
+inconclusive prior review blocks further publication in that epoch. It
+does not rewrite history or automatically quarantine stored records; the
+existing FiberBundle view retains its L01 proof-replay semantics.
+Candidate batches are challenged before publication, and every accepted
+write still uses the L02 atomic snapshot guard. A budget exhausted or
+inconclusive preflight commits none of that batch. Earlier completed
+epochs are not rolled back. A refuted candidate is not promoted.
+
+Work is bounded by max_self_play_steps (up to 1,000,000 per synchronous
+cycle/slice), reachable depth (64), distinct free symbols (4096) and
+exponent size (1,000,000). Cycles, conflicting reachable seed definitions,
+missing output definitions or complexity limits produce Inconclusive,
+not a proof. A witness concerns the reachable acyclic definitions, not
+satisfiability of all unrelated seed axioms. The idle worker parks on an
+inconclusive no-progress slice and exposes the stop reason. Its
+BudgetLimited state covers other blocked no-progress conditions as well.
+The current conservative whole-batch preflight can delay unrelated valid
+discoveries if one investigation is inconclusive.
+
+CognitiveReport exposes review count, self-play steps, rival counts,
+refuted and inconclusive counts and a first counterexample. These
+diagnostics are in the cycle report, not a new durable certificate format;
+accepted derivations retain their existing persisted parent references.
+No new observation edges are introduced. No LLM calls or network services
+are used by this mechanism.
+
+The L04 acceptance fixture covers repeated factors, wrong multiplicity,
+cross-scope substitutions, independently generated rivals, exact witnesses,
+re-review after restart, budget exhaustion and cyclic abstention.

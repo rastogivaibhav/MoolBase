@@ -51,12 +51,33 @@ struct CognitiveChallenge {
   bool accepted{false};
   std::string reason;
 };
+// Exact monomial comparison over the reachable acyclic seed definitions.
+// A witness sets one free symbol to 2 and all other free symbols to 1.
+// Exponents encode the exact outputs 2^left and 2^right without overflow.
+enum class CognitiveVerdict : uint8_t { Equivalent, Refuted, Inconclusive };
+struct CognitiveCounterexample {
+  std::string symbol;
+  uint64_t left_exponent{0};
+  uint64_t right_exponent{0};
+  std::vector<std::string> opponent_factors;
+  bool generated_rival{false};
+};
+struct CognitiveSelfPlayReport {
+  CognitiveVerdict verdict{CognitiveVerdict::Inconclusive};
+  size_t steps{0};
+  size_t rivals_tested{0};
+  size_t rivals_refuted{0};
+  bool budget_exhausted{false};
+  std::optional<CognitiveCounterexample> first_counterexample;
+  std::string reason;
+};
 struct CognitiveOptions {
   size_t max_epochs{16};
   size_t max_records{4096};
   size_t max_pair_checks{100000};
   size_t max_new_rules{256};
   size_t max_factors{16};
+  size_t max_self_play_steps{1000000};
 };
 struct CognitiveReport {
   uint64_t examined_snapshot{0};
@@ -67,6 +88,13 @@ struct CognitiveReport {
   bool priority_scan_complete{true};
   std::optional<CognitiveCandidate> first_selected;
   size_t challenged{0};
+  size_t self_play_steps{0};
+  size_t reviewed_rules{0};
+  size_t rivals_tested{0};
+  size_t rivals_refuted{0};
+  size_t self_play_refuted{0};
+  size_t self_play_inconclusive{0};
+  std::optional<CognitiveCounterexample> first_counterexample;
   size_t rejected{0};
   size_t added{0};
   size_t invalid_records{0};
