@@ -129,6 +129,12 @@ class FiberBundleBuilder {
   Status bind_cognitive_abstraction(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
       uint32_t abstraction_id, uint32_t rule_id, CognitiveBinding* out) const;
 
+  // Trusted host lookup by exact scope, output and input names, without IDs.
+  // No writes, grants, fallback or implicit execution; ambiguity abstains.
+  Status select_cognitive_skill(const GrapheneDB& db, const std::string& scope,
+      const std::string& output, const std::vector<std::string>& inputs,
+      size_t max_records, CognitiveSkillSelection* out) const;
+
   // Verify current witnesses and local proof, compile once per bounded batch,
   // then execute checked int64 products. No partial results on failure.
   Status execute_cognitive_skill(const GrapheneDB& db, const CognitiveSkillRequest& request,

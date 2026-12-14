@@ -463,3 +463,49 @@ of a mapped formula, persistence, forged metadata and retirement.
 This tests structural roles, not physical meaning, new empirical facts,
 or increased native problem-solving coverage. All target equations
 were supplied before learning.
+
+## L12: adaptive executable coverage under sealed inputs
+
+The trusted host can now select an already acquired native skill using
+only the exact scope, output and set of input identifiers, without
+knowing the learned rule ID or abstraction ID. The new
+FiberBundleBuilder::select_cognitive_skill API reads a pinned snapshot,
+reconstructs active abstractions and rules, matches exact input sets and
+independently verifies eligible local expressions. It returns Available
+with a request, Unavailable without a request, or Ambiguous without a
+request when distinct qualified factor multisets match. Identical
+expressions are deduplicated deterministically. Verification failures,
+invalid requests and snapshot changes are explicit errors. Selection is
+read-only and confers no permissions; the host must still authorize
+execution. This API must not be exposed as an agent authorization
+boundary or interpreted as permission to send data to an external model.
+
+The sealed-knowledge test creates two databases from the same fourteen
+primitive equations across seven scopes. Three exponent patterns recur
+in pairs of scopes; a fourth pattern occurs only once. The learner runs
+one bounded native scheduler epoch with at most one publication between
+checkpoints. The static control never runs the scheduler. The independent
+symbolic evaluator computes all seven task families from the original
+axioms at every checkpoint. Probes use only exact task identifiers and
+numeric inputs; they perform no writes, do not enter training, and
+cannot influence investigation priorities. A coverage point requires a
+qualified skill selection and 32 exactly correct held-out numerical
+evaluations per available task family. Primitive IDs and content,
+absence of observation edges, static snapshot stability and read-only
+probes are checked at every checkpoint.
+
+Expected distinct coverage stages are 0, 2, 4 and 6 of seven task
+families; the singleton deliberately remains unavailable under the
+two-witness abstraction policy. The test additionally checks fixed-point
+termination, restart retention, wrong input names and retirement of an
+original witness. It uses controlled synchronous scheduler slices, not
+a long-duration background experiment. The scheduler already supports
+autonomous background operation, but elapsed-time sealed background
+learning is reserved for L14. No external model is called here.
+
+This measures operational availability of previously acquired native
+skills, not an increase in the mathematical information content of the
+database. The conventional evaluator can answer every task immediately;
+a learning system that compiles these same formulas could also achieve
+coverage. No language understanding, new scientific facts, performance
+superiority or LLM token-saving claim follows from this fixture.

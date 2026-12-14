@@ -489,6 +489,59 @@ Status FiberBundleBuilder::bind_cognitive_abstraction(const GrapheneDB& db,uint6
   return Status::ok();
 }
 
+Status FiberBundleBuilder::select_cognitive_skill(const GrapheneDB& db,
+    const std::string& scope,const std::string& output,
+    const std::vector<std::string>& inputs,size_t max_records,
+    CognitiveSkillSelection* out) const {
+  if(!out)return invalid("skill selection output required");
+  *out={};
+  if(!token(scope)||!token(output)||inputs.empty()||inputs.size()>hard_factors||
+      !max_records||max_records>hard_records)
+    return invalid("invalid skill selection");
+  std::set<std::string> names;
+  for(const auto& input:inputs)
+    if(!token(input)||input==output||!names.insert(input).second)
+      return invalid("invalid or duplicate input name");
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  CognitiveSkillSelection selection;selection.snapshot=snap;
+  std::vector<CognitiveAbstraction> patterns;
+  std::vector<CognitiveRule> active;
+  size_t bad=0;
+  auto status=cognitive_abstractions(db,snap,max_records,&patterns,&bad);
+  if(!status)return status;
+  status=cognitive_rules(db,snap,max_records,&active,&bad);
+  if(!status)return status;
+  std::map<Shape,uint32_t> by_shape;
+  for(const auto& pattern:patterns)by_shape.emplace(pattern.exponents,pattern.id);
+  std::optional<std::vector<std::string>> expression;
+  size_t remaining=1000000;
+  DialecticEngine dwm(db);
+  for(const auto& r:active){
+    if(r.primitive||r.spec.scope!=scope||r.spec.output!=output)continue;
+    if(std::set<std::string>(r.spec.factors.begin(),r.spec.factors.end())!=names)continue;
+    auto pattern=by_shape.find(shape(r.spec));
+    if(pattern==by_shape.end())continue;
+    if(!remaining)return invalid("skill selection verification budget");
+    auto proof=dwm.self_play(active,r.spec,remaining);remaining-=proof.steps;
+    // Invalid/inconclusive candidate is an explicit error, not permission
+    // to fall back to an LLM or silently ignore an alternative.
+    if(proof.verdict!=CognitiveVerdict::Equivalent)
+      return invalid("skill selection proof not independently verified");
+    if(expression&&*expression!=r.spec.factors){
+      selection.state=CognitiveSkillSelectionState::Ambiguous;
+      selection.request.reset();break;
+    }
+    expression=r.spec.factors;
+    if(!selection.request||r.id<selection.request->rule_id)
+      selection.request=CognitiveSkillRequest{pattern->second,r.id,scope,output,max_records};
+    selection.state=CognitiveSkillSelectionState::Available;
+  }
+  if(!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"skill selection snapshot changed; retry");
+  *out=std::move(selection);return Status::ok();
+}
+
 Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
     const CognitiveSkillRequest& request,const std::vector<CognitiveInputs>& rows,
     CognitiveSkillResult* out) const {
