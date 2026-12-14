@@ -16,7 +16,7 @@ static void require(bool b,const char* m){if(!b)throw std::runtime_error(m);}
 static void check(Status s){if(!s)throw std::runtime_error(s.message);}
 static uint64_t cpu_us(){return static_cast<uint64_t>(1000000.0*std::clock()/CLOCKS_PER_SEC);}
 static uint64_t disk(const fs::path& p){
- uint64_t bytes=0;for(const auto& e:fs::recursive_directory_iterator(p))if(e.is_regular_file())bytes+=e.file_size();return bytes;
+ uint64_t bytes=0;for(const auto& e:fs::recursive_directory_iterator(p))if(e.is_regular_file()){std::error_code ec;auto n=e.file_size(ec);if(!ec)bytes+=n;}return bytes;
 }
 int main(int argc,char** argv){
  // Default short acceptance, explicitly bounded longer observation on demand.
@@ -50,7 +50,7 @@ int main(int argc,char** argv){
   const auto control_snapshot=control.snapshot();
   const auto start=Clock::now();
   const auto initial_cpu=cpu_us(),initial_disk=disk(root/"learn");
-  size_t correct=0,probes=0,retries=0,last_coverage=0,probe_index=0;
+  size_t correct=0,probes=0,retries=0,last_coverage=0;
   uint64_t prior_cycles=0,prior_added=0,prior_abstracted=0,prior_pair_checks=0,prior_steps=0;
   auto elapsed=[&](){return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();};
   std::mt19937_64 rng(2026121401);
@@ -84,15 +84,17 @@ int main(int argc,char** argv){
     return coverage;
   };
   auto observe=[&](const char* phase){
+    const auto observed_snapshot=db.snapshot();
+    const auto before=db.cognition_status();
     auto coverage=assess(db,true);
-    if(!coverage){++retries;return;}
+    if(!coverage||db.snapshot()!=observed_snapshot){++retries;return;}
     auto baseline=assess(control,false);require(baseline&&*baseline==0&&control.snapshot()==control_snapshot,"static control changed");
-    require(*coverage>=last_coverage,"sealed coverage regressed");last_coverage=*coverage;
     const auto r=db.cognition_status();
-    std::cout<<"point\t"<<elapsed()<<"\t"<<phase<<"\t"<<db.snapshot()<<"\t"<<*coverage<<"\t"
+    if(db.snapshot()!=observed_snapshot||r.cycles!=before.cycles||r.state==CognitiveBackgroundState::Learning){++retries;return;}
+    require(*coverage>=last_coverage,"sealed coverage regressed");last_coverage=*coverage;
+    std::cout<<"point\t"<<elapsed()<<"\t"<<phase<<"\t"<<observed_snapshot<<"\t"<<*coverage<<"\t"
       <<prior_cycles+r.cycles<<"\t"<<prior_added+r.total_added<<"\t"<<prior_abstracted+r.total_abstractions_added
       <<"\t"<<cpu_us()-initial_cpu<<"\t"<<disk(root/"learn")<<"\n";
-    ++probe_index;
   };
   observe("initial");require(last_coverage==0,"initial coverage");
   CognitiveBackgroundOptions bg;bg.idle_ms=100;bg.poll_ms=10;bg.slice.max_records=128;bg.slice.max_new_rules=1;
