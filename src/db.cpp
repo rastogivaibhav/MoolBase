@@ -1589,6 +1589,9 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
           ++report.cycles;report.total_added+=cycle.added;
           report.total_abstractions_added+=cycle.abstractions_added;
           report.total_analogies_added+=cycle.analogies_added;
+          report.total_pair_checks+=cycle.pair_checks;
+          report.total_self_play_steps+=cycle.self_play_steps;
+          report.total_reviewed_rules+=cycle.reviewed_rules;
           report.last_cycle=cycle;report.last_status=status;
           if(impl_->cognitive_stop)break;
           if(!status){
