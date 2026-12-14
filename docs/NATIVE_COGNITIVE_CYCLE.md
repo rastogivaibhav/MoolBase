@@ -287,3 +287,40 @@ retirement blocks reuse and surviving witnesses can relearn a pattern.
 
 L07 tests independent consumer objects, restart, unseen local scope,
 intermediate inputs, mixed batches, overflow, retirement and rediscovery.
+
+## L08: inference displacement qualification
+
+The deterministic CTest exercises 24 held-out goal requests, including
+18 supported product tasks and six unsupported addition tasks. The same
+requests are routed before and after learning and restart. It compares
+against exact conventional arithmetic for all tasks and verifies that
+overflow is an error rather than a miss. The test measures native
+coverage, correctness, training time and full routing time; it does
+not count a miss as an actual LLM call.
+
+Optional real local-model comparison (no network-dependent CI):
+
+~~~sh
+./build/graphenedb_cognitive_displacement_tests --jsonl
+python3 tools/benchmark_cognitive_llm.py \
+  ./build/graphenedb_cognitive_displacement_tests \
+  --model YOUR_LOCAL_MODEL --output llm-benchmark.json
+~~~
+
+Start a local OpenAI-compatible HTTP model endpoint separately; the
+driver accepts loopback only, disables proxies and redirects, sends
+no credentials, and uses identical structured equations and inputs
+for baseline and fallback prompts. The baseline requests the model
+for every task; the hybrid only requests it for actual NoSkill cases.
+It records all attempted calls, errors, raw returned text, model-reported
+token usage (unknown if absent), actual request times, native routing
+time and independent exact-oracle correctness. No fake provider,
+estimated tokens or fabricated model replies. A failure is not a
+correct answer. Model inference is not production verified by this
+benchmark; oracle scoring is evaluation only. Training cost is reported
+separately. Direct symbolic computation is the strong baseline for this
+domain and requires zero model calls, so routing savings against an
+LLM-only design are not a database-specific advantage over symbolic
+engines. The fixture does not establish general reasoning displacement,
+natural-language understanding, multi-tenant security or actual cloud
+cost savings. Real-model execution depends on an available local model.
