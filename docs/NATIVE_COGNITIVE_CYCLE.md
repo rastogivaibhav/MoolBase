@@ -220,3 +220,45 @@ authenticity. Cross-scope recurrence is not statistical independence.
 L05 tests automatic background discovery, held-out local binding,
 same-arity rejection, forged metadata, persistence, retirement and
 relearning. The existing empirical runtime is unchanged.
+
+## L06: native executable skills
+
+The database's verified abstraction and a separately verified local
+derived rule can now be executed via
+`FiberBundleBuilder::execute_cognitive_skill`. The request names the
+abstraction ID, rule ID, exact scope and output, and a bounded record
+limit. Inputs are exact named signed 64-bit integers. No caller-supplied
+program, arbitrary code, external model or network service is executed.
+
+The method pins the current snapshot, replays the active abstraction
+witnesses and the local proof, validates their applicability, and compiles
+a multiply-only register plan from the verified exponents. Binary
+exponentiation reduces repeated multiplications. A plan is compiled once
+per batch of at most 4096 rows. Every row requires exactly the local
+symbol names; extra/missing names, incompatible scope/output, absent
+proofs and retired witnesses fail closed. The operation is read-only.
+
+Arithmetic is exact within signed int64. It computes checked unsigned
+magnitudes with a bound of 2^63, tracks sign parity separately, and
+handles zero factors before multiplication. This permits INT64_MIN when
+the final sign is negative and rejects positive 2^63. An overflow or
+invalid input in any row returns no partial result. A concurrent snapshot
+change during verification or execution causes a retryable LockBusy
+result. A successful result identifies its snapshot, not a lease on
+future knowledge; callers must not race open/close.
+
+The plan is transient, regenerated from persisted verified knowledge;
+there is no persistent executable bytecode or cross-batch handle.
+A future caller must revalidate. The API is experimental C++ only.
+It does not parse natural language or infer missing input values.
+
+The controlled acceptance fixture learns a repeated-factor pattern
+from two scopes, restarts, supplies a third scope with a verified local
+derivation, and executes 1000 held-out input rows. It compares arithmetic
+operation counts against both repeated multiplication and a conventional
+optimized squaring reference. Verification, retrieval, plan compilation,
+input validation and all other overhead are excluded from those counts.
+Equal optimized operation counts do not establish a database-specific
+performance gain. No inference-cost or wall-clock speedup claim is made.
+Additional tests exercise int64 boundaries, zero factors, all-or-nothing
+failure, applicability, retirement, restart and relearning.
