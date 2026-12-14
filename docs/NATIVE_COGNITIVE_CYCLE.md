@@ -509,3 +509,53 @@ database. The conventional evaluator can answer every task immediately;
 a learning system that compiles these same formulas could also achieve
 coverage. No language understanding, new scientific facts, performance
 superiority or LLM token-saving claim follows from this fixture.
+
+## L13: comparative intelligence benchmark
+
+A fixed product-grammar workload compares the learned native skill route,
+memoized recursive symbolic evaluation, independently compiled register
+plans, versioned exact answer caching and native plus symbolic fallback.
+Two scopes share a recurring pattern and one has a singleton pattern.
+All methods receive the same primitive axioms. The 1200-query workload
+contains 900 unique scoped input pairs and 300 exact repeats; the
+native route may abstain on the singleton. The native route selects
+and revalidates a skill per query; the compiled reference can solve
+all scopes from the original axioms. Timings use one process, sequential
+arms per task, a monotonic clock, and small exact integer inputs.
+Native setup (ingestion, learning, reopen) and reference setup are
+reported separately. No per-arm memory attribution or resource
+isolation is claimed. On retirement the symbolic baselines explicitly
+invalidate their revision-keyed cache and affected compiled plan.
+Native execution also rejects the stale learned request. This is a
+trusted host test, not an authorization benchmark.
+
+Run:
+~~~sh
+cmake --build build --target graphenedb_cognitive_comparative_fixture
+python3 scripts/cognitive_comparative_benchmark.py --fixture build/graphenedb_cognitive_comparative_fixture --mode native
+~~~
+
+Optional actual model mode uses a local OpenAI-compatible HTTP server
+on loopback, a separate 12-task subset, and five measured arms:
+full context, exact-scope retrieval (not vector RAG), model-selected
+calculator invocation, retrieval with exact answer cache, and native
+plus retrieval fallback on unavailable skills. Each model arm makes
+its own requests with temperature zero, seed 42, and structured output.
+The calculator arm validates the model's selected scope and output
+then evaluates the primitive equations directly, without a second
+model call or answer synthesis. The exact cache admits parseable
+answers without consulting the answer key; errors may propagate.
+The hybrid only falls back on explicit unavailability, not proof
+errors or denied access. Raw answers and prompts, reported token
+counts, correctness and request time are recorded. Model startup
+is excluded and native learning/setup is separate; no dollar savings
+or production latency claims. No synthetic token results.
+~~~sh
+python3 scripts/cognitive_comparative_benchmark.py --fixture build/graphenedb_cognitive_comparative_fixture --mode model --model YOUR_LOCAL_MODEL --output comparative.json
+~~~
+
+The workload is constructed, small, symbolic and not independently
+curated. The reference compiler is deliberately generic, not a
+maximally optimized compiler, and no third-party solver, vector index,
+semantic similarity cache or real-world agent orchestration is benchmarked.
+Native skill coverage must not be confused with mathematical solvability.
