@@ -109,6 +109,9 @@ class ModelWorldScheduler {
   // Trusted host only. Retire the returned grant node to revoke sharing.
   Status grant_cognitive_skill(GrapheneDB& db, const std::string& principal,
       const CognitiveSkillRequest& skill, uint32_t* grant_id) const;
+  // Import a model-proposed conditional product only after exact verification.
+  Status import_teacher_procedure(GrapheneDB& db, const TeacherProcedure& proposal,
+      size_t max_steps, TeacherProcedureReport* report) const;
   Status run_cognitive(GrapheneDB& db, const CognitiveOptions& options,
       CognitiveReport* report) const;
 };
