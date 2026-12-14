@@ -65,8 +65,8 @@ bool parse(const Node& n,CognitiveRule& r) {
   };
   if(get(schema)!=version) return false;
   const auto kind=get("cognition.kind");
-  if(kind!="seed"&&kind!="derived")return false;
-  r.id=n.id;r.primitive=kind=="seed";
+  if(kind!="seed"&&kind!="derived"&&kind!="teacher")return false;
+  r.id=n.id;r.primitive=kind=="seed";r.teacher=kind=="teacher";
   r.spec.scope=get("cognition.scope");r.spec.output=get("cognition.output");
   const auto encoded=get("cognition.factors");
   if(encoded.size()>hard_factors*129)return false;
@@ -75,6 +75,19 @@ bool parse(const Node& n,CognitiveRule& r) {
   if(join(r.spec.factors)!=encoded||!valid(r.spec))return false;
   r.domain=get("cognition.domain");
   if(!token(r.domain))return false;
+  if(r.teacher){
+    r.teacher_source=get("cognition.teacher_source");
+    if(!token(r.teacher_source)||!get("cognition.consumer").empty()||!get("cognition.producer").empty())return false;
+    const auto encoded_ids=get("cognition.teacher_seeds");
+    if(encoded_ids.empty()||encoded_ids.size()>hard_records*11)return false;
+    std::istringstream ids(encoded_ids);std::string part;std::vector<std::string> canonical;
+    while(ids>>part){
+      uint32_t id=0;if(!parse_id(part,id)||id>=r.id||(!r.seed_ancestors.empty()&&id<=r.seed_ancestors.back()))return false;
+      r.seed_ancestors.push_back(id);canonical.push_back(part);
+    }
+    return r.seed_ancestors.size()>=2&&join(canonical)==encoded_ids;
+  }
+  if(!get("cognition.teacher_source").empty()||!get("cognition.teacher_seeds").empty())return false;
   if(r.primitive) {
     if(!get("cognition.consumer").empty()||!get("cognition.producer").empty())return false;
     r.seed_ancestors={r.id};return true;
@@ -87,10 +100,14 @@ NodeInput rule_node(GrapheneDB& db,const CognitiveRule& r) {
   NodeInput n;
   n.content="Conditional product: "+r.spec.output+" = "+join(r.spec.factors);
   n.vector.assign(db.dimension(),0.0f);
-  n.metadata={{schema,version},{"cognition.kind",r.primitive?"seed":"derived"},
+  n.metadata={{schema,version},{"cognition.kind",r.primitive?"seed":r.teacher?"teacher":"derived"},
     {"cognition.scope",r.spec.scope},{"cognition.output",r.spec.output},
     {"cognition.factors",join(r.spec.factors)},{"cognition.domain",r.domain}};
-  if(!r.primitive){
+  if(r.teacher){
+    std::vector<std::string> ids;for(auto id:r.seed_ancestors)ids.push_back(std::to_string(id));
+    n.metadata["cognition.teacher_source"]=r.teacher_source;
+    n.metadata["cognition.teacher_seeds"]=join(ids);
+  }else if(!r.primitive){
     n.metadata["cognition.consumer"]=std::to_string(r.consumer);
     n.metadata["cognition.producer"]=std::to_string(r.producer);
   }
@@ -273,11 +290,30 @@ Status FiberBundleBuilder::cognitive_rules(const GrapheneDB& db,uint64_t snap,
     }
     parsed.push_back(std::move(r));
   }
+  // Teacher shortcuts must be replayed against the complete scoped primitive
+  // set at this snapshot, including seeds appearing after the shortcut.
+  std::map<std::string,std::vector<CognitiveRule>> scoped_seeds;
+  std::set<std::string> ambiguous_scopes;
+  for(const auto& k:ambiguous)ambiguous_scopes.insert(k.first);
+  for(const auto& r:parsed)if(r.primitive)scoped_seeds[r.spec.scope].push_back(r);
+  size_t replay_remaining=1000000;
   std::map<uint32_t,CognitiveRule> active;
   const DialecticEngine dialectic(db);
   for(auto& r:parsed){
     if(r.primitive){
       if(ambiguous.count(output_key(r.spec))){++*invalid_records;continue;}
+    }else if(r.teacher){
+      auto found=scoped_seeds.find(r.spec.scope);
+      if(found==scoped_seeds.end()||ambiguous_scopes.count(r.spec.scope)){
+        ++*invalid_records;continue;
+      }
+      std::vector<uint32_t> ids;for(const auto& seed:found->second)ids.push_back(seed.id);
+      if(ids!=r.seed_ancestors){++*invalid_records;continue;}
+      if(!replay_remaining){out->clear();return invalid("teacher replay budget");}
+      auto verify=dialectic.self_play(found->second,r.spec,replay_remaining);
+      replay_remaining-=verify.steps;
+      if(verify.budget_exhausted){out->clear();return invalid("teacher replay budget");}
+      if(verify.verdict!=CognitiveVerdict::Equivalent){++*invalid_records;continue;}
     }else{
       auto a=active.find(r.consumer),b=active.find(r.producer);
       if(a==active.end()||b==active.end()||
@@ -736,6 +772,56 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
       db.metadata_search(schema,abstraction_version,snap).size()>=hard_records)return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain=std::move(domain);r.primitive=true;
   return db.put_node_at_snapshot(rule_node(db,r),snap,out_id);
+}
+
+Status ModelWorldScheduler::import_teacher_procedure(GrapheneDB& db,
+    const TeacherProcedure& proposal,size_t max_steps,TeacherProcedureReport* report) const {
+  if(!report)return invalid("teacher report required");
+  *report={};
+  auto spec=proposal.spec;
+  if(spec.factors.size()>hard_factors)return invalid("teacher factor budget");
+  std::sort(spec.factors.begin(),spec.factors.end());
+  if(!valid(spec)||!token(proposal.source)||!max_steps||max_steps>1000000)
+    return invalid("invalid teacher procedure");
+  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  const auto snap=db.snapshot();
+  std::vector<CognitiveRule> active;size_t bad=0;
+  auto status=FiberBundleBuilder().cognitive_rules(db,snap,hard_records,&active,&bad);
+  if(!status)return status;
+  // Use raw primitive records at the pinned snapshot, not just the active
+  // projection (which excludes ambiguous definitions). An untrusted shortcut
+  // cannot exploit an omitted conflicting axiom.
+  std::vector<CognitiveRule> seeds;
+  for(auto id:db.metadata_search(schema,version,snap)){
+    auto n=db.get_node(id,snap);CognitiveRule r;
+    if(!n||!parse(*n,r))return invalid("malformed cognitive record");
+    if(r.primitive&&r.spec.scope==spec.scope)seeds.push_back(std::move(r));
+  }
+  std::sort(seeds.begin(),seeds.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+  std::map<std::string,std::vector<std::string>> definitions;
+  for(const auto& seed:seeds){
+    auto [it,inserted]=definitions.emplace(seed.spec.output,seed.spec.factors);
+    if(!inserted&&it->second!=seed.spec.factors)return invalid("ambiguous teacher seed scope");
+  }
+  report->verification=DialecticEngine(db).self_play(seeds,spec,max_steps);
+  if(report->verification.verdict!=CognitiveVerdict::Equivalent)
+    return invalid("teacher proposal not independently verified");
+  // Existing knowledge is not counted as a new teacher acquisition.
+  for(const auto& r:active)if(key(r.spec)==key(spec)){
+    if(db.snapshot()!=snap)return Status::error(ErrorCode::LockBusy,"teacher snapshot changed");
+    report->rule_id=r.id;return Status::ok();
+  }
+  if(seeds.size()<2)return invalid("teacher procedure requires scoped primitive lineage");
+  if(db.metadata_search(schema,version,snap).size()+
+      db.metadata_search(schema,abstraction_version,snap).size()>=hard_records)
+    return invalid("record budget");
+  CognitiveRule r;r.spec=std::move(spec);r.domain="teacher";r.teacher=true;
+  r.teacher_source=proposal.source;
+  for(const auto& seed:seeds)r.seed_ancestors.push_back(seed.id);
+  uint32_t id=0;status=db.put_node_at_snapshot(rule_node(db,r),snap,&id);
+  if(!status)return status;
+  report->rule_id=id;report->created=true;
+  return Status::ok();
 }
 
 Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
