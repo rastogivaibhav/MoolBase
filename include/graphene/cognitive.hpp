@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <optional>
 #include <vector>
 
 namespace graphene {
@@ -25,14 +26,24 @@ struct CognitiveRule {
   uint32_t producer{0};
   std::vector<uint32_t> seed_ancestors;
 };
+// Scheduling utility only: these counts do not measure truth, probability,
+// evidence independence or empirical confidence.
+struct CognitivePriority {
+  size_t downstream_outputs{0};
+  size_t seed_domains{0};
+  size_t seed_ancestors{0};
+  size_t factor_cost{0};
+};
 struct CognitiveCandidate {
   CognitiveSpec spec;
   uint32_t consumer{0};
   uint32_t producer{0};
+  CognitivePriority priority;
 };
 struct CognitiveProposalBatch {
   std::vector<CognitiveCandidate> candidates;
   size_t pair_checks{0};
+  size_t eligible_proofs{0};
   bool pair_budget_exhausted{false};
   bool proposal_budget_exhausted{false};
 };
@@ -52,6 +63,9 @@ struct CognitiveReport {
   size_t epochs{0};
   size_t pair_checks{0};
   size_t proposed{0};
+  size_t eligible_proofs{0};
+  bool priority_scan_complete{true};
+  std::optional<CognitiveCandidate> first_selected;
   size_t challenged{0};
   size_t rejected{0};
   size_t added{0};
