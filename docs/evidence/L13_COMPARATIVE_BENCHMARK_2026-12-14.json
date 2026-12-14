@@ -1,0 +1,86 @@
+{
+  "tested_native_commit": "c1185153cac4cac9e37cc6d310190713f29a24b3",
+  "revised_tool_commit": "d41c442adc9f419fdcf59e845ae092360d34057f",
+  "date": "2026-12-14",
+  "environment": {
+    "os": "Linux x86_64",
+    "vcpus": 2,
+    "model": "Qwen/Qwen2.5-3B-Instruct-GGUF",
+    "revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe",
+    "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    "llama_cpp": "b13171",
+    "threads": 2,
+    "context": 1024
+  },
+  "qualification": "16/16 targeted suites; five native repetitions; revised comparison test 1/1",
+  "native_median_request_ns": {
+    "symbolic": 855257,
+    "compiled": 165847,
+    "answer_cache": 880925,
+    "moolbase": 100857199,
+    "moolbase_symbolic": 98832951
+  },
+  "model_summary": {
+    "full_context": {
+      "correct": 0,
+      "total": 12,
+      "calls": 12,
+      "tokens": 1253,
+      "request_ns": 36710401023
+    },
+    "retrieval": {
+      "correct": 4,
+      "total": 12,
+      "calls": 12,
+      "tokens": 943,
+      "request_ns": 33727333741
+    },
+    "tool_initial": {
+      "correct": 0,
+      "total": 12,
+      "calls": 12,
+      "tool_calls": 0,
+      "tokens": 1515,
+      "request_ns": 58329372944
+    },
+    "retrieval_cache": {
+      "correct": 4,
+      "total": 12,
+      "calls": 9,
+      "cache_hits": 3,
+      "tokens": 707,
+      "request_ns": 26453407967
+    },
+    "hybrid": {
+      "correct": 10,
+      "total": 12,
+      "calls": 4,
+      "native": 8,
+      "tokens": 319,
+      "request_ns": 11084848593
+    },
+    "tool_revised": {
+      "correct": 12,
+      "total": 12,
+      "calls": 12,
+      "tool_calls": 12,
+      "tokens": 1536,
+      "request_ns": 50348387965
+    }
+  },
+  "raw_evidence": {
+    "encoding": "base64(gzip(JSON array))",
+    "uncompressed_sha256": "162a2fa38ebfed6ca9bf81e44da879812d6e6454da639afbf6f9cfd3b472dfc5",
+    "array_order": [
+      "native-1",
+      "native-2",
+      "native-3",
+      "native-4",
+      "native-5",
+      "live",
+      "tool-v2"
+    ],
+    "data": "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"
+  },
+  "notes": "Decode raw_evidence.data with base64.b64decode then gzip.decompress and verify SHA256. Initial tool responses returned equations instead of output identifiers; revised enum-constrained target schema and prompt, tool-only rerun after model restart. No oracle repair. Sequential in-process timing; no per-arm memory attribution. Exact-scope retrieval not vector RAG. No production claims."
+}
