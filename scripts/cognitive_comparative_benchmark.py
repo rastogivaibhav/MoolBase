@@ -60,8 +60,8 @@ def call_model(args, row, route):
     if route == "tool":
         # Strong tool baseline: the model selects the local calculator target,
         # not the arithmetic. The host validates scope/output and calls the tool.
-        prompt = full + "\n" + question + '\nSelect the calculator target. Return JSON with "scope" and "output" strings.'
-        schema = {"type": "object", "properties": {"scope": {"type": "string"}, "output": {"type": "string"}},
+        prompt = full + "\n" + question + '\nSelect the calculator target only. Output must be the variable name r, not its expression or value. Return JSON with scope and output.'
+        schema = {"type": "object", "properties": {"scope": {"type": "string", "enum": sorted(AXIOMS)}, "output": {"type": "string", "enum": ["r"]}},
                   "required": ["scope", "output"], "additionalProperties": False}
     else:
         context = full if route == "full_context" else scope + ": " + "; ".join(AXIOMS[scope])
@@ -132,6 +132,8 @@ def main():
     p.add_argument("--url", default="http://127.0.0.1:8080/v1/chat/completions")
     p.add_argument("--model", default="local-model")
     p.add_argument("--output")
+    p.add_argument("--arms", nargs="+", choices=["full_context", "retrieval", "tool", "retrieval_cache", "hybrid"],
+                   default=["full_context", "retrieval", "tool", "retrieval_cache", "hybrid"])
     args = p.parse_args()
     setup, metrics, tasks = load_fixture(args.fixture)
     report = dict(mode=args.mode, native_setup=setup, native_metrics=metrics,
@@ -141,7 +143,7 @@ def main():
         u = urlparse(args.url)
         if u.scheme != "http" or u.hostname not in ("127.0.0.1", "localhost", "::1") or u.username or u.password:
             p.error("model mode requires trusted loopback HTTP")
-        for route in ("full_context", "retrieval", "tool", "retrieval_cache", "hybrid"):
+        for route in args.arms:
             report["model_arms"][route] = arm(args, tasks, route)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
