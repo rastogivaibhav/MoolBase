@@ -1,0 +1,494 @@
+{
+  "provenance": [
+    "local",
+    "embedded",
+    "embedded"
+  ],
+  "rows": [
+    {
+      "id": "pair-0",
+      "receipt": {
+        "count": 100000,
+        "model": "embedded",
+        "order": [
+          "sqlite",
+          "moolbase"
+        ],
+        "provider": "local",
+        "requested_model": "embedded",
+        "seed": 4200
+      },
+      "result": {
+        "moolbase": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 6311.316,
+            "p95_us": 10007.969,
+            "p99_us": 15086.151,
+            "rows_s": 148.9185849,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 19908.175,
+            "p95_us": 24925.486,
+            "p99_us": 30084.128,
+            "rows_s": 4942.175974,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 464924489,
+          "read": {
+            "p50_us": 1.334,
+            "p95_us": 1.762,
+            "p99_us": 2.005,
+            "rows_s": 753330.7956,
+            "samples": 10000
+          },
+          "ready_ms": 2182.437197,
+          "recover_cpu_s": 2.33,
+          "recover_peak_kib": 330908,
+          "replace": {
+            "p50_us": 6751.276,
+            "p95_us": 9896.452,
+            "p99_us": 13898.156,
+            "rows_s": 142.2764316,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 14.27,
+          "write_peak_kib": 347444
+        },
+        "sqlite": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 5207.182,
+            "p95_us": 8149.204,
+            "p99_us": 12299.754,
+            "rows_s": 177.8552434,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 5717.677,
+            "p95_us": 9109.557,
+            "p99_us": 12193.897,
+            "rows_s": 15956.51812,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 237955968,
+          "read": {
+            "p50_us": 3.898,
+            "p95_us": 7.107,
+            "p99_us": 16.464,
+            "rows_s": 210827.9373,
+            "samples": 10000
+          },
+          "ready_ms": 97.017295,
+          "recover_cpu_s": 1.23,
+          "recover_peak_kib": 223520,
+          "replace": {
+            "p50_us": 5122.178,
+            "p95_us": 8301.289,
+            "p99_us": 12176.754,
+            "rows_s": 178.0051165,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 1.64,
+          "write_peak_kib": 223520
+        }
+      },
+      "status": "ok",
+      "system": "sqlite-moolbase"
+    },
+    {
+      "id": "pair-1",
+      "receipt": {
+        "count": 100000,
+        "model": "embedded",
+        "order": [
+          "moolbase",
+          "sqlite"
+        ],
+        "provider": "local",
+        "requested_model": "embedded",
+        "seed": 4201
+      },
+      "result": {
+        "moolbase": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 5017.45,
+            "p95_us": 6809.341,
+            "p99_us": 8429.587,
+            "rows_s": 189.3712504,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 18699.249,
+            "p95_us": 23668.623,
+            "p99_us": 28754.55,
+            "rows_s": 5225.488144,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 464924521,
+          "read": {
+            "p50_us": 0.734,
+            "p95_us": 1.518,
+            "p99_us": 1.876,
+            "rows_s": 1129443.357,
+            "samples": 10000
+          },
+          "ready_ms": 2174.571049,
+          "recover_cpu_s": 2.33,
+          "recover_peak_kib": 330768,
+          "replace": {
+            "p50_us": 5333.456,
+            "p95_us": 7397.328,
+            "p99_us": 10636.63,
+            "rows_s": 177.4053394,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 13.36,
+          "write_peak_kib": 347496
+        },
+        "sqlite": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 6078.739,
+            "p95_us": 9720.117,
+            "p99_us": 15241.313,
+            "rows_s": 155.4367057,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 5988.214,
+            "p95_us": 8853.712,
+            "p99_us": 10663.622,
+            "rows_s": 15622.13591,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 237807648,
+          "read": {
+            "p50_us": 4.16,
+            "p95_us": 5.162,
+            "p99_us": 7.124,
+            "rows_s": 230560.414,
+            "samples": 10000
+          },
+          "ready_ms": 101.303783,
+          "recover_cpu_s": 1.16,
+          "recover_peak_kib": 223520,
+          "replace": {
+            "p50_us": 5390.373,
+            "p95_us": 8432.431,
+            "p99_us": 12949.462,
+            "rows_s": 172.1258999,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 1.75,
+          "write_peak_kib": 223344
+        }
+      },
+      "status": "ok",
+      "system": "sqlite-moolbase"
+    },
+    {
+      "id": "pair-2",
+      "receipt": {
+        "count": 100000,
+        "model": "embedded",
+        "order": [
+          "sqlite",
+          "moolbase"
+        ],
+        "provider": "local",
+        "requested_model": "embedded",
+        "seed": 4202
+      },
+      "result": {
+        "moolbase": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 4296.813,
+            "p95_us": 5058.196,
+            "p99_us": 5713.267,
+            "rows_s": 229.2165463,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 18329.908,
+            "p95_us": 21788.274,
+            "p99_us": 26174.937,
+            "rows_s": 5392.033651,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 464924461,
+          "read": {
+            "p50_us": 0.761,
+            "p95_us": 1.553,
+            "p99_us": 1.913,
+            "rows_s": 1074432.031,
+            "samples": 10000
+          },
+          "ready_ms": 2304.503481,
+          "recover_cpu_s": 2.44,
+          "recover_peak_kib": 330768,
+          "replace": {
+            "p50_us": 4486.789,
+            "p95_us": 5236.526,
+            "p99_us": 6247.257,
+            "rows_s": 218.0130047,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 13.41,
+          "write_peak_kib": 347680
+        },
+        "sqlite": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 5601.561,
+            "p95_us": 8252.163,
+            "p99_us": 10781.082,
+            "rows_s": 169.8972599,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 7007.614,
+            "p95_us": 10842.995,
+            "p99_us": 14215.522,
+            "rows_s": 13538.28112,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 237840608,
+          "read": {
+            "p50_us": 4.455,
+            "p95_us": 8.168,
+            "p99_us": 23.361,
+            "rows_s": 172057.2963,
+            "samples": 10000
+          },
+          "ready_ms": 94.807025,
+          "recover_cpu_s": 1.15,
+          "recover_peak_kib": 223520,
+          "replace": {
+            "p50_us": 5632.151,
+            "p95_us": 8760.162,
+            "p99_us": 15289.653,
+            "rows_s": 164.5306898,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 1.75,
+          "write_peak_kib": 223520
+        }
+      },
+      "status": "ok",
+      "system": "sqlite-moolbase"
+    },
+    {
+      "id": "pair-3",
+      "receipt": {
+        "count": 100000,
+        "model": "embedded",
+        "order": [
+          "moolbase",
+          "sqlite"
+        ],
+        "provider": "local",
+        "requested_model": "embedded",
+        "seed": 4203
+      },
+      "result": {
+        "moolbase": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 4766.39,
+            "p95_us": 7372.99,
+            "p99_us": 9891.769,
+            "rows_s": 191.9293037,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 17778.401,
+            "p95_us": 20779.543,
+            "p99_us": 22707.338,
+            "rows_s": 5558.485478,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 464924484,
+          "read": {
+            "p50_us": 1.182,
+            "p95_us": 1.664,
+            "p99_us": 2.027,
+            "rows_s": 803759.4078,
+            "samples": 10000
+          },
+          "ready_ms": 2048.894564,
+          "recover_cpu_s": 2.19,
+          "recover_peak_kib": 330764,
+          "replace": {
+            "p50_us": 4721.115,
+            "p95_us": 5696.761,
+            "p99_us": 6559.237,
+            "rows_s": 207.907461,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 12.92,
+          "write_peak_kib": 347348
+        },
+        "sqlite": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 6097.583,
+            "p95_us": 9798.606,
+            "p99_us": 12097.42,
+            "rows_s": 156.7449798,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 6662.905,
+            "p95_us": 10910.438,
+            "p99_us": 15558.746,
+            "rows_s": 13933.56195,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 237745848,
+          "read": {
+            "p50_us": 3.74,
+            "p95_us": 7.5,
+            "p99_us": 13.184,
+            "rows_s": 202792.814,
+            "samples": 10000
+          },
+          "ready_ms": 87.880426,
+          "recover_cpu_s": 1.2,
+          "recover_peak_kib": 223520,
+          "replace": {
+            "p50_us": 5546.074,
+            "p95_us": 8931.583,
+            "p99_us": 13561.755,
+            "rows_s": 170.0354325,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 2.22,
+          "write_peak_kib": 223308
+        }
+      },
+      "status": "ok",
+      "system": "sqlite-moolbase"
+    },
+    {
+      "id": "pair-4",
+      "receipt": {
+        "count": 100000,
+        "model": "embedded",
+        "order": [
+          "sqlite",
+          "moolbase"
+        ],
+        "provider": "local",
+        "requested_model": "embedded",
+        "seed": 4204
+      },
+      "result": {
+        "moolbase": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 5344.156,
+            "p95_us": 7872.224,
+            "p99_us": 11021.873,
+            "rows_s": 176.966,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 18617.304,
+            "p95_us": 24638.222,
+            "p99_us": 30455.965,
+            "rows_s": 5220.457105,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 464924511,
+          "read": {
+            "p50_us": 0.835,
+            "p95_us": 1.668,
+            "p99_us": 1.978,
+            "rows_s": 1006840.373,
+            "samples": 10000
+          },
+          "ready_ms": 2190.898123,
+          "recover_cpu_s": 2.37,
+          "recover_peak_kib": 330768,
+          "replace": {
+            "p50_us": 6166.602,
+            "p95_us": 8970.319,
+            "p99_us": 14271.136,
+            "rows_s": 153.6873947,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 13.64,
+          "write_peak_kib": 347484
+        },
+        "sqlite": {
+          "commits": 3000,
+          "delete": {
+            "p50_us": 6717.372,
+            "p95_us": 11819.316,
+            "p99_us": 17898.378,
+            "rows_s": 134.9715211,
+            "samples": 1000
+          },
+          "insert": {
+            "p50_us": 7176.25,
+            "p95_us": 10869.778,
+            "p99_us": 14528.147,
+            "rows_s": 13421.49224,
+            "samples": 1000
+          },
+          "pre_recovery_bytes": 237782928,
+          "read": {
+            "p50_us": 4.196,
+            "p95_us": 8.011,
+            "p99_us": 20.963,
+            "rows_s": 198192.9088,
+            "samples": 10000
+          },
+          "ready_ms": 107.350421,
+          "recover_cpu_s": 1.17,
+          "recover_peak_kib": 223520,
+          "replace": {
+            "p50_us": 6883.111,
+            "p95_us": 12960.897,
+            "p99_us": 19954.54,
+            "rows_s": 127.523999,
+            "samples": 1000
+          },
+          "verified_ids": 101000,
+          "write_cpu_s": 2.18,
+          "write_peak_kib": 222992
+        }
+      },
+      "status": "ok",
+      "system": "sqlite-moolbase"
+    }
+  ],
+  "rows_sha256": "d6f620f27c785256bcc8144cf80b65a962ca86218ba3cb115b3160efadc92371",
+  "run": {
+    "count": 5,
+    "revision": "76e2a631e90f298c20a25ece8f0ae035d7c88372f7d5d2e62b28bbd98d08b295",
+    "schema": 1,
+    "system": "sqlite-moolbase",
+    "tasks_sha256": "d202f12a6a97a20ba231b48c72ec945df2fe9566178d3406e61d0c5ba0a5bbfb"
+  },
+  "shard_hashes": [
+    "60964341340c48ca33647a014b8a097ff8286b7eb3832949ff6c46b83899b03f",
+    "896b5d13bcc10a83ef85618a00a965685cf7ab994417c175ec2b9204477f94fe",
+    "471f2bfe61da4834933068c9bc60c2dd7da32af9bfe2c304bb37cba1626f6101",
+    "475cfb4cf6f19fe24dc2ca59fc3e06a7452bcd4ad7252653057444834397d393",
+    "78635d64f7fde5711f5c3b040ddc82fcb0a37c4b019c684a15cec5ee25ef2b56"
+  ]
+}
