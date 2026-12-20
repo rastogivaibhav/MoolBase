@@ -6,9 +6,11 @@ on:
       - 'compose.yaml'
       - '.github/workflows/docker-distribution.yml'
       - 'docs/DOCKER_DISTRIBUTION.md'
+      - 'scripts/*docker_tag_guard.sh'
   push:
     branches: [master]
     paths:
+      - 'scripts/*docker_tag_guard.sh'
       - 'Dockerfile'
       - 'compose.yaml'
       - '.github/workflows/docker-distribution.yml'
@@ -27,8 +29,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: docker-publish-${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag || github.run_id }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - name: Test publication guard offline
+        run: bash scripts/test_docker_tag_guard.sh
+      - name: Require an unused Docker Hub tag
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        env:
+          PUBLISHED_TAG: ${{ inputs.tag }}
+        run: bash scripts/docker_tag_guard.sh
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Docker Hub login
