@@ -32,6 +32,7 @@
 #include <random>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -41,7 +42,7 @@ namespace graphene {
 
 namespace {
 
-uint64_t fnv1a(const std::string& s) {
+uint64_t fnv1a(std::string_view s) {
   uint64_t h = 1469598103934665603ull;
   for (unsigned char c : s) {
     h ^= c;
@@ -145,16 +146,16 @@ bool parse_metadata(const std::string& s, std::map<std::string, std::string>* ou
   return true;
 }
 
-std::vector<std::string> split_tab(const std::string& s) {
+std::vector<std::string> split_tab(std::string_view s) {
   std::vector<std::string> parts;
   size_t start = 0;
   while (true) {
     size_t pos = s.find('\t', start);
     if (pos == std::string::npos) {
-      parts.push_back(s.substr(start));
+      parts.emplace_back(s.substr(start));
       break;
     }
-    parts.push_back(s.substr(start, pos - start));
+    parts.emplace_back(s.substr(start, pos - start));
     start = pos + 1;
   }
   return parts;
@@ -164,23 +165,18 @@ std::string make_frame(const std::string& payload) {
   return std::to_string(payload.size()) + "|" + std::to_string(fnv1a(payload)) + "|" + payload + "\n";
 }
 
-bool parse_frame_line(const std::string& line, std::string* payload) {
-  auto p1 = line.find('|');
-  if (p1 == std::string::npos) return false;
-  auto p2 = line.find('|', p1 + 1);
-  if (p2 == std::string::npos) return false;
-  size_t len = 0;
-  uint64_t checksum = 0;
-  try {
-    len = static_cast<size_t>(std::stoull(line.substr(0, p1)));
-    checksum = std::stoull(line.substr(p1 + 1, p2 - p1 - 1));
-  } catch (...) {
-    return false;
-  }
-  std::string data = line.substr(p2 + 1);
-  if (data.size() != len) return false;
-  if (fnv1a(data) != checksum) return false;
-  *payload = std::move(data);
+// Returned payload borrows the line until the next read. Pending transactions
+// retain their own copy. Keep the v1 length and full FNV-1a check unchanged.
+bool parse_frame_line(std::string_view line, std::string_view* payload) {
+  const char* end = line.data() + line.size();
+  uint64_t len = 0, checksum = 0;
+  const auto a = std::from_chars(line.data(), end, len);
+  if (a.ec != std::errc{} || a.ptr == end || *a.ptr != '|') return false;
+  const auto b = std::from_chars(a.ptr + 1, end, checksum);
+  if (b.ec != std::errc{} || b.ptr == end || *b.ptr != '|') return false;
+  const std::string_view data(b.ptr + 1, static_cast<size_t>(end - (b.ptr + 1)));
+  if (data.size() != len || fnv1a(data) != checksum) return false;
+  *payload = data;
   return true;
 }
 
@@ -1012,7 +1008,7 @@ struct GrapheneDB::Impl {
 
   using Pending = std::unordered_map<uint64_t, std::vector<std::string>>;
 
-  Status apply_payload(const std::string& payload, Pending* pending = nullptr) {
+  Status apply_payload(std::string_view payload, Pending* pending = nullptr) {
     try {
       if (pending) {
         // Inspect just the envelope. Only committed records need field decoding.
@@ -1020,7 +1016,7 @@ struct GrapheneDB::Impl {
         if (first == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "transactional record missing txid");
         const auto second = payload.find('\t', first + 1);
         const auto op = payload.substr(0, first);
-        const uint64_t t = std::stoull(payload.substr(first + 1, second - first - 1));
+        const uint64_t t = std::stoull(std::string(payload.substr(first + 1, second - first - 1)));
         if (op == "BEGIN" || op == "COMMIT") {
           if (second != std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transaction boundary");
           if (op == "BEGIN") {
@@ -1041,7 +1037,7 @@ struct GrapheneDB::Impl {
         if (second == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transactional record");
         auto& record = it->second.emplace_back();
         record.reserve(first + payload.size() - second);
-        record.append(op).append(payload, second);
+        record.append(op).append(payload.substr(second));
         return Status::ok();
       }
       auto p = split_tab(payload);
@@ -1143,7 +1139,7 @@ struct GrapheneDB::Impl {
         if (!flush_status) return Status::error(flush_status.code, "cannot flush repaired WAL: " + flush_status.message);
         break;
       }
-      std::string payload;
+      std::string_view payload;
       if (!parse_frame_line(line, &payload)) {
         return Status::error(
           transactional ? ErrorCode::WalCorrupt : ErrorCode::DataCorrupt,
@@ -2770,7 +2766,7 @@ Status GrapheneDB::validate(std::string* report) const {
       size_t cell_count = 0;
       while (std::getline(lin, line)) {
         if (line.empty()) continue;
-        std::string payload;
+        std::string_view payload;
         if (!parse_frame_line(line, &payload)) { ok = false; os << "FAIL physical lattice corrupt frame\n"; break; }
         if (payload.rfind("CELL\t", 0) == 0) ++cell_count;
       }
