@@ -1,5 +1,8 @@
 #include "graphene/db.hpp"
 #include "graphene/lattice_placement.hpp"
+#include "graphene/hex_geometry.hpp"
+#include <limits>
+#include <stdexcept>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -12,7 +15,39 @@ static fs::path tmpdir(const char* name) {
   auto p = fs::temp_directory_path() / (std::string(name) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   fs::remove_all(p); fs::create_directories(p); return p;
 }
+static void require(bool value, const char* message) {
+  if (!value) throw std::runtime_error(message);
+}
+static void test_exact_geometry() {
+  using namespace graphene::hex_geometry;
+  uint64_t compared = 0;
+  for (int32_t R = 0; R <= 64; ++R) {
+    uint64_t expected = 0;
+    for (int32_t q = -R; q <= R; ++q) {
+      for (int32_t r = std::max(-R, -q-R); r <= std::min(R, -q+R); ++r) {
+        auto actual = axial_ordinal(q, r, static_cast<uint32_t>(R));
+        require(actual && *actual == expected++, "ordinal disagrees with row enumeration");
+        ++compared;
+      }
+    }
+    require(expected == 1ULL + 3ULL*R*(R+1), "disk count mismatch");
+    require(!axial_ordinal(R+1, 0, R), "outside coordinate accepted");
+  }
+  require(compared == 274625, "unexpected coverage");
+  constexpr auto lo = std::numeric_limits<int32_t>::min();
+  constexpr auto hi = std::numeric_limits<int32_t>::max();
+  require(distance({lo,lo,0},{hi,hi,0}) == 8589934590LL, "distance overflow");
+  require(!neighbor({hi,0,0},0), "positive boundary wrap");
+  require(!neighbor({lo,0,0},3), "negative boundary wrap");
+  require(neighbor({hi,0,0},3) == LatticeCoord{hi-1,0,0}, "valid boundary neighbor");
+  require(!axial_ordinal(lo,lo,64), "extreme coordinate accepted");
+  auto last = axial_ordinal(1000000,0,1000000);
+  require(last && *last == 3000003000000ULL, "large disk ordinal mismatch");
+  require(!axial_ordinal(0,0,1000001), "oversized disk accepted");
+  std::cout << "exact_hex_ordinal_comparisons=" << compared << '\n';
+}
 int main() {
+  test_exact_geometry();
   auto dir = tmpdir("graphenedb_physical_lattice_primary_test");
   DBOptions opt; opt.dimension = 4; opt.require_lattice = true; opt.physical_lattice_storage = true; opt.physical_lattice_primary = true; opt.physical_lattice_radius = 8; opt.vector_index_kind = VectorIndexKind::KDTree;
   GrapheneDB db; auto st = db.open(dir, opt); assert(st);
