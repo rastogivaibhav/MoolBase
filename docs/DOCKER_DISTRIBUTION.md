@@ -45,6 +45,8 @@ The `docker-distribution.yml` workflow builds on pull requests and on master. Pu
 2. Run the **MoolBase container build and optional Docker Hub publish** workflow on the default branch, set `publish=true`, and specify a reviewed immutable version tag.
 3. Check the build result and verify the digest, architecture variants and application smoke test before advertising the published image.
 
+Before login, the workflow checks the requested tag on Docker Hub. Only HTTP 404 permits publication. Existing tags, invalid tag names and lookup failures stop the job. Runs for the same tag are serialized. Enable registry-side tag immutability to protect against other publishers writing between the check and the push.
+
 The current Dockerfile uses Debian amd64 runtime dynamic-library paths. The workflow therefore publishes **linux/amd64 only**. Before supporting ARM64, update the runtime dependency packaging and add architecture-specific build and runtime verification.
 
 ## Hugging Face Docker Space
