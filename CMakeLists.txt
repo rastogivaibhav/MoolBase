@@ -303,3 +303,23 @@ if(GRAPHENEDB_BUILD_TESTS AND NOT WIN32)
   target_link_libraries(graphenedb_atomic_lifecycle_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_atomic_lifecycle_tests COMMAND graphenedb_atomic_lifecycle_tests)
 endif()
+
+option(GRAPHENEDB_BUILD_EGPM "Build isolated EGPM research adapter" OFF)
+if(GRAPHENEDB_BUILD_EGPM)
+  add_executable(egpm_dense_native benchmarks/egpm01/dense_native.cpp)
+  target_link_libraries(egpm_dense_native PRIVATE graphenedb)
+  add_executable(egpm_graph_native benchmarks/egpm01/graph_native.cpp)
+  target_link_libraries(egpm_graph_native PRIVATE graphenedb)
+  if(GRAPHENEDB_BUILD_TESTS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    foreach(smoke IN ITEMS graph_smoke staged_smoke candidate_smoke candidate_smoke08)
+      add_test(NAME egpm_${smoke} COMMAND ${Python3_EXECUTABLE} -B
+        ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/egpm01/${smoke}.py $<TARGET_FILE:egpm_graph_native>)
+      set_tests_properties(egpm_${smoke} PROPERTIES LABELS egpm TIMEOUT 90)
+    endforeach()
+    add_test(NAME egpm_qualification COMMAND ${Python3_EXECUTABLE} -B
+      ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/egpm01/test_qualification.py
+      $<TARGET_FILE:egpm_graph_native> $<TARGET_FILE:egpm_dense_native>)
+    set_tests_properties(egpm_qualification PROPERTIES LABELS egpm TIMEOUT 120)
+  endif()
+endif()

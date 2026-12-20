@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The database baseline is master `b23a7c8edd9e6caa789c34a6c6f3c28a140aa624`, including #144, #145 and #162. The reviewed source pin `a559ac79518a168aacd803988e608353ba470a39` also includes the runtime API documentation and regression checks. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The source baseline is master `99f1b9d21c92b571f51aff648f839b8d4c1b89ea`, including #143. The reviewed source pin `13cd8495ff746db8155be7912ed55b720e20e77a` includes the isolated EGPM adapters and offline regression checks. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
@@ -14,17 +14,21 @@ cd MoolBase
 git checkout --detach "${REVIEWED_TRANSFER_COMMIT:?Set the reviewed full SHA first}"
 python3 evaluation/transfer/acceptance.py --profile default --out /tmp/moolbase-default --jobs 2
 python3 evaluation/transfer/acceptance.py --profile cognition --out /tmp/moolbase-cognition --jobs 2
+python3 evaluation/transfer/acceptance.py --profile egpm --out /tmp/moolbase-egpm --jobs 2
 (cd /tmp/moolbase-default && sha256sum -c SHA256SUMS)
 (cd /tmp/moolbase-cognition && sha256sum -c SHA256SUMS)
+(cd /tmp/moolbase-egpm && sha256sum -c SHA256SUMS)
 ```
 
 Set `REVIEWED_TRANSFER_COMMIT` to the full reviewed PR head or merged revision. Use new output directories outside the checkout. The summary records versions, profile, test count, exit codes, timings and executable hashes. Review the logs and preserve the manifest independently. Any failed or skipped step fails acceptance. Tests launch disposable services.
 
-Both profiles run all registered tests, including exact spatial addressing, geometric and directed traversal, coordinate reuse at historical snapshots, reserved metadata rejection and the authenticated runtime contract. The default profile explicitly disables cognition. The experimental profile requires worker session isolation, authorization and revocation tests and an installed consumer that actually executes the cognitive API. See [storage and trust constraints](../../docs/NATIVE_COGNITIVE_CYCLE.md#integration-constraints).
+All three profiles run all registered tests, including exact spatial addressing, geometric and directed traversal, coordinate reuse at historical snapshots, reserved metadata rejection and the authenticated runtime contract. The default profile explicitly disables cognition. The cognition profile requires worker session isolation, authorization and revocation tests and an installed consumer that actually executes the cognitive API. See [storage and trust constraints](../../docs/NATIVE_COGNITIVE_CYCLE.md#integration-constraints).
+
+The EGPM profile builds both native research adapters with cognition disabled and checks all five [offline benchmark tests](../../benchmarks/egpm01/README.md). No model or benchmark data is downloaded.
 
 ### Reviewing a new baseline
 
-Use a full clone. The runner requires a clean checkout and a pinned ancestor. Only `evaluation/transfer/` and its dedicated workflow may differ from that pin. For a new release, review `git diff --no-renames OLD_PIN NEW_PIN`, including the database, contracts and tests. Commit the reviewed source first, then update `BASE` in the runner and this document in a separate tooling commit. Run both profiles on the new head. Preserve the previous evidence. A shallow clone, unrelated ancestry or unreviewed source change must fail.
+Use a full clone. The runner requires a clean checkout and a pinned ancestor. Only `evaluation/transfer/` and its dedicated workflow may differ from that pin. For a new release, review `git diff --no-renames OLD_PIN NEW_PIN`, including the database, contracts and tests. Commit the reviewed source first, then update `BASE` in the runner and this document in a separate tooling commit. Run all three profiles on the new head. Preserve the previous evidence. A shallow clone, unrelated ancestry or unreviewed source change must fail.
 
 For a package-only install see [published installation instructions](https://moolbase.rasvai.com/INSTALL.html); obtain matching database and examples artifacts and check the published SHA-256 manifests before extraction. For audit.3 use its published pin and matching packages. Checksums are integrity evidence, not publisher authentication.
 
