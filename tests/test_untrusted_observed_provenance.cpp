@@ -282,6 +282,102 @@ void put_extraction_is_governed() {
   assert(hypothetical >= 1);
 }
 
+// V13 event integrity: an invalid replay must not commit even an unrelated
+// new node staged before the conflict. Validate the original evidence too.
+void extraction_integrity() {
+  GrapheneDB db;
+  const auto dir = fresh_dir("event-integrity");
+  const auto opt = options(ObservedProvenancePolicy::RequireAuthority, "k-secret");
+  assert(db.open(dir, opt));
+  auto event = extraction();
+  event.relations[0].metadata["origin_policy"] = "authority_verified_v1";
+  event.relations[0].metadata["origin_requested"] = "discovered";
+  ExtractionResult first;
+  assert(db.put_extraction(event, &first));
+  assert(first.inserted_edge_ids.size() == 1);
+  const auto id = first.inserted_edge_ids.front();
+  const auto version = db.snapshot();
+  auto verify = [&] {
+    assert(db.snapshot() == version);
+    assert(db.node_count() == 2 && db.edge_count() == 1);
+    assert(stored_origin(db, id) == EdgeOrigin::Hypothetical);
+    assert(meta(db, id, "origin_policy") == "untrusted_demoted_v1");
+    assert(meta(db, id, "origin_requested") == "observed");
+    assert(meta(db, id, "graphene_evidence_id") == "ev-1");
+    assert(meta(db, id, "graphene_evidence_text") == "deploy preceded outage");
+  };
+  auto reject = [&](ExtractionInput changed) {
+    auto extra = event.nodes[0];
+    extra.external_id = "staged";
+    changed.nodes.insert(changed.nodes.begin(), extra);
+    ExtractionResult ignored;
+    assert(!db.put_extraction(changed, &ignored));
+    verify();
+  };
+  auto changed = event;
+  changed.nodes[0].content = "rewritten history";
+  reject(changed);
+  changed = event;
+  changed.relations[0].evidence_text = "repair succeeded";
+  reject(changed);
+  changed = event;
+  changed.relations[0].evidence_id = "other-event";
+  reject(changed);
+  changed = event;
+  changed.nodes.push_back(event.nodes.front());
+  reject(changed);
+  changed = event;
+  changed.source_id.clear();
+  reject(changed);
+  assert(db.close());
+  assert(db.open(dir, opt));
+  ExtractionResult replay;
+  assert(db.put_extraction(event, &replay));
+  assert(replay.inserted_node_ids.empty() && replay.inserted_edge_ids.empty());
+  verify();
+}
+
+// V14 observation isolation: a later producer can reuse local identifiers
+// but cannot resolve its relation against another producer's observations.
+void observation_cutoff() {
+  GrapheneDB db;
+  const auto dir = fresh_dir("observation-cutoff");
+  const auto opt = options(ObservedProvenancePolicy::RequireAuthority, "k-secret");
+  assert(db.open(dir, opt));
+  ExtractionResult early;
+  assert(db.put_extraction(extraction(), &early));
+  const auto cutoff = db.snapshot();
+  auto outcome = extraction();
+  outcome.source_id = "repair-log";
+  outcome.nodes[1].content = "service restored";
+  outcome.relations[0].evidence_text = "repair completed";
+  auto incomplete = outcome;
+  incomplete.nodes.pop_back();
+  ExtractionResult late;
+  assert(!db.put_extraction(incomplete, &late));
+  assert(db.snapshot() == cutoff && db.node_count() == 2 && db.edge_count() == 1);
+
+  auto authority = db.issue_authority("k-secret");
+  outcome.authority = &authority;
+  assert(db.put_extraction(outcome, &late));
+  const auto node_id = late.external_to_node_id.at("b");
+  const auto edge_id = late.inserted_edge_ids.at(0);
+  auto verify = [&] {
+    assert(db.node_count(cutoff) == 2 && db.edge_count(cutoff) == 1);
+    assert(!db.get_node(node_id, cutoff) && !db.get_edge(edge_id, cutoff));
+    assert(db.get_node(early.external_to_node_id.at("b")).value().content == "outage");
+    assert(stored_origin(db, early.inserted_edge_ids.at(0)) == EdgeOrigin::Hypothetical);
+    assert(db.node_count() == 4 && db.edge_count() == 2);
+    assert(db.get_node(node_id).value().content == "service restored");
+    assert(stored_origin(db, edge_id) == EdgeOrigin::Observed);
+    assert(meta(db, edge_id, "graphene_source_id") == "repair-log");
+  };
+  verify();
+  assert(db.close());
+  assert(db.open(dir, opt));
+  verify();
+}
+
 }  // namespace
 
 int main() {
@@ -291,6 +387,8 @@ int main() {
   authority_cannot_be_guessed_or_borrowed();
   put_batch_is_governed();
   put_extraction_is_governed();
+  extraction_integrity();
+  observation_cutoff();
   std::cout << "untrusted observed provenance tests passed\n";
   return 0;
 }
