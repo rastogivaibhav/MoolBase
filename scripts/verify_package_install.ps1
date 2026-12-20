@@ -36,7 +36,9 @@ foreach ($Path in @($BuildPath, $InstallPath, $ConsumerBuildPath)) {
   }
 }
 
+$Cognition = if ($env:GRAPHENEDB_ENABLE_COGNITION) { $env:GRAPHENEDB_ENABLE_COGNITION } else { "OFF" }
 Invoke-Checked cmake -S $Root -B $BuildPath `
+  "-DGRAPHENEDB_ENABLE_COGNITION=$Cognition" `
   "-DCMAKE_BUILD_TYPE=${Config}" `
   "-DCMAKE_INSTALL_PREFIX=${InstallPath}" `
   -DGRAPHENEDB_BUILD_TESTS=OFF `

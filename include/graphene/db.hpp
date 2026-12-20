@@ -1,10 +1,20 @@
 #pragma once
 #include "graphene/types.hpp"
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+#include "graphene/cognitive.hpp"
+#endif
 #include <filesystem>
 #include <memory>
 #include <shared_mutex>
 
 namespace graphene {
+
+// Explicit topology; independent of the selected physical storage backend.
+enum class NeighborhoodKind : uint8_t {
+  Geometric,       // Occupied same-layer hex cells, regardless of edges.
+  Bonded,          // All visible lattice bonds, traversed in either direction.
+  DirectedBonded   // All visible outgoing lattice bonds.
+};
 
 class GrapheneDB {
 public:
@@ -17,6 +27,17 @@ public:
   Status close();
   bool is_open() const;
 
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  // Opt-in, database-owned worker. Starts once per open session; close joins it.
+  Status start_cognition(const CognitiveBackgroundOptions& options = {});
+  Status stop_cognition();
+  CognitiveBackgroundReport cognition_status() const;
+  Status check_cognition_mode() const;
+  // One extra ID signals a record budget overflow to the caller.
+  std::vector<uint32_t> cognitive_record_ids(const std::string& key, const std::string& value,
+                                             uint64_t snapshot, size_t limit = 4096) const;
+
+#endif
   // Returns a valid capability only when observed_provenance is RequireAuthority
   // and key equals DBOptions::authority_key (constant-time comparison).
   TrustedAuthority issue_authority(const std::string& key) const;
@@ -36,6 +57,10 @@ public:
   MemoryBundle causal_search(const std::vector<float>& query, uint64_t query_signature, QueryMode mode = QueryMode::Empirical, uint64_t snapshot_version = kInfVersion) const;
   std::vector<uint32_t> metadata_search(const std::string& key, const std::string& value, uint64_t snapshot_version = kInfVersion) const;
   std::vector<uint32_t> lattice_neighbors(uint32_t node_id, uint32_t max_hops = 1, uint64_t snapshot_version = kInfVersion) const;
+  // Sorted distinct reachable nodes, excluding the start, within max_hops.
+  // Historical queries use retained MVCC records; compaction may discard them.
+  // Legacy lattice_neighbors above intentionally retains its original behavior.
+  std::vector<uint32_t> lattice_neighborhood(uint32_t node_id, NeighborhoodKind kind, uint32_t max_hops = 1, uint64_t snapshot_version = kInfVersion) const;
   std::vector<Edge> incoming_edges(uint32_t node_id, uint64_t snapshot_version = kInfVersion) const;
   std::vector<Edge> outgoing_edges(uint32_t node_id, uint64_t snapshot_version = kInfVersion) const;
 
@@ -48,6 +73,11 @@ public:
   Status validate(std::string* out_report = nullptr) const;
 
 private:
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  friend class ModelWorldScheduler;
+  Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
+  void stop_cognition_unlocked(); // lifecycle mutex held
+#endif
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

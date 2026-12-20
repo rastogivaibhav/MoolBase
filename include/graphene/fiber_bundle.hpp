@@ -114,6 +114,38 @@ class FiberBundleBuilder {
  public:
   FiberBundle build(const BundleSet& bundles) const;
   static uint64_t hash(const FiberBundle& bundle);
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+
+  // Reconstruct active proof lineage at a pinned snapshot. Invalid or retired
+  // dependencies never become available as executable conditional rules.
+  Status cognitive_rules(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      std::vector<CognitiveRule>* out, size_t* invalid_records) const;
+
+  // Templates are active only with two valid, distinct-scope derived witnesses.
+  Status cognitive_abstractions(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      std::vector<CognitiveAbstraction>* out, size_t* invalid_records) const;
+  // Re-enumerate uniqueness at the pinned snapshot; no semantic promotion.
+  Status cognitive_analogies(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      size_t max_checks, std::vector<CognitiveAnalogy>* out, size_t* invalid_records) const;
+  Status bind_cognitive_abstraction(const GrapheneDB& db, uint64_t snapshot, size_t max_records,
+      uint32_t abstraction_id, uint32_t rule_id, CognitiveBinding* out) const;
+
+  // Trusted host lookup by exact scope, output and input names, without IDs.
+  // No writes, grants, fallback or implicit execution; ambiguity abstains.
+  Status select_cognitive_skill(const GrapheneDB& db, const std::string& scope,
+      const std::string& output, const std::vector<std::string>& inputs,
+      size_t max_records, CognitiveSkillSelection* out) const;
+
+  // Verify current witnesses and local proof, compile once per bounded batch,
+  // then execute checked int64 products. No partial results on failure.
+  Status execute_cognitive_skill(const GrapheneDB& db, const CognitiveSkillRequest& request,
+      const std::vector<CognitiveInputs>& rows, CognitiveSkillResult* out) const;
+
+  // Host supplies the authenticated principal; never expose raw DB access to agents.
+  Status execute_shared_skill(const GrapheneDB& db, const std::string& principal,
+      uint32_t grant_id, const std::vector<CognitiveInputs>& rows,
+      CognitiveSharedResult* out) const;
+#endif
 };
 
 const char* fiber_path_role_name(FiberPathRole role);

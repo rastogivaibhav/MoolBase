@@ -1,0 +1,118 @@
+{
+  "tested_commit": "1d4e6523659a7cc48f4b6e76aeadeb690c9cc5b5",
+  "date": "2026-12-14",
+  "environment": "Linux x86_64, two vCPUs, Release build",
+  "targeted_ctest": "15/15 passed",
+  "repeated_fixture": "10/10 passed",
+  "points": [
+    {
+      "checkpoint": "0",
+      "primitives": "14",
+      "derived": "0",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "1",
+      "primitives": "14",
+      "derived": "1",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "2",
+      "primitives": "14",
+      "derived": "2",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "3",
+      "primitives": "14",
+      "derived": "3",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "4",
+      "primitives": "14",
+      "derived": "4",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "5",
+      "primitives": "14",
+      "derived": "5",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "6",
+      "primitives": "14",
+      "derived": "6",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "7",
+      "primitives": "14",
+      "derived": "7",
+      "abstractions": "0",
+      "native_coverage": "0/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "8",
+      "primitives": "14",
+      "derived": "7",
+      "abstractions": "1",
+      "native_coverage": "2/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "9",
+      "primitives": "14",
+      "derived": "7",
+      "abstractions": "2",
+      "native_coverage": "4/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    },
+    {
+      "checkpoint": "10",
+      "primitives": "14",
+      "derived": "7",
+      "abstractions": "3",
+      "native_coverage": "6/7",
+      "static_coverage": "0/7",
+      "symbolic_coverage": "7/7"
+    }
+  ],
+  "native_correct_evaluations": 384,
+  "symbolic_evaluations": 2464,
+  "primitive_count": 14,
+  "derived": 7,
+  "abstractions": 3,
+  "final_native_families": 6,
+  "total_families": 7,
+  "external_llm_calls": 0,
+  "notes": "One deterministic sealed-axiom fixture; probes are read-only, bounded synchronous cycles, not long-duration background experiment. Baseline independently evaluates supplied equations and solves all seven families at start. Native coverage is skill availability, not additional mathematical information. No production accuracy or LLM savings claim.",
+  "stdout": "Test project /tmp/l12/build\n      Start 37: graphenedb_cognitive_adaptive_coverage_tests\n 1/15 Test #37: graphenedb_cognitive_adaptive_coverage_tests .....   Passed    0.02 sec\n      Start 38: graphenedb_cognitive_analogies_tests\n 2/15 Test #38: graphenedb_cognitive_analogies_tests .............   Passed    0.10 sec\n      Start 39: graphenedb_cognitive_teacher_tests\n 3/15 Test #39: graphenedb_cognitive_teacher_tests ...............   Passed    0.01 sec\n      Start 40: graphenedb_cognitive_blind_qualification_tests\n 4/15 Test #40: graphenedb_cognitive_blind_qualification_tests ...   Passed    0.07 sec\n      Start 41: graphenedb_cognitive_displacement_oracle_tests\n 5/15 Test #41: graphenedb_cognitive_displacement_oracle_tests ...   Passed    0.09 sec\n      Start 42: graphenedb_cognitive_sharing_tests\n 6/15 Test #42: graphenedb_cognitive_sharing_tests ...............   Passed    0.01 sec\n      Start 43: graphenedb_cognitive_skills_tests\n 7/15 Test #43: graphenedb_cognitive_skills_tests ................   Passed    0.01 sec\n      Start 44: graphenedb_cognitive_abstractions_tests\n 8/15 Test #44: graphenedb_cognitive_abstractions_tests ..........   Passed    0.08 sec\n      Start 45: graphenedb_cognitive_self_play_tests\n 9/15 Test #45: graphenedb_cognitive_self_play_tests .............   Passed    0.00 sec\n      Start 46: graphenedb_cognitive_priorities_tests\n10/15 Test #46: graphenedb_cognitive_priorities_tests ............   Passed    0.01 sec\n      Start 47: graphenedb_background_cognition_tests\n11/15 Test #47: graphenedb_background_cognition_tests ............   Passed    0.72 sec\n      Start 48: graphenedb_native_cognitive_cycle_tests\n12/15 Test #48: graphenedb_native_cognitive_cycle_tests ..........   Passed    0.01 sec\n      Start 55: graphenedb_hypokosh_runtime_tests\n13/15 Test #55: graphenedb_hypokosh_runtime_tests ................   Passed    0.01 sec\n      Start 56: graphenedb_opposition_scope_tests\n14/15 Test #56: graphenedb_opposition_scope_tests ................   Passed    0.03 sec\n      Start 60: graphenedb_fiber_bundle_v2_tests\n15/15 Test #60: graphenedb_fiber_bundle_v2_tests .................   Passed    0.00 sec\n\n100% tests passed, 0 tests failed out of 15\n\nLabel Time Summary:\nadversarial     =   0.01 sec*proc (2 tests)\nbenchmark       =   0.17 sec*proc (3 tests)\ncognition       =   1.12 sec*proc (12 tests)\nconcurrency     =   0.72 sec*proc (1 test)\nexperimental    =   1.12 sec*proc (12 tests)\n\nTotal Test time (real) =   1.16 sec\ncheckpoint=0 primitives=14 derived=0 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=1 primitives=14 derived=1 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=2 primitives=14 derived=2 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=3 primitives=14 derived=3 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=4 primitives=14 derived=4 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=5 primitives=14 derived=5 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=6 primitives=14 derived=6 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=7 primitives=14 derived=7 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=8 primitives=14 derived=7 abstractions=1 native_coverage=2/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=9 primitives=14 derived=7 abstractions=2 native_coverage=4/7 static_coverage=0/7 symbolic_coverage=7/7\ncheckpoint=10 primitives=14 derived=7 abstractions=3 native_coverage=6/7 static_coverage=0/7 symbolic_coverage=7/7\ngrowth=0,2,4,6 native_correct=384 symbolic_rows=2464 sealed=pass static=pass restart=pass retirement=pass\nREPEAT_10_PASS\nQUALIFICATION_PASS\n"
+}

@@ -1,0 +1,102 @@
+{
+  "tested_commit": "d26c9a2065693ead4d514fc72178abefe958a143",
+  "date": "2026-12-14",
+  "environment": {
+    "os": "Linux x86_64",
+    "vcpus": 2,
+    "llama_cpp": "b13171, 88405c1af",
+    "threads": 2,
+    "context": 1024
+  },
+  "qualification": {
+    "targeted_ctest": "13/13 passed",
+    "native_fixture": "teacher_shortcut=pass heldout=100/100 wrong_proposal=denied scope=pass budget=pass replay=pass forged=denied retirement=pass provenance=pass"
+  },
+  "models": [
+    {
+      "name": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "attempts": [
+        {
+          "prompt": "Given the equations p=x*x, q=p*y, r=q*z, express r as a product using only x, y, z. Repeat factors according to multiplicity, do not use powers. Output only the space-separated factor names, no punctuation or explanation.",
+          "response": "x*y*z",
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 82,
+            "total_tokens": 86,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "model": "qwen2.5-1.5b-q4_k_m",
+          "elapsed_ms": 1605.9791939999855,
+          "teacher_calls": 1,
+          "status": "format_rejected"
+        },
+        {
+          "prompt": "Flatten this multiplication tree into its leaf list, retaining every occurrence: p = multiply(x,x); q = multiply(p,y); r = multiply(q,z). Return a JSON object with key factors, an array of strings containing the primitive leaves of r. Example: f = multiply(a,a) gives {\"factors\":[\"a\",\"a\"]}. Do not simplify away repeated leaves.",
+          "response": "{\n  \"factors\": [\"x\", \"y\", \"z\"]\n}",
+          "usage": {
+            "completion_tokens": 21,
+            "prompt_tokens": 105,
+            "total_tokens": 126,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "model": "qwen2.5-1.5b-q4_k_m",
+          "elapsed_ms": 3334.3373270000143,
+          "status": "native_rejected_or_test_failed",
+          "native_exit": 1,
+          "native_stdout": "",
+          "native_stderr": "teacher proposal not independently verified\n"
+        },
+        {
+          "prompt": "Given p=x*x, q=p*y, r=q*z, substitute the definitions of p and q into r. Return a JSON object with key factors containing one string per occurrence of a primitive factor in the fully expanded product. Do not return the names p, q or r.",
+          "response": "{\n  \"factors\": [\n    \"x\",\n    \"y\",\n    \"z\"\n  ]\n}",
+          "usage": {
+            "completion_tokens": 27,
+            "prompt_tokens": 85,
+            "total_tokens": 112,
+            "prompt_tokens_details": {
+              "cached_tokens": 24
+            }
+          },
+          "model": "qwen2.5-1.5b-q4_k_m",
+          "elapsed_ms": 3018.930108999996,
+          "status": "native_rejected_or_test_failed",
+          "native_exit": 1,
+          "native_stdout": "",
+          "native_stderr": "teacher proposal not independently verified\n"
+        }
+      ]
+    },
+    {
+      "name": "Qwen/Qwen2.5-3B-Instruct-GGUF",
+      "revision": "7dabda4d13d513e3e842b20f0d435c732f172cbe",
+      "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+      "attempts": [
+        {
+          "prompt": "Flatten this multiplication tree into its leaf list, retaining every occurrence: p = multiply(x,x); q = multiply(p,y); r = multiply(q,z). Return a JSON object with key factors, an array of strings containing the primitive leaves of r. Example: f = multiply(a,a) gives {\"factors\":[\"a\",\"a\"]}. Do not simplify away repeated leaves.",
+          "response": "{\n  \"factors\": [\"x\", \"x\", \"y\", \"z\"]\n}",
+          "usage": {
+            "completion_tokens": 25,
+            "prompt_tokens": 105,
+            "total_tokens": 130,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "model": "qwen2.5-3b-q4_k_m",
+          "elapsed_ms": 7190.680457999974,
+          "status": "accepted_and_executed",
+          "native_exit": 0,
+          "native_stdout": "teacher_shortcut=pass heldout=100/100 wrong_proposal=denied scope=pass budget=pass replay=pass forged=denied retirement=pass provenance=pass\n",
+          "native_stderr": ""
+        }
+      ]
+    }
+  ],
+  "notes": "All four model attempts preserved; temperature 0, seed 42. First used whitespace contract (48 max tokens); next three used JSON schema (96 max tokens). No response repair. Model server stopped before structured-response native tests. Second witness is fixture-provided. Native test generates 100 rows after acquisition; no model client. Existing axioms suffice for native closure; no search speed or general learning claim."
+}
