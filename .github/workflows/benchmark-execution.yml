@@ -1,0 +1,16 @@
+name: Benchmark execution contracts
+on:
+  pull_request:
+    paths: ['benchmarks/execution/**', '.github/workflows/benchmark-execution.yml']
+  push:
+    branches: [master]
+    paths: ['benchmarks/execution/**', '.github/workflows/benchmark-execution.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 benchmarks/execution/test_shards.py -v
