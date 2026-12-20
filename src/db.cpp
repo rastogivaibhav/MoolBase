@@ -1010,44 +1010,44 @@ struct GrapheneDB::Impl {
            serialize_metadata(e.metadata);
   }
 
-  Status apply_payload(const std::string& payload, bool from_replay, std::unordered_map<uint64_t, std::vector<std::string>>* pending = nullptr, std::unordered_set<uint64_t>* committed = nullptr) {
-    (void)from_replay;
-    auto p = split_tab(payload);
-    if (p.empty()) return Status::error(ErrorCode::DataCorrupt, "empty payload");
-    const auto& op = p[0];
+  using Pending = std::unordered_map<uint64_t, std::vector<std::string>>;
+
+  Status apply_payload(const std::string& payload, Pending* pending = nullptr) {
     try {
-      if (op == "BEGIN") {
-        if (p.size() != 2 || !pending) return Status::error(ErrorCode::WalCorrupt, "bad BEGIN");
-        uint64_t t = std::stoull(p[1]);
-        (*pending)[t] = {};
-        return Status::ok();
-      }
-      if (op == "COMMIT") {
-        if (p.size() != 2 || !pending || !committed) return Status::error(ErrorCode::WalCorrupt, "bad COMMIT");
-        uint64_t t = std::stoull(p[1]);
-        auto it = pending->find(t);
-        if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "commit without begin");
-        for (const auto& rec : it->second) {
-          auto st = apply_payload(rec, true, nullptr, nullptr);
-          if (!st) return st;
+      if (pending) {
+        // Inspect just the envelope. Only committed records need field decoding.
+        const auto first = payload.find('\t');
+        if (first == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "transactional record missing txid");
+        const auto second = payload.find('\t', first + 1);
+        const auto op = payload.substr(0, first);
+        const uint64_t t = std::stoull(payload.substr(first + 1, second - first - 1));
+        if (op == "BEGIN" || op == "COMMIT") {
+          if (second != std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transaction boundary");
+          if (op == "BEGIN") {
+            (*pending)[t].clear();
+            return Status::ok();
+          }
+          auto it = pending->find(t);
+          if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "commit without begin");
+          for (const auto& rec : it->second) {
+            auto st = apply_payload(rec);
+            if (!st) return st;
+          }
+          pending->erase(it);
+          return Status::ok();
         }
-        committed->insert(t);
-        pending->erase(it);
-        return Status::ok();
-      }
-      if (pending && op != "BEGIN" && op != "COMMIT") {
-        if (p.size() < 2) return Status::error(ErrorCode::WalCorrupt, "transactional record missing txid");
-        uint64_t t = std::stoull(p[1]);
         auto it = pending->find(t);
         if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "record without begin");
-        std::string without_tx;
-        auto first_tab = payload.find('\t');
-        auto second_tab = payload.find('\t', first_tab + 1);
-        if (second_tab == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transactional record");
-        without_tx = payload.substr(0, first_tab) + payload.substr(second_tab);
-        it->second.push_back(without_tx);
+        if (second == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transactional record");
+        auto& record = it->second.emplace_back();
+        record.reserve(first + payload.size() - second);
+        record.append(op).append(payload, second);
         return Status::ok();
       }
+      auto p = split_tab(payload);
+      const auto& op = p.front();
+      if (op == "BEGIN" || op == "COMMIT")
+        return Status::error(ErrorCode::WalCorrupt, "unexpected transaction boundary");
       if (op == "PUT_NODE" || op == "DATA_NODE") {
         if (p.size() != 12 && p.size() != 14) return Status::error(ErrorCode::DataCorrupt, "bad node record field count");
         Node n;
@@ -1117,24 +1117,26 @@ struct GrapheneDB::Impl {
     if (!fs::exists(path)) return Status::ok();
     std::ifstream in(path, std::ios::binary);
     if (!in) return Status::error(ErrorCode::IoError, "cannot read " + path.string());
-    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::unordered_map<uint64_t, std::vector<std::string>> pending;
-    std::unordered_set<uint64_t> committed;
-    size_t offset = 0;
-    size_t last_valid_offset = 0;
-    while (offset < bytes.size()) {
-      const size_t newline = bytes.find('\n', offset);
-      const bool terminated = newline != std::string::npos;
-      const size_t end = terminated ? newline : bytes.size();
-      const bool final_fragment = !terminated;
-      std::string line = bytes.substr(offset, end - offset);
-      offset = terminated ? newline + 1 : bytes.size();
+    std::error_code ec;
+    const auto size = fs::file_size(path, ec);
+    if (ec) return Status::error(ErrorCode::IoError, "cannot stat " + path.string());
+    Pending pending;
+    uintmax_t offset = 0, last_valid_offset = 0;
+    std::string line;
+    while (offset < size) {
+      if (!std::getline(in, line) || in.bad())
+        return Status::error(ErrorCode::IoError, "cannot read frame from " + path.string());
+      const bool terminated = !in.eof();
+      offset += line.size() + (terminated ? 1 : 0);
+      // Never repair a short read as a torn tail. Count bytes before stripping CR.
+      if (offset > size || (!terminated && offset != size))
+        return Status::error(ErrorCode::IoError, "unexpected file length for " + path.string());
       // Checkpoint/data files written through a Windows text stream use CRLF;
       // the frame format itself defines the terminator, not a payload byte.
       if (terminated && !line.empty() && line.back() == '\r') line.pop_back();
       if (line.empty()) continue;
-      if (stop_on_bad_frame && final_fragment) {
-        std::error_code ec;
+      if (stop_on_bad_frame && !terminated) {
+        in.close();
         fs::resize_file(path, last_valid_offset, ec);
         if (ec) return Status::error(ErrorCode::IoError, "cannot truncate torn WAL tail: " + ec.message());
         auto flush_status = platform::flush_path(path);
@@ -1147,8 +1149,7 @@ struct GrapheneDB::Impl {
           transactional ? ErrorCode::WalCorrupt : ErrorCode::DataCorrupt,
           "corrupt complete frame in " + path.string());
       }
-      Status st = transactional ? apply_payload(payload, true, &pending, &committed)
-                                : apply_payload(payload, true, nullptr, nullptr);
+      Status st = apply_payload(payload, transactional ? &pending : nullptr);
       if (!st) return st;
       last_valid_offset = offset;
     }
