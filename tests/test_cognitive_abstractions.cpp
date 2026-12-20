@@ -55,9 +55,9 @@ int main(){
     // Corrupt metadata is not a valid template.
     auto forged=db.get_node(id).value();
     NodeInput fake;fake.content=forged.content;fake.vector=forged.vector;fake.metadata=forged.metadata;
-    fake.metadata["cognition.exponents"]="1 1 1";check(db.put_node(fake));
+    fake.metadata["cognition.exponents"]="1 1 1";require(!db.put_node(fake),"reserved record accepted");
     check(fibers.cognitive_abstractions(db,db.snapshot(),128,&patterns,&invalid));
-    require(patterns.size()==1&&invalid==1,"forged abstraction accepted");
+    require(patterns.size()==1&&invalid==0,"forged abstraction accepted");
     // Retire an original witness dependency: old abstraction is inactive,
     // but surviving scopes can independently establish a new abstraction.
     check(db.delete_node(a));
@@ -65,7 +65,7 @@ int main(){
     check(scheduler.run_cognitive(db,{},&report));
     require(report.quiescent&&report.abstractions_added==1,"surviving witnesses did not relearn template");
     check(fibers.cognitive_abstractions(db,db.snapshot(),128,&patterns,&invalid));
-    require(patterns.size()==1&&patterns[0].id!=id&&invalid==2,"retired abstraction remained active");
+    require(patterns.size()==1&&patterns[0].id!=id&&invalid==1,"retired abstraction remained active");
     check(db.close());fs::remove_all(dir);
     std::cout<<"abstraction_discovery=pass heldout_binding=pass multiplicity=pass forged_rejection=pass retirement=pass relearning=pass restart=pass background=pass\n";return 0;
   }catch(const std::exception& e){std::cerr<<e.what()<<'\n';db.close();fs::remove_all(dir);return 1;}

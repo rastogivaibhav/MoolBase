@@ -114,6 +114,7 @@ class FiberBundleBuilder {
  public:
   FiberBundle build(const BundleSet& bundles) const;
   static uint64_t hash(const FiberBundle& bundle);
+#ifdef GRAPHENEDB_ENABLE_COGNITION
 
   // Reconstruct active proof lineage at a pinned snapshot. Invalid or retired
   // dependencies never become available as executable conditional rules.
@@ -144,6 +145,7 @@ class FiberBundleBuilder {
   Status execute_shared_skill(const GrapheneDB& db, const std::string& principal,
       uint32_t grant_id, const std::vector<CognitiveInputs>& rows,
       CognitiveSharedResult* out) const;
+#endif
 };
 
 const char* fiber_path_role_name(FiberPathRole role);

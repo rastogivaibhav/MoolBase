@@ -100,6 +100,7 @@ struct ModelWorldSchedulerReport {
 class ModelWorldScheduler {
  public:
   ModelWorldSchedulerReport run(const ModelWorld& world, size_t max_findings = 256) const;
+#ifdef GRAPHENEDB_ENABLE_COGNITION
 
   // Opt-in research methods for trusted typed knowledge. Conditional writes
   // fail with LockBusy if the snapshot changes; retry after contention.
@@ -114,6 +115,7 @@ class ModelWorldScheduler {
       size_t max_steps, TeacherProcedureReport* report) const;
   Status run_cognitive(GrapheneDB& db, const CognitiveOptions& options,
       CognitiveReport* report) const;
+#endif
 };
 
 }  // namespace graphene

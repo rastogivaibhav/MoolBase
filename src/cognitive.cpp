@@ -269,12 +269,12 @@ Status FiberBundleBuilder::cognitive_rules(const GrapheneDB& db,uint64_t snap,
     size_t max_records,std::vector<CognitiveRule>* out,size_t* invalid_records) const {
   if(!out||!invalid_records)return invalid("cognitive output required");
   out->clear();*invalid_records=0;
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   if(max_records==0||max_records>hard_records)return invalid("invalid record budget");
   const auto current=db.snapshot();
   if(snap==kInfVersion)snap=current;
   if(snap>current)return invalid("future cognitive snapshot");
-  auto ids=db.metadata_search(schema,version,snap);
+  auto ids=db.cognitive_record_ids(schema,version,snap,max_records);
   if(ids.size()>max_records)return invalid("cognitive record budget exceeded");
   std::sort(ids.begin(),ids.end());
   std::vector<CognitiveRule> parsed;
@@ -365,8 +365,8 @@ Status read_abstractions(const GrapheneDB& db,uint64_t snap,size_t max_records,
     const std::vector<CognitiveRule>& active,std::vector<CognitiveAbstraction>* out,
     size_t* invalid_records){
   out->clear();*invalid_records=0;
-  auto ids=db.metadata_search(schema,abstraction_version,snap);
-  auto rule_count=db.metadata_search(schema,version,snap).size();
+  auto ids=db.cognitive_record_ids(schema,abstraction_version,snap,max_records);
+  auto rule_count=db.cognitive_record_ids(schema,version,snap,max_records).size();
   if(rule_count>max_records||ids.size()>max_records-rule_count)
     return invalid("combined cognitive record budget exceeded");
   std::sort(ids.begin(),ids.end());
@@ -502,7 +502,7 @@ Status FiberBundleBuilder::select_cognitive_skill(const GrapheneDB& db,
   for(const auto& input:inputs)
     if(!token(input)||input==output||!names.insert(input).second)
       return invalid("invalid or duplicate input name");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   const auto snap=db.snapshot();
   CognitiveSkillSelection selection;selection.snapshot=snap;
   std::vector<CognitiveAbstraction> patterns;
@@ -551,7 +551,7 @@ Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
   constexpr uint64_t magnitude_limit=uint64_t{1}<<63;
   if(rows.empty()||rows.size()>max_rows||!token(request.scope)||!token(request.output))
     return invalid("invalid skill request or batch size");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   const auto snap=db.snapshot();
   CognitiveSkillResult result;
   result.snapshot=snap;
@@ -648,7 +648,7 @@ Status ModelWorldScheduler::grant_cognitive_skill(GrapheneDB& db,
   if(!grant_id||!token(principal)||!token(skill.scope)||!token(skill.output)||
       !skill.max_records||skill.max_records>hard_records)
     return invalid("invalid shared skill grant");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   const auto snap=db.snapshot();
   CognitiveBinding binding;
   auto s=FiberBundleBuilder().bind_cognitive_abstraction(db,snap,skill.max_records,
@@ -656,7 +656,7 @@ Status ModelWorldScheduler::grant_cognitive_skill(GrapheneDB& db,
   if(!s)return s;
   if(binding.scope!=skill.scope||binding.output!=skill.output)
     return invalid("grant scope or output mismatch");
-  if(db.metadata_search(grant_schema,grant_version,snap).size()>=max_grants)
+  if(db.cognitive_record_ids(grant_schema,grant_version,snap).size()>=max_grants)
     return invalid("grant record budget");
   NodeInput n;
   n.content="Host-authorized shared skill grant";
@@ -674,7 +674,7 @@ Status FiberBundleBuilder::execute_shared_skill(const GrapheneDB& db,
   if(!out)return invalid("shared result required");
   *out={};
   if(!token(principal))return invalid("shared skill denied");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   const auto snap=db.snapshot();
   auto node=db.get_node(grant_id,snap);
   if(!node)return invalid("shared skill denied");
@@ -719,12 +719,12 @@ struct ScopeGraph {
 Status analogy_seeds(const GrapheneDB& db,uint64_t snap,size_t max_records,
     std::vector<CognitiveRule>* seeds){
   seeds->clear();
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   if(!max_records||max_records>hard_records||snap>db.snapshot())
     return invalid("invalid analogy snapshot or record budget");
-  auto ids=db.metadata_search(schema,version,snap);
-  auto patterns=db.metadata_search(schema,abstraction_version,snap);
-  auto analogies=db.metadata_search(schema,analogy_version,snap);
+  auto ids=db.cognitive_record_ids(schema,version,snap,max_records);
+  auto patterns=db.cognitive_record_ids(schema,abstraction_version,snap);
+  auto analogies=db.cognitive_record_ids(schema,analogy_version,snap);
   if(ids.size()+patterns.size()+analogies.size()>max_records)return invalid("analogy record budget");
   std::sort(ids.begin(),ids.end());
   for(auto id:ids){
@@ -759,7 +759,8 @@ Status read_analogies(const GrapheneDB& db,uint64_t snap,const CognitiveAnalogyB
   if(batch.budget_exhausted)return invalid("analogy verification budget");
   std::map<ScopePair,const CognitiveAnalogy*> by_pair;
   for(const auto& a:batch.unique)by_pair.emplace(ScopePair{a.source_scope,a.target_scope},&a);
-  auto ids=db.metadata_search(schema,analogy_version,snap);
+  auto ids=db.cognitive_record_ids(schema,analogy_version,snap);
+  if(ids.size()>hard_records)return invalid("analogy record budget");
   std::sort(ids.begin(),ids.end());std::set<ScopePair> seen;
   for(auto id:ids){
     auto n=db.get_node(id,snap);
@@ -1006,7 +1007,7 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
   // Conflicting or malformed historical records require an operator review,
   // except that inactive derived records may survive ordinary retirement.
   // Read all current seeds, including those excluded by replay.
-  for(auto id:db.metadata_search(schema,version,snap)){
+  for(auto id:db.cognitive_record_ids(schema,version,snap)){
     auto node=db.get_node(id,snap);CognitiveRule r;
     if(!node||!parse(*node,r))return invalid("malformed cognitive record");
     if(!r.primitive||output_key(r.spec)!=output_key(spec))continue;
@@ -1014,9 +1015,9 @@ Status ModelWorldScheduler::add_cognitive_seed(GrapheneDB& db,CognitiveSpec spec
     if(out_id)*out_id=r.id;
     return Status::ok();
   }
-  if(db.metadata_search(schema,version,snap).size()+
-      db.metadata_search(schema,abstraction_version,snap).size()+
-      db.metadata_search(schema,analogy_version,snap).size()>=hard_records)return invalid("record budget");
+  if(db.cognitive_record_ids(schema,version,snap).size()+
+      db.cognitive_record_ids(schema,abstraction_version,snap).size()+
+      db.cognitive_record_ids(schema,analogy_version,snap).size()>=hard_records)return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain=std::move(domain);r.primitive=true;
   return db.put_node_at_snapshot(rule_node(db,r),snap,out_id);
 }
@@ -1030,7 +1031,7 @@ Status ModelWorldScheduler::import_teacher_procedure(GrapheneDB& db,
   std::sort(spec.factors.begin(),spec.factors.end());
   if(!valid(spec)||!token(proposal.source)||!max_steps||max_steps>1000000)
     return invalid("invalid teacher procedure");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   const auto snap=db.snapshot();
   std::vector<CognitiveRule> active;size_t bad=0;
   auto status=FiberBundleBuilder().cognitive_rules(db,snap,hard_records,&active,&bad);
@@ -1039,7 +1040,7 @@ Status ModelWorldScheduler::import_teacher_procedure(GrapheneDB& db,
   // projection (which excludes ambiguous definitions). An untrusted shortcut
   // cannot exploit an omitted conflicting axiom.
   std::vector<CognitiveRule> seeds;
-  for(auto id:db.metadata_search(schema,version,snap)){
+  for(auto id:db.cognitive_record_ids(schema,version,snap)){
     auto n=db.get_node(id,snap);CognitiveRule r;
     if(!n||!parse(*n,r))return invalid("malformed cognitive record");
     if(r.primitive&&r.spec.scope==spec.scope)seeds.push_back(std::move(r));
@@ -1059,9 +1060,9 @@ Status ModelWorldScheduler::import_teacher_procedure(GrapheneDB& db,
     report->rule_id=r.id;return Status::ok();
   }
   if(seeds.size()<2)return invalid("teacher procedure requires scoped primitive lineage");
-  if(db.metadata_search(schema,version,snap).size()+
-      db.metadata_search(schema,abstraction_version,snap).size()+
-      db.metadata_search(schema,analogy_version,snap).size()>=hard_records)
+  if(db.cognitive_record_ids(schema,version,snap).size()+
+      db.cognitive_record_ids(schema,abstraction_version,snap).size()+
+      db.cognitive_record_ids(schema,analogy_version,snap).size()>=hard_records)
     return invalid("record budget");
   CognitiveRule r;r.spec=std::move(spec);r.domain="teacher";r.teacher=true;
   r.teacher_source=proposal.source;
@@ -1082,7 +1083,7 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
      !opt.max_factors||opt.max_factors>hard_factors||
      !opt.max_self_play_steps||opt.max_self_play_steps>1000000||
      !opt.max_analogy_checks||opt.max_analogy_checks>1000000)return invalid("invalid cognitive budget");
-  if(!db.is_open())return Status::error(ErrorCode::NotOpen,"database closed");
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
   for(size_t epoch=0;epoch<opt.max_epochs;++epoch){
     const auto snap=db.snapshot();
     report->examined_snapshot=snap;
@@ -1122,9 +1123,9 @@ Status ModelWorldScheduler::run_cognitive(GrapheneDB& db,
     std::vector<CognitiveAbstraction> patterns;
     s=read_abstractions(db,snap,opt.max_records,active,&patterns,&report->invalid_abstractions);
     if(!s){report->stop_reason="record_or_read_error";return s;}
-    const size_t count=db.metadata_search(schema,version,snap).size()+
-        db.metadata_search(schema,abstraction_version,snap).size()+
-        db.metadata_search(schema,analogy_version,snap).size();
+    const size_t count=db.cognitive_record_ids(schema,version,snap).size()+
+        db.cognitive_record_ids(schema,abstraction_version,snap).size()+
+        db.cognitive_record_ids(schema,analogy_version,snap).size();
     if(count>=opt.max_records||report->added+report->abstractions_added+report->analogies_added>=opt.max_new_rules){
       report->stop_reason="rule_budget";return Status::ok();
     }

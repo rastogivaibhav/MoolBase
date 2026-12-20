@@ -6,8 +6,13 @@ project(GrapheneDB VERSION 0.6.0 LANGUAGES C CXX)
 # HypoKosh runtime and its direct validation targets.
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
+option(GRAPHENEDB_ENABLE_COGNITION "Enable experimental native cognition" OFF)
+if(GRAPHENEDB_ENABLE_COGNITION)
+  target_sources(graphenedb PRIVATE src/cognitive.cpp)
+  target_compile_definitions(graphenedb PUBLIC GRAPHENEDB_ENABLE_COGNITION=1)
+endif()
+
 target_sources(graphenedb PRIVATE
-  src/cognitive.cpp
   src/entity_resolution.cpp
   src/epistemic_receipt.cpp
   src/epistemic_control.cpp
@@ -37,7 +42,7 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
   target_link_libraries(graphenedb_epistemic_process_runtime_runner_v3_cycle5 PRIVATE graphenedb)
 endif()
 
-if(GRAPHENEDB_BUILD_TESTS)
+if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
   add_executable(graphenedb_cognitive_sealed_background_tests tests/test_cognitive_sealed_background.cpp)
   target_link_libraries(graphenedb_cognitive_sealed_background_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_cognitive_sealed_background_tests COMMAND graphenedb_cognitive_sealed_background_tests)
@@ -117,6 +122,14 @@ if(GRAPHENEDB_BUILD_TESTS)
   target_link_libraries(graphenedb_native_cognitive_cycle_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_native_cognitive_cycle_tests COMMAND graphenedb_native_cognitive_cycle_tests)
   set_tests_properties(graphenedb_native_cognitive_cycle_tests PROPERTIES TIMEOUT 60 LABELS "experimental;cognition")
+
+endif()
+
+if(GRAPHENEDB_BUILD_TESTS)
+  add_executable(graphenedb_cognition_boundary_tests tests/test_cognition_boundary.cpp)
+  target_link_libraries(graphenedb_cognition_boundary_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_cognition_boundary_tests COMMAND graphenedb_cognition_boundary_tests)
+  set_tests_properties(graphenedb_cognition_boundary_tests PROPERTIES TIMEOUT 45)
 
   add_executable(graphenedb_epistemic_process_runtime_runner
                  tools/epistemic_process_runtime_runner.cpp)

@@ -57,11 +57,15 @@ int main(int argc,char** argv){
   }
   CognitiveSharedResult actual;check(fibers.execute_shared_skill(db,"student",grant,rows,&actual));
   require(actual.skill.values==expected,"held-out teacher skill incorrect");
-  // A forged expression retaining the original seed IDs must fail replay.
+  // Ordinary writes cannot append a teacher record even with genuine seed IDs.
+  const auto before_forgery=db.snapshot();
   NodeInput fake;fake.content=n->content;fake.vector=n->vector;fake.metadata=n->metadata;
-  fake.metadata["cognition.factors"]="x y z";uint32_t forged=0;check(db.put_node(fake,&forged));
+  fake.metadata["cognition.factors"]="x y z";require(!db.put_node(fake),"forged teacher accepted");
   check(fibers.cognitive_rules(db,db.snapshot(),128,&rules,&bad));
-  require(bad==1&&std::none_of(rules.begin(),rules.end(),[&](auto& r){return r.id==forged;}),"forged teacher shortcut replayed");
+  require(bad==0&&db.snapshot()==before_forgery&&
+          std::none_of(rules.begin(),rules.end(),[](const auto& rule){
+            return rule.teacher&&rule.spec.factors==std::vector<std::string>{"x","y","z"};
+          }),"forged teacher shortcut replayed");
   check(db.delete_node(dep));
   require(!fibers.execute_shared_skill(db,"student",grant,rows,&actual),"retired teacher dependency executed");
   check(db.close());check(db.open(dir,o));

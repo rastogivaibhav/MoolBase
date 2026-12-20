@@ -56,11 +56,11 @@ int main(){
   auto verified=DialecticEngine(db).self_play(rules,local,100000);
   require(verified.verdict==CognitiveVerdict::Equivalent,"transferred formula failed local verification");
   auto n=db.get_node(a.id).value();NodeInput fake;fake.content=n.content;fake.vector=n.vector;fake.metadata=n.metadata;
-  fake.metadata["cognition.mapping"]="f d g a h b j c k w l u";check(db.put_node(fake));
+  fake.metadata["cognition.mapping"]="f d g a h b j c k w l u";require(!db.put_node(fake),"reserved record accepted");
   check(fibers.cognitive_analogies(db,db.snapshot(),128,1000000,&maps,&invalid));
-  require(maps.size()==1&&invalid==1,"forged mapping accepted");
+  require(maps.size()==1&&invalid==0,"forged mapping accepted");
   check(db.delete_node(base));check(fibers.cognitive_analogies(db,db.snapshot(),128,1000000,&maps,&invalid));
-  require(maps.empty()&&invalid==2,"retired mapping remained active");
+  require(maps.empty()&&invalid==1,"retired mapping remained active");
   check(db.close());check(db.open(dir,o));
   check(fibers.cognitive_analogies(db,db.snapshot(),128,1000000,&maps,&invalid));
   require(maps.empty(),"retired mapping recovered");

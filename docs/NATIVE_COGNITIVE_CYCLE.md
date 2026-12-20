@@ -6,6 +6,48 @@ closure of typed, conditional product equations, with no target query
 or external model. It does not claim consciousness, autonomous semantic
 extraction, or general-purpose learning.
 
+## Integration constraints
+
+Build with `-DGRAPHENEDB_ENABLE_COGNITION=ON` and link the exported CMake
+target `GrapheneDB::graphenedb` to inherit its public compile definition.
+The default library and customer WASM showcase omit the experimental worker.
+An enabled build still requires an explicit call to start background learning.
+Stopping retains the session report. A successful open starts with an empty report.
+
+Both synchronous and background cognition require optional coordinates with
+physical storage and physical primary disabled. Ordinary sparse coordinates
+remain available. Mandatory coordinates or either physical mode return
+`UnsupportedMode` for cognition. These restrictions leave ordinary lattice
+queries and the on-disk format unchanged.
+
+Both builds reserve the case-sensitive node metadata prefixes `cognition.`
+and `grant.`. Single writes, batches and extractions reject these keys before
+publication. Applications using those prefixes for unrelated data must rename
+the keys on new writes. Existing records are preserved. Before enabling cognition
+on a database from a previous build, verify its origin and the provenance of
+all existing reserved records. Use a fresh trusted database if that provenance
+is unknown. The host controls scheduler access, raw files and principal identity.
+The pilot HTTP service does not expose cognitive execution or grant issuance.
+
+Indexed lookups retain at most the requested limit plus one ID to detect overflow,
+with a hard ceiling of 4,097 IDs per lookup. Retired entries can still increase
+scan time. This is a memory bound, with no guaranteed foreground latency or
+shutdown deadline. The background regression covers churn, checkpoint, backup,
+restore and reopening a different database on the same handle.
+
+Run these gates sequentially from the source root on Linux. The showcase
+checks require Emscripten and Node.js.
+
+~~~sh
+GRAPHENEDB_ENABLE_COGNITION=OFF bash scripts/run_pilot_rc1_gate.sh
+GRAPHENEDB_ENABLE_COGNITION=ON bash scripts/run_pilot_rc1_gate.sh
+bash scripts/run_sanitizers.sh
+bash examples/customer_showcase/build_wasm.sh "$PWD/build-showcase"
+node examples/customer_showcase/smoke_wasm.cjs "$PWD/build-showcase"
+~~~
+
+## Native usage
+
 Use a trusted database with lattice requirements disabled. Do not race
 explicit scheduler calls with open/close or directly write cognition metadata.
 L02 checks the expected snapshot under the same write lock as WAL publication;
@@ -60,7 +102,7 @@ comparison against ordinary symbolic closure.
 
 Run the native test:
 ~~~sh
-cmake -S . -B build -DGRAPHENEDB_BUILD_TESTS=ON
+cmake -S . -B build -DGRAPHENEDB_BUILD_TESTS=ON -DGRAPHENEDB_ENABLE_COGNITION=ON
 cmake --build build --target graphenedb_native_cognitive_cycle_tests
 ctest --test-dir build -R '^graphenedb_native_cognitive_cycle_tests$' --output-on-failure
 ~~~

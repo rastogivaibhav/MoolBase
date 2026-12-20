@@ -3,6 +3,17 @@ Date: 2026-12-14. Scope freeze: L00–L14 only. No L16+ development is authorize
 
 ## Decision and release boundary
 
+### Integration update, 2026-12-20
+
+The draft now incorporates master `7f74948126d29173efa71698d027818d672a54b6`
+(#144 and #145). The earlier base and counts below describe the frozen
+research run. Qualify the current PR head separately. No merge or publication
+is implied. Enable cognition explicitly with `-DGRAPHENEDB_ENABLE_COGNITION=ON`.
+See [integration constraints](NATIVE_COGNITIVE_CYCLE.md#integration-constraints)
+for storage modes, reserved metadata, and qualification commands.
+
+### Original research decision
+
 Candidate: the complete L14 stack at 0b0cd73956cd9803b1ba7f829f3cd7c57cc800a4,
 plus L15 qualification, packaging tests and documentation. Original master:
 9a6f8266e650867133d9fc9b424923274adcbc6c. The L14 stack is 97 commits ahead and

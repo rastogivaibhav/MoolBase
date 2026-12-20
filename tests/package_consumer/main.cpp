@@ -1,6 +1,8 @@
 #include "graphene/dialectic.hpp"
 #include "graphene/hyperedge.hpp"
+#ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -73,6 +75,7 @@ int main() {
   require(db.validate(), "validate");
   require(db.close(), "close");
 
+#ifdef GRAPHENEDB_ENABLE_COGNITION
   // Exercise the installed cognitive library, not a source-tree test binary.
   fs::remove_all(dir);
   DBOptions cognitive_opt;
@@ -104,6 +107,7 @@ int main() {
   require(db.close(), "close cognitive database");
   fs::remove_all(dir);
   std::cout << "graphenedb_cognitive_package_consumer_passed=true\n";
+#endif
   std::cout << "graphenedb_package_consumer_passed=true\n";
   return 0;
 }

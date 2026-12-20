@@ -55,10 +55,40 @@ int main(){
     });
     for(int i=0;i<20;++i){NodeInput n;n.content="foreground";n.vector={1,0,0};check(db.put_node(n));std::this_thread::sleep_for(2ms);}
     reader.request_stop();reader.join();require(read_ok,"foreground reads failed");
+    check(db.compact());
+    check(db.backup(dir/"backup"));
+    GrapheneDB restored;
+    check(restored.open(dir/"backup",opt));
+    check(restored.validate());
+    require(restored.node_count()==db.node_count(),"backup lost cognitive records");
+    check(restored.close());
     check(db.delete_node(a));
     until([&]{auto x=db.cognition_status();return x.state==CognitiveBackgroundState::Quiescent&&x.last_cycle.invalid_records>=4;},"retirement not revalidated");
     check(db.stop_cognition());check(db.stop_cognition());
     require(db.cognition_status().state==CognitiveBackgroundState::Stopped,"stop failed");
+    require(db.cognition_status().total_added==10,"stop erased session counters");
+    check(db.close());
+    auto other=dir/"other";
+    check(db.open(other,opt));
+    auto clean=db.cognition_status();
+    require(!clean.cycles&&!clean.total_added&&!clean.last_cycle.first_selected&&
+            !clean.last_cycle.first_counterexample&&clean.last_status,"stale cognitive session");
+    check(db.close());
+    for(int mode=0;mode<3;++mode){
+      auto restricted=opt;
+      restricted.require_lattice=(mode==0);
+      restricted.physical_lattice_storage=(mode!=0);
+      restricted.physical_lattice_primary=(mode==2);
+      check(db.open(dir/("restricted-"+std::to_string(mode)),restricted));
+      CognitiveReport report;
+      require(db.start_cognition(bg).code==ErrorCode::UnsupportedMode,"worker storage mode");
+      require(scheduler.run_cognitive(db,{},&report).code==ErrorCode::UnsupportedMode,"scheduler storage mode");
+      require(scheduler.add_cognitive_seed(db,{"lab","a",{"x","y"}},"test").code==ErrorCode::UnsupportedMode,
+              "seed storage mode");
+      require(!db.node_count(),"unsupported mode wrote data");
+      check(db.close());
+    }
+    check(db.open(dir,opt));
     check(db.start_cognition(bg));check(db.close());
     require(db.cognition_status().state==CognitiveBackgroundState::Stopped,"close did not join");
     check(db.open(dir,opt));require(db.cognition_status().state==CognitiveBackgroundState::Stopped,"reopen started unexpected worker");
@@ -70,6 +100,22 @@ int main(){
     until([&]{return db.cognition_status().state==CognitiveBackgroundState::BudgetLimited;},"budget not reported");
     auto cycles=db.cognition_status().cycles;std::this_thread::sleep_for(100ms);
     require(db.cognition_status().cycles==cycles,"budget limited busy loop");
+    check(db.stop_cognition());
+    BatchInput noise;
+    NodeInput unrelated;
+    unrelated.vector={1,0,0};
+    unrelated.content="unrelated";
+    unrelated.metadata["family"]="other";
+    noise.nodes.assign(1024,unrelated);
+    check(db.put_batch(noise));
+    for(int i=0;i<64;++i){
+      auto id=seed("retired",{"x","y"});
+      check(db.delete_node(id));
+    }
+    require(db.cognitive_record_ids("cognition.schema","product-v1",db.snapshot(),2).size()==3,
+            "lookup did not stop at overflow sentinel");
+    check(db.start_cognition(tiny));
+    until([&]{return db.cognition_status().cycles>0;},"worker stalled after churn");
     check(db.close());fs::remove_all(dir);
     std::cout<<"background_discoveries=10 idle_wake=pass quiescence=pass foreground=pass close=pass retirement=pass budget=pass\n";return 0;
   }catch(const std::exception& e){std::cerr<<e.what()<<'\n';db.close();fs::remove_all(dir);return 1;}

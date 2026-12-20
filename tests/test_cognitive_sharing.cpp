@@ -34,6 +34,13 @@ int main(){
   auto wrong=skill;wrong.scope="a";
   require(!host.grant_cognitive_skill(db,"agent-b",wrong,&g1),"wrong scope grant");
   check(host.grant_cognitive_skill(db,"agent-b",skill,&g1));
+  auto original=db.get_node(g1).value();
+  NodeInput forged;
+  forged.vector=original.vector;
+  forged.content=original.content;
+  forged.metadata=original.metadata;
+  forged.metadata["grant.principal"]="agent-c";
+  require(!db.put_node(forged),"ordinary write copied a grant");
   check(host.grant_cognitive_skill(db,"agent-c",skill,&g2));
   require(g1!=g2,"grants not distinct");
   require(!fibers.execute_shared_skill(db,"agent-c",g1,{input},&out),"cross-principal access");

@@ -32,6 +32,7 @@ class HypoKoshEngine {
  public:
   explicit HypoKoshEngine(const GrapheneDB& db);
 
+#ifdef GRAPHENEDB_ENABLE_COGNITION
   CognitiveProposalBatch propose_compositions(const std::vector<CognitiveRule>& rules,
       size_t max_pair_checks, size_t max_candidates, size_t max_factors) const;
 
@@ -41,6 +42,7 @@ class HypoKoshEngine {
       const std::vector<CognitiveRule>& active,
       const std::vector<CognitiveAbstraction>& existing, size_t limit) const;
 
+#endif
   HypothesisSet propose(const std::vector<float>& query,
                         uint64_t query_signature,
                         const DialecticOptions& options = {},
