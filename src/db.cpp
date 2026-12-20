@@ -16,6 +16,7 @@
 #include <array>
 #include <bit>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -89,20 +90,30 @@ std::string serialize_vector(const std::vector<float>& v) {
   return os.str();
 }
 
-bool parse_vector(const std::string& s, std::vector<float>* out) {
+bool parse_vector(const std::string& s, uint32_t dimension, std::vector<float>* out) {
   out->clear();
-  if (s.empty()) return true;
-  std::stringstream ss(s);
-  std::string item;
-  while (std::getline(ss, item, ',')) {
-    try {
-      size_t pos = 0;
-      float f = std::stof(item, &pos);
-      if (pos != item.size() || !std::isfinite(f)) return false;
-      out->push_back(f);
-    } catch (...) {
-      return false;
+  out->reserve(std::min<size_t>(dimension, s.size()));
+  const char* cur = s.data();
+  const char* end = cur + s.size();
+  while (cur != end) {
+    float value = 0;
+    auto [next, error] = std::from_chars(cur, end, value);
+    if (error != std::errc{} || (next != end && *next != ',')) {
+      // Legacy stof also accepted leading whitespace, '+' and hex floats.
+      // Limit that fallback to this field, including the full-consumption check.
+      const auto stop = std::find(cur, end, ',');
+      try {
+        size_t used = 0;
+        value = std::stof(std::string(cur, stop), &used);
+        if (used != static_cast<size_t>(stop - cur)) return false;
+      } catch (const std::exception&) {
+        return false;
+      }
+      next = stop;
     }
+    if (!std::isfinite(value)) return false;
+    out->push_back(value);
+    cur = next == end ? end : next + 1;
   }
   return true;
 }
@@ -1049,7 +1060,7 @@ struct GrapheneDB::Impl {
         n.symptom = p[7] == "1";
         n.impact = p[8] == "1";
         if (!hex_decode(p[9], &n.content)) return Status::error(ErrorCode::DataCorrupt, "bad content encoding");
-        if (!parse_vector(p[10], &n.vector)) return Status::error(ErrorCode::DataCorrupt, "bad vector encoding");
+        if (!parse_vector(p[10], opt.dimension, &n.vector)) return Status::error(ErrorCode::DataCorrupt, "bad vector encoding");
         size_t metadata_field = 11;
         if (p.size() == 14) {
           if (!parse_lattice(p[11], &n.lattice)) return Status::error(ErrorCode::DataCorrupt, "bad lattice encoding");
