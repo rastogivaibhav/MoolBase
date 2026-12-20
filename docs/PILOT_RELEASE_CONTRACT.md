@@ -38,6 +38,11 @@ It is not a distributed database, multi-tenant control plane, SQL service, or in
 - a validation, endpoint-resolution, capacity, or commit failure leaves the
   request with zero partial writes.
 
+The experimental `POST /v1/reason/runtime` route uses the pilot API key.
+It returns a governed decision, uncertainty and a receipt without durable
+writes. Each call uses fresh runtime state. See the [primary API contract](api/openapi-v1.yaml)
+for request bounds, response fields and authentication errors.
+
 The experimental `GDB-GL-0` learning surface follows the same durable
 contract:
 
