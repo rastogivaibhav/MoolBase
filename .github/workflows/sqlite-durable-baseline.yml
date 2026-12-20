@@ -1,0 +1,23 @@
+name: Embedded durable comparison smoke
+on:
+  pull_request:
+    paths:
+      - 'bench/bench_sqlite.cpp'
+      - 'bench/rc5_metrics.hpp'
+      - 'cmake/GrapheneDBBase.cmake'
+      - 'scripts/run_sqlite_baseline.py'
+      - 'benchmarks/execution/shards.py'
+      - '.github/workflows/sqlite-durable-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y libsqlite3-dev time
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_BENCH=ON -DGRAPHENEDB_BENCH_SQLITE=ON
+      - run: cmake --build build -j2 --target graphenedb_sqlite_bench graphenedb_rc5_storage_retrieval_bench
+      - run: python3 scripts/run_sqlite_baseline.py build/graphenedb_sqlite_bench "$RUNNER_TEMP/paired" --smoke
