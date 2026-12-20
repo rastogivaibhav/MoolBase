@@ -24,9 +24,6 @@ def main() -> int:
     server = read_server_source(Path(sys.argv[1]))
     openapi_path = Path(sys.argv[2])
     openapi = openapi_path.read_text(encoding="utf-8")
-    supplement = openapi_path.with_name("openapi-v1-runtime.yaml")
-    if supplement.exists():
-        openapi += "\n" + supplement.read_text(encoding="utf-8")
 
     implemented = set(re.findall(r'path\s*==\s*"(/v1/[^"]+)"', server))
     implemented.update(re.findall(r'path\.rfind\("(/v1/[^"]+)"', server))

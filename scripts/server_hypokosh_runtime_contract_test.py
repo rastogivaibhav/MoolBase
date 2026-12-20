@@ -27,9 +27,9 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def request(port: int, method: str, path: str, payload=None):
+def request(port: int, method: str, path: str, payload=None, key=API_KEY):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
-    headers = {"Accept": "application/json", "X-API-Key": API_KEY}
+    headers = {"Accept": "application/json", "X-API-Key": key}
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
@@ -164,8 +164,14 @@ try:
         "reexpansion_threshold": 0.20,
         "max_recursive_cycles": 2,
     }
-    status, first = request(port, "POST", "/v1/reason/runtime", payload)
+    route = "/v1/reason/runtime"
+    assert request(port, "POST", route, payload, key="invalid")[0] == 401
+    for invalid in ({}, {"query": ""}, {"query": "test", "mode": "invalid"}):
+        assert request(port, "POST", route, invalid)[0] == 400
+    status, first = request(port, "POST", route, payload)
     assert status == 200, first
+    assert {"status", "primary_node", "confidence", "evidence_edges", "residual_uncertainty",
+            "stability", "lyapunov", "opposition", "self_healing", "receipt"} <= first.keys()
     assert first["status"] not in {"abstain", "evidence_required"}
     assert first["receipt"]["graphene_executed"] is True
     assert first["receipt"]["fiber_bundle_built"] is True
