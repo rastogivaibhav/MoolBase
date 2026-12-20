@@ -1,6 +1,14 @@
 #include "graphene/db.hpp"
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+#include "graphene/model_world.hpp"
+#include <condition_variable>
+#include <thread>
+#include <exception>
+#endif
 #include "graphene/faiss_index.hpp"
 #include "graphene/lattice_placement.hpp"
+#include "graphene/hex_geometry.hpp"
+#include <limits>
 #include "graphene/platform.hpp"
 #include "graphene/vector_index.hpp"
 #include "graphene/kdtree_index.hpp"
@@ -232,18 +240,14 @@ bool parse_lattice(const std::string& s, std::optional<LatticeCoord>* out) {
 
 bool are_same_layer_hex_neighbors(const LatticeCoord& a, const LatticeCoord& b) {
   if (a.layer != b.layer) return false;
-  const int dq = b.q - a.q;
-  const int dr = b.r - a.r;
-  return (dq == 1 && dr == 0) || (dq == 1 && dr == -1) ||
-         (dq == 0 && dr == -1) || (dq == -1 && dr == 0) ||
-         (dq == -1 && dr == 1) || (dq == 0 && dr == 1);
+  return hex_geometry::distance(a, b) == 1;
 }
 
 bool are_cross_layer_neighbors(const LatticeCoord& a, const LatticeCoord& b, LayerCoupling coupling) {
   if (a.layer == b.layer) return false;
   if (coupling == LayerCoupling::None || coupling == LayerCoupling::SameLayer) return false;
-  const int dq = std::abs(b.q - a.q);
-  const int dr = std::abs(b.r - a.r);
+  const int64_t dq = hex_geometry::abs64(int64_t(b.q) - a.q);
+  const int64_t dr = hex_geometry::abs64(int64_t(b.r) - a.r);
   return dq <= 1 && dr <= 1;
 }
 
@@ -264,6 +268,13 @@ const char* vector_index_kind_name(VectorIndexKind kind) {
 
 } // namespace
 
+// A disabled build must not plant authority records for a later enabled build.
+static bool reserved_cognitive_metadata(const auto& metadata) {
+  for (const auto& entry : metadata)
+    if (entry.first.starts_with("cognition.") || entry.first.starts_with("grant.")) return true;
+  return false;
+}
+
 struct GrapheneDB::Impl {
   struct LatticeCoordHash {
     size_t operator()(const LatticeCoord& c) const {
@@ -283,6 +294,15 @@ struct GrapheneDB::Impl {
   };
 
   mutable std::shared_mutex mu;
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  // Lifecycle serializes start/stop/open/close; never held by the worker.
+  std::mutex cognitive_lifecycle;
+  mutable std::mutex cognitive_mu;
+  std::condition_variable cognitive_cv;
+  std::thread cognitive_thread;
+  bool cognitive_stop{false};
+  CognitiveBackgroundReport cognitive_report;
+#endif
   bool open{false};
   std::string maintenance_warning;
   fs::path dir, wal_path, data_path, manifest_path, physical_lattice_path, physical_lattice_bin_path, nodeidx_path, lock_path;
@@ -348,18 +368,9 @@ struct GrapheneDB::Impl {
   }
 
   static bool axial_disk_ordinal(int32_t q, int32_t r, uint32_t radius, uint64_t* out) {
-    const int32_t R = static_cast<int32_t>(radius);
-    const int32_t s = -q - r;
-    if (std::max({std::abs(q), std::abs(r), std::abs(s)}) > R) return false;
-    uint64_t idx = 0;
-    for (int32_t qq = -R; qq < q; ++qq) {
-      const int32_t rmin = std::max(-R, -qq - R);
-      const int32_t rmax = std::min(R, -qq + R);
-      idx += static_cast<uint64_t>(rmax - rmin + 1);
-    }
-    const int32_t rmin = std::max(-R, -q - R);
-    idx += static_cast<uint64_t>(r - rmin);
-    *out = idx;
+    const auto ordinal = hex_geometry::axial_ordinal(q, r, radius);
+    if (!ordinal) return false;
+    *out = *ordinal;
     return true;
   }
 
@@ -473,14 +484,14 @@ struct GrapheneDB::Impl {
     ++live_edge_count;
   }
 
-  static int32_t hex_ring_distance(const LatticeCoord& c) {
-    const int32_t s = -c.q - c.r;
-    return std::max({std::abs(c.q), std::abs(c.r), std::abs(s)});
+  static int64_t hex_ring_distance(const LatticeCoord& c) {
+    return hex_geometry::distance(LatticeCoord{0, 0, c.layer}, c);
   }
 
-  static std::array<LatticeCoord, 6> hex_neighbor_coords(const LatticeCoord& c) {
-    return {{{c.q + 1, c.r, c.layer}, {c.q + 1, c.r - 1, c.layer}, {c.q, c.r - 1, c.layer},
-             {c.q - 1, c.r, c.layer}, {c.q - 1, c.r + 1, c.layer}, {c.q, c.r + 1, c.layer}}};
+  static std::array<std::optional<LatticeCoord>, 6> hex_neighbor_coords(const LatticeCoord& c) {
+    std::array<std::optional<LatticeCoord>, 6> result;
+    for (size_t i = 0; i < result.size(); ++i) result[i] = hex_geometry::neighbor(c, i);
+    return result;
   }
 
   static int opposite_hex_dir(int i) { return (i + 3) % 6; }
@@ -493,7 +504,8 @@ struct GrapheneDB::Impl {
     cell.node_id = n.id;
     auto dirs = hex_neighbor_coords(*n.lattice);
     for (size_t i = 0; i < dirs.size(); ++i) {
-      auto it = lattice_nodes.find(dirs[i]);
+      if (!dirs[i]) continue;
+      auto it = lattice_nodes.find(*dirs[i]);
       if (it != lattice_nodes.end() && it->second < nodes.size() && visible_node(nodes[it->second], snap)) {
         cell.neighbor_nodes[i] = it->second;
       }
@@ -524,7 +536,14 @@ struct GrapheneDB::Impl {
     if (!axial_disk_ordinal(coord.q, coord.r, radius, &ordinal)) {
       return Status::error(ErrorCode::InvalidInput, "lattice coord outside physical lattice radius");
     }
-    *out = static_cast<uint64_t>(coord.layer) * cells_per_layer(radius) + ordinal;
+    // Reserve room for the entire record, not just the starting offset.
+    const auto max_offset = static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max());
+    const auto max_ordinal = (max_offset - sizeof(PhysicalLatticeHeader) - sizeof(PhysicalCellRecord)) / sizeof(PhysicalCellRecord);
+    const auto layer = static_cast<uint64_t>(coord.layer);
+    const auto per_layer = cells_per_layer(radius);
+    if (ordinal > max_ordinal || layer > (max_ordinal - ordinal) / per_layer)
+      return Status::error(ErrorCode::InvalidInput, "physical lattice offset exceeds stream range");
+    *out = layer * per_layer + ordinal;
     return Status::ok();
   }
 
@@ -629,7 +648,8 @@ struct GrapheneDB::Impl {
       c.node_id = n.id;
       auto dirs = hex_neighbor_coords(*n.lattice);
       for (size_t i = 0; i < dirs.size(); ++i) {
-        auto it = lattice_nodes.find(dirs[i]);
+        if (!dirs[i]) continue;
+        auto it = lattice_nodes.find(*dirs[i]);
         if (it != lattice_nodes.end() && it->second < nodes.size() && visible_node(nodes[it->second], snap)) {
           c.neighbor_nodes[i] = it->second;
         }
@@ -703,14 +723,9 @@ struct GrapheneDB::Impl {
 
     std::map<uint64_t, PhysicalCellRecord> records;
     for (const auto& c : cells) {
-      uint64_t ordinal = 0;
-      if (!axial_disk_ordinal(c.coord.q, c.coord.r, radius, &ordinal)) {
-        return Status::error(ErrorCode::InvalidInput, "lattice coord outside physical lattice radius");
-      }
-      if (c.coord.layer < 0) {
-        return Status::error(ErrorCode::InvalidInput, "physical lattice primary requires a non-negative layer");
-      }
-      uint64_t absolute = static_cast<uint64_t>(c.coord.layer) * header.cells_per_layer + ordinal;
+      uint64_t absolute = 0;
+      auto st = physical_absolute_ordinal_unlocked(c.coord, &absolute);
+      if (!st) return st;
       PhysicalCellRecord rec;
       rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
       for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
@@ -737,12 +752,9 @@ struct GrapheneDB::Impl {
     if (!idx) return Status::error(ErrorCode::IoError, "cannot write nodeidx tmp");
     idx << "# node_id\tlayer\tq\tr\tordinal\n";
     for (const auto& c : cells) {
-      uint64_t ordinal = 0;
-      (void)axial_disk_ordinal(c.coord.q, c.coord.r, radius, &ordinal);
-      if (c.coord.layer < 0) {
-        return Status::error(ErrorCode::InvalidInput, "physical lattice primary requires a non-negative layer");
-      }
-      uint64_t absolute = static_cast<uint64_t>(c.coord.layer) * header.cells_per_layer + ordinal;
+      uint64_t absolute = 0;
+      auto st = physical_absolute_ordinal_unlocked(c.coord, &absolute);
+      if (!st) return st;
       idx << c.node_id << '\t' << c.coord.layer << '\t' << c.coord.q << '\t' << c.coord.r << '\t' << absolute << '\n';
     }
     idx.flush(); idx.close();
@@ -1393,9 +1405,14 @@ GrapheneDB::GrapheneDB() : impl_(new Impl()) {}
 GrapheneDB::~GrapheneDB() { close(); }
 
 Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+#endif
   std::unique_lock lock(impl_->mu);
   if (impl_->open) return Status::ok();
   if (options.dimension == 0) return Status::error(ErrorCode::InvalidOption, "dimension must be greater than zero");
+  if (options.physical_lattice_primary && options.physical_lattice_radius > hex_geometry::max_physical_radius)
+    return Status::error(ErrorCode::InvalidOption, "physical lattice radius exceeds supported bound");
   impl_->dir = path;
   impl_->wal_path = path / "graphene.wal";
   impl_->data_path = path / "graphene.data";
@@ -1475,11 +1492,22 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
   if (!ow) { impl_->release_lock(); return ow; }
   auto wm = impl_->write_manifest();
   if (!wm) { impl_->close_wal_fd_unlocked(); impl_->release_lock(); return wm; }
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  {
+    std::lock_guard report_lock(impl_->cognitive_mu);
+    impl_->cognitive_report = {};
+    impl_->cognitive_stop = false;
+  }
+#endif
   impl_->open = true;
   return Status::ok();
 }
 
 Status GrapheneDB::close() {
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  stop_cognition_unlocked();
+#endif
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::ok();
   auto st = impl_->write_manifest();
@@ -1489,13 +1517,185 @@ Status GrapheneDB::close() {
   return st;
 }
 
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+CognitiveBackgroundReport GrapheneDB::cognition_status() const {
+  std::lock_guard lock(impl_->cognitive_mu);
+  return impl_->cognitive_report;
+}
+
+void GrapheneDB::stop_cognition_unlocked() {
+  {
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_stop=true;
+  }
+  impl_->cognitive_cv.notify_all();
+  if(impl_->cognitive_thread.joinable())impl_->cognitive_thread.join();
+  std::lock_guard lock(impl_->cognitive_mu);
+  impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
+}
+
+Status GrapheneDB::stop_cognition() {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  stop_cognition_unlocked();
+  return Status::ok();
+}
+
+Status GrapheneDB::check_cognition_mode() const {
+  std::shared_lock lock(impl_->mu);
+  if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database closed");
+  if (impl_->opt.require_lattice || impl_->opt.physical_lattice_storage ||
+      impl_->opt.physical_lattice_primary)
+    return Status::error(ErrorCode::UnsupportedMode, "cognition requires optional, non-physical lattice storage");
+  return Status::ok();
+}
+
+std::vector<uint32_t> GrapheneDB::cognitive_record_ids(const std::string& key,
+    const std::string& value, uint64_t snap, size_t limit) const {
+  std::shared_lock lock(impl_->mu);
+  std::vector<uint32_t> ids;
+  const auto it = impl_->metadata_index.find(key + "\x1f" + value);
+  if (it == impl_->metadata_index.end()) return ids;
+  limit = std::min<size_t>(limit, 4096);
+  std::unordered_set<uint32_t> seen;
+  for (auto id : it->second) {
+    if (id >= impl_->nodes.size()) continue;
+    const auto& node = impl_->nodes[id];
+    if (!visible_node(node, snap)) continue;
+    const auto field = node.metadata.find(key);
+    if (field == node.metadata.end() || field->second != value || !seen.insert(id).second) continue;
+    ids.push_back(id);
+    if (ids.size() > limit) break;
+  }
+  return ids;
+}
+
+Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
+  std::lock_guard lifecycle(impl_->cognitive_lifecycle);
+  if (auto status = check_cognition_mode(); !status) return status;
+  if(impl_->cognitive_thread.joinable())
+    return Status::error(ErrorCode::LockBusy,"stop existing cognitive worker first");
+  if(options.poll_ms<5||options.poll_ms>60000||options.idle_ms<options.poll_ms||
+      options.idle_ms>600000||!options.slice.max_records||options.slice.max_records>4096||
+      !options.slice.max_pair_checks||options.slice.max_pair_checks>1000000||
+      !options.slice.max_new_rules||options.slice.max_new_rules>4096||
+      !options.slice.max_factors||options.slice.max_factors>32||
+      !options.slice.max_self_play_steps||options.slice.max_self_play_steps>1000000||
+      !options.slice.max_analogy_checks||options.slice.max_analogy_checks>1000000)
+    return Status::error(ErrorCode::InvalidOption,"invalid background cognitive limits");
+  {
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_stop=false;
+    impl_->cognitive_report={};
+    impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
+  }
+  try {
+    impl_->cognitive_thread=std::thread([this,options] {
+      try {
+        using Clock=std::chrono::steady_clock;
+        auto changed=Clock::now();
+        auto seen=snapshot();
+        std::optional<uint64_t> settled;
+        auto slice=options.slice;
+        slice.max_epochs=1;
+        slice.max_new_rules=std::min<size_t>(4,slice.max_new_rules);
+        for(;;){
+          {
+            std::unique_lock lock(impl_->cognitive_mu);
+            if(impl_->cognitive_cv.wait_for(lock,std::chrono::milliseconds(options.poll_ms),
+                [this]{return impl_->cognitive_stop;}))break;
+          }
+          const auto current=snapshot();
+          const auto now=Clock::now();
+          if(current!=seen){
+            seen=current;changed=now;settled.reset();
+            std::lock_guard lock(impl_->cognitive_mu);
+            impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
+            continue;
+          }
+          if((settled&&*settled==current)||now-changed<std::chrono::milliseconds(options.idle_ms))continue;
+          {
+            std::lock_guard lock(impl_->cognitive_mu);
+            if(impl_->cognitive_stop)break;
+            impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          CognitiveReport cycle;
+          auto status=ModelWorldScheduler().run_cognitive(*this,slice,&cycle);
+          // A successful slice can publish multiple nodes. Wait for another
+          // idle window before the next slice. No false quiescence after writes.
+          changed=Clock::now();
+          std::lock_guard lock(impl_->cognitive_mu);
+          auto& report=impl_->cognitive_report;
+          ++report.cycles;report.total_added+=cycle.added;
+          report.total_abstractions_added+=cycle.abstractions_added;
+          report.total_analogies_added+=cycle.analogies_added;
+          report.total_pair_checks+=cycle.pair_checks;
+          report.total_self_play_steps+=cycle.self_play_steps;
+          report.total_reviewed_rules+=cycle.reviewed_rules;
+          report.last_cycle=cycle;report.last_status=status;
+          if(impl_->cognitive_stop)break;
+          if(!status){
+            if(status.code==ErrorCode::LockBusy){
+              ++report.contention_retries;
+              report.state=CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            report.state=CognitiveBackgroundState::Failed;
+            break;
+          }
+          if(cycle.added||cycle.abstractions_added||cycle.analogies_added){
+            report.state=CognitiveBackgroundState::Waiting;
+            continue;
+          }
+          // Park on the snapshot actually examined, not a later snapshot
+          // that might already contain foreground changes.
+          settled=cycle.examined_snapshot;
+          report.state=cycle.quiescent?CognitiveBackgroundState::Quiescent:
+                                      CognitiveBackgroundState::BudgetLimited;
+        }
+      }catch(const std::exception& e){
+        std::lock_guard lock(impl_->cognitive_mu);
+        impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,e.what());
+        impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+      }catch(...){
+        std::lock_guard lock(impl_->cognitive_mu);
+        impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,"unknown cognitive worker failure");
+        impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+      }
+    });
+  }catch(const std::exception& e){
+    std::lock_guard lock(impl_->cognitive_mu);
+    impl_->cognitive_report.state=CognitiveBackgroundState::Failed;
+    impl_->cognitive_report.last_status=Status::error(ErrorCode::IoError,e.what());
+    return impl_->cognitive_report.last_status;
+  }
+  return Status::ok();
+}
+
+#endif
 bool GrapheneDB::is_open() const { std::shared_lock lock(impl_->mu); return impl_->open; }
 uint64_t GrapheneDB::snapshot() const { std::shared_lock lock(impl_->mu); return impl_->version ? impl_->version - 1 : 0; }
 uint32_t GrapheneDB::dimension() const { std::shared_lock lock(impl_->mu); return impl_->opt.dimension; }
 
 Status GrapheneDB::put_node(const NodeInput& input, uint32_t* out_id) {
+  if (reserved_cognitive_metadata(input.metadata)) return Status::error(ErrorCode::InvalidInput, "reserved cognitive metadata");
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  return put_node_at_snapshot(input,std::nullopt,out_id);
+}
+
+Status GrapheneDB::put_node_at_snapshot(const NodeInput& input,
+    std::optional<uint64_t> expected, uint32_t* out_id) {
+  std::unique_lock lock(impl_->mu,std::defer_lock);
+  if (expected) {
+    if (!lock.try_lock()) return Status::error(ErrorCode::LockBusy,"cognition yielded to database access");
+  } else lock.lock();
+#else
   std::unique_lock lock(impl_->mu);
+#endif
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  if (expected && *expected != impl_->version-1)
+    return Status::error(ErrorCode::LockBusy,"cognitive snapshot changed");
+#endif
   std::string reason;
   if (!impl_->vector_valid(input.vector, &reason)) return Status::error(ErrorCode::DimensionMismatch, reason);
   auto lst = impl_->validate_lattice_node_input(input);
@@ -1622,6 +1822,8 @@ Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
 Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+  for (const auto& node : raw_input.nodes)
+    if (reserved_cognitive_metadata(node.metadata)) return Status::error(ErrorCode::InvalidInput, "reserved cognitive metadata");
   BatchInput governed_batch;
   const BatchInput* batch_ptr = &raw_input;
   if (impl_->opt.observed_provenance == ObservedProvenancePolicy::RequireAuthority) {
@@ -1767,6 +1969,8 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
 Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionResult* out) {
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+  for (const auto& node : raw_input.nodes)
+    if (reserved_cognitive_metadata(node.metadata)) return Status::error(ErrorCode::InvalidInput, "reserved cognitive metadata");
   ExtractionInput governed_extraction;
   const ExtractionInput* extraction_ptr = &raw_input;
   if (impl_->opt.observed_provenance == ObservedProvenancePolicy::RequireAuthority &&
@@ -2190,6 +2394,71 @@ std::vector<uint32_t> GrapheneDB::lattice_neighbors(uint32_t node_id, uint32_t m
   }
   std::sort(out.begin(), out.end());
   return out;
+}
+
+std::vector<uint32_t> GrapheneDB::lattice_neighborhood(uint32_t node_id, NeighborhoodKind kind, uint32_t max_hops, uint64_t snap) const {
+  std::shared_lock lock(impl_->mu);
+  if (!impl_->open || max_hops == 0) return {};
+  const uint64_t current = impl_->version - 1;
+  if (snap == kInfVersion) snap = current;
+  if (snap > current || node_id >= impl_->nodes.size() ||
+      !visible_node(impl_->nodes[node_id], snap) || !impl_->nodes[node_id].lattice)
+    return {};
+  if (kind != NeighborhoodKind::Geometric && kind != NeighborhoodKind::Bonded &&
+      kind != NeighborhoodKind::DirectedBonded) return {};
+
+  // The live coordinate map only describes the current snapshot. For older
+  // retained snapshots reconstruct the coordinate view once, so deletion and
+  // coordinate reuse cannot change which cell a historical query visits.
+  decltype(impl_->lattice_nodes) historical;
+  const auto* cells = &impl_->lattice_nodes;
+  if (kind == NeighborhoodKind::Geometric && snap != current) {
+    for (const auto& n : impl_->nodes) {
+      if (n.lattice && visible_node(n, snap)) historical.emplace(*n.lattice, n.id);
+    }
+    cells = &historical;
+  }
+
+  std::vector<uint32_t> result;
+  std::vector<std::pair<uint32_t, uint32_t>> queue{{node_id, 0}};
+  std::unordered_set<uint32_t> seen{node_id};
+  for (size_t i = 0; i < queue.size(); ++i) {
+    const auto id = queue[i].first;
+    const auto depth = queue[i].second;
+    if (depth >= max_hops) continue;
+    auto visit = [&](uint32_t next) {
+      if (next < impl_->nodes.size() && visible_node(impl_->nodes[next], snap) &&
+          impl_->nodes[next].lattice && seen.insert(next).second) {
+        result.push_back(next);
+        queue.emplace_back(next, depth + 1);
+      }
+    };
+    if (kind == NeighborhoodKind::Geometric) {
+      for (const auto& coord : Impl::hex_neighbor_coords(*impl_->nodes[id].lattice)) {
+        if (!coord) continue;
+        const auto it = cells->find(*coord);
+        if (it != cells->end()) visit(it->second);
+      }
+      continue;
+    }
+    // General adjacency retains historical edge IDs, unlike lattice_edges,
+    // which can omit retired bonds after rebuild. Filter by bond and MVCC.
+    auto follow = [&](const auto& index, bool outgoing) {
+      const auto it = index.find(id);
+      if (it == index.end()) return;
+      for (uint32_t eid : it->second) {
+        if (eid >= impl_->edges.size()) continue;
+        const auto& e = impl_->edges[eid];
+        if (!is_lattice_bond(e.bond_type) || !visible_edge(e, impl_->nodes, snap)) continue;
+        if (outgoing && e.from == id) visit(e.to);
+        if (!outgoing && e.to == id) visit(e.from);
+      }
+    };
+    follow(impl_->out_edges, true);
+    if (kind == NeighborhoodKind::Bonded) follow(impl_->in_edges, false);
+  }
+  std::sort(result.begin(), result.end());
+  return result;
 }
 
 std::vector<Edge> GrapheneDB::incoming_edges(uint32_t node_id, uint64_t snap) const {

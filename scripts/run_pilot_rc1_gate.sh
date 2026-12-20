@@ -21,6 +21,7 @@ mkdir -p "$REPORT_DIR"
 } | tee "$REPORT_DIR/environment.txt"
 
 cmake -S "$ROOT" -B "$BUILD_DIR" \
+  -DGRAPHENEDB_ENABLE_COGNITION="${GRAPHENEDB_ENABLE_COGNITION:-OFF}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DGRAPHENEDB_BUILD_TESTS=ON \
   -DGRAPHENEDB_BUILD_BENCH=OFF \
@@ -47,7 +48,7 @@ expected_paths = {
     "/v1/facts", "/v1/edges",
     "/v1/edges/provenance", "/v1/search/hybrid", "/v1/search/lattice",
     "/v1/retrieve/bundle", "/v1/retrieve/explain", "/v1/retrieve/temporal",
-    "/v1/reason/dialectic", "/v1/reason/hypokosh",
+    "/v1/reason/dialectic", "/v1/reason/hypokosh", "/v1/reason/runtime",
     "/v1/learning/episodes", "/v1/learning/episodes/quarantine",
     "/v1/learning/policies/evaluate",
     "/v1/learning/policies/decisions",

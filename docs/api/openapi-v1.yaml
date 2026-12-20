@@ -213,6 +213,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DialecticResponse' }
         '400': { $ref: '#/components/responses/ErrorResponse' }
+  /v1/reason/runtime:
+    post:
+      summary: Evaluate a bounded governed decision and return its receipt
+      description: >-
+        Experimental read-only evaluation. Each request uses a fresh model world.
+        Numeric traversal options are clamped to the documented ranges. Query text
+        is limited to 1048576 UTF-8 bytes within the configured request size limit.
+        Use X-API-Key over the pilot TLS proxy. Persist receipts in the application.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RuntimeRequest' }
+      responses:
+        '200':
+          description: Governed result including uncertainty and execution evidence
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RuntimeResult' }
+        '400': { $ref: '#/components/responses/ErrorResponse' }
+        '401': { $ref: '#/components/responses/ErrorResponse' }
+        '403': { $ref: '#/components/responses/ErrorResponse' }
+        '413': { $ref: '#/components/responses/ErrorResponse' }
+        '429': { $ref: '#/components/responses/ErrorResponse' }
   /v1/reason/hypokosh:
     post:
       summary: Generate bounded read-only hypothetical proposals
@@ -388,6 +414,122 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    RuntimeRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 1048576 }
+        signature: { type: integer, format: uint64, minimum: 0, default: 0 }
+        mode: { type: string, enum: [empirical, balanced, theoretical], default: balanced }
+        as_of: { type: string }
+        semantic_candidates: { type: integer, minimum: 1, maximum: 64, default: 12 }
+        max_hops: { type: integer, minimum: 1, maximum: 16, default: 6 }
+        max_paths: { type: integer, minimum: 1, maximum: 256, default: 32 }
+        max_paths_per_root: { type: integer, minimum: 1, maximum: 64, default: 8 }
+        max_visited_states: { type: integer, minimum: 1, maximum: 200000, default: 20000 }
+        minimum_confidence: { type: number, minimum: 0, maximum: 1, default: 0.45 }
+        reexpansion_threshold: { type: number, minimum: 0, maximum: 1, default: 0.25 }
+        max_recursive_cycles: { type: integer, minimum: 0, maximum: 3, default: 2 }
+    RuntimeResult:
+      type: object
+      required: [status, primary_node, confidence, evidence_edges, residual_uncertainty, stability, lyapunov, opposition, self_healing, receipt]
+      properties:
+        status: { type: string }
+        primary_node: { type: integer }
+        confidence: { type: number }
+        evidence_edges: { type: array, items: { type: integer } }
+        residual_uncertainty: { type: array, items: { type: string } }
+        stability: { $ref: '#/components/schemas/RuntimeStability' }
+        lyapunov: { $ref: '#/components/schemas/RuntimeLyapunov' }
+        opposition: { $ref: '#/components/schemas/RuntimeOpposition' }
+        self_healing: { $ref: '#/components/schemas/RuntimeHealing' }
+        receipt: { $ref: '#/components/schemas/RuntimeReceipt' }
+    RuntimeStability:
+      type: object
+      required: [total, temporal_consistency, path_diversity, degeneracy, provenance, contradiction, pattern_lock, missing_evidence, lyapunov_energy, lyapunov_state_norm, lyapunov_goal_reached, stable]
+      properties:
+        total: { type: number }
+        temporal_consistency: { type: number }
+        path_diversity: { type: number }
+        degeneracy: { type: number }
+        provenance: { type: number }
+        contradiction: { type: number }
+        pattern_lock: { type: number }
+        missing_evidence: { type: number }
+        lyapunov_energy: { type: number }
+        lyapunov_state_norm: { type: number }
+        lyapunov_goal_reached: { type: boolean }
+        stable: { type: boolean }
+    RuntimeLyapunov:
+      type: object
+      required: [initial_energy, final_energy, lower_quadratic_coefficient, upper_quadratic_coefficient, mean_contraction_ratio, worst_contraction_ratio, maximum_energy_increase, weights_positive, state_bounded, energy_nonnegative, quadratic_bounds_valid, monotonic_nonincreasing, sufficient_decrease, goal_reached, equilibrium_dwell_satisfied, practical_stability_observed, convergence_observed, oscillation_detected, limit_cycle_detected, violations, observations]
+      properties:
+        initial_energy: { type: number }
+        final_energy: { type: number }
+        lower_quadratic_coefficient: { type: number }
+        upper_quadratic_coefficient: { type: number }
+        mean_contraction_ratio: { type: number }
+        worst_contraction_ratio: { type: number }
+        maximum_energy_increase: { type: number }
+        weights_positive: { type: boolean }
+        state_bounded: { type: boolean }
+        energy_nonnegative: { type: boolean }
+        quadratic_bounds_valid: { type: boolean }
+        monotonic_nonincreasing: { type: boolean }
+        sufficient_decrease: { type: boolean }
+        goal_reached: { type: boolean }
+        equilibrium_dwell_satisfied: { type: boolean }
+        practical_stability_observed: { type: boolean }
+        convergence_observed: { type: boolean }
+        oscillation_detected: { type: boolean }
+        limit_cycle_detected: { type: boolean }
+        violations: { type: array, items: { type: string } }
+        observations: { type: array, items: { $ref: '#/components/schemas/RuntimeObservation' } }
+    RuntimeObservation:
+      type: object
+      required: [iteration, bundle_hash, energy, delta, relative_delta, sufficient_decrease, regime]
+      properties:
+        iteration: { type: integer }
+        bundle_hash: { type: integer }
+        energy: { type: number }
+        delta: { type: number }
+        relative_delta: { type: number }
+        sufficient_decrease: { type: boolean }
+        regime: { type: string }
+    RuntimeOpposition:
+      type: object
+      required: [score, reexpansion_requested, challenged_claims]
+      properties:
+        score: { type: number }
+        reexpansion_requested: { type: boolean }
+        challenged_claims: { type: array, items: { type: string } }
+    RuntimeHealing:
+      type: object
+      required: [rerun_required, human_review_required, discovery_questions]
+      properties:
+        rerun_required: { type: boolean }
+        human_review_required: { type: boolean }
+        discovery_questions: { type: array, items: { type: string } }
+    RuntimeReceipt:
+      type: object
+      required: [snapshot_version, initial_bundle_hash, final_bundle_hash, model_world_event_hash, expansion_rounds, graphene_executed, fiber_bundle_built, stability_critic_executed, lyapunov_trajectory_executed, lyapunov_certificate_valid, lyapunov_goal_reached, escape_considered, convergence_executed, opposition_executed, governed_projection_executed, no_silent_promotion]
+      properties:
+        snapshot_version: { type: integer }
+        initial_bundle_hash: { type: integer }
+        final_bundle_hash: { type: integer }
+        model_world_event_hash: { type: integer }
+        expansion_rounds: { type: integer }
+        graphene_executed: { type: boolean }
+        fiber_bundle_built: { type: boolean }
+        stability_critic_executed: { type: boolean }
+        lyapunov_trajectory_executed: { type: boolean }
+        lyapunov_certificate_valid: { type: boolean }
+        lyapunov_goal_reached: { type: boolean }
+        escape_considered: { type: boolean }
+        convergence_executed: { type: boolean }
+        opposition_executed: { type: boolean }
+        governed_projection_executed: { type: boolean }
+        no_silent_promotion: { type: boolean }
     Health:
       type: object
       required: [status, engine, server_version, api_version]

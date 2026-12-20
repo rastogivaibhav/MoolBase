@@ -7,11 +7,14 @@ on:
 
 jobs:
   release-build-test:
-    name: Release build/test (${{ matrix.os }})
+    name: Release build/test (${{ matrix.os }})${{ matrix.cognition == 'ON' && ' + cognition' || '' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        cognition: ['OFF', 'ON']
+    env:
+      GRAPHENEDB_ENABLE_COGNITION: ${{ matrix.cognition }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +22,7 @@ jobs:
         if: runner.os != 'Windows'
         run: chmod +x scripts/*.sh
       - name: Configure
-        run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_TESTS=ON -DGRAPHENEDB_BUILD_BENCH=ON -DGRAPHENEDB_BUILD_EXAMPLES=ON
+        run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_ENABLE_COGNITION=${{ matrix.cognition }} -DGRAPHENEDB_BUILD_TESTS=ON -DGRAPHENEDB_BUILD_BENCH=ON -DGRAPHENEDB_BUILD_EXAMPLES=ON
       - name: Build
         run: cmake --build build-release --config Release -j 2
       - name: Test

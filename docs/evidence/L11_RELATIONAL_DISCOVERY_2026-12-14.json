@@ -1,0 +1,35 @@
+{
+  "tested_commit": "01e163ed8ce155013428f789deb9d1f578ed8162",
+  "date": "2026-12-14",
+  "environment": "Linux x86_64, two vCPUs, Release build",
+  "targeted_ctest": "14/14 passed",
+  "repeat_runs": [
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass",
+    "mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass"
+  ],
+  "fixture": {
+    "scopes": 5,
+    "primitive_equations": 11,
+    "unique_scope_mapping": 1,
+    "expected_symbol_correspondences": 6,
+    "observed_symbol_correspondences": 6,
+    "ambiguous_control": "pass",
+    "same_size_decoy": "pass",
+    "local_verification": "pass",
+    "budget": "pass",
+    "forged_record": "denied",
+    "retirement": "pass",
+    "restart": "pass",
+    "background": "pass"
+  },
+  "limitations": "Whole-graph finite product-grammar isomorphism; all target equations supplied before learning. No LLM inference in native test. No language understanding, semantic equivalence, novel empirical facts, or demonstrated coverage growth. Repeated runs repeat one deterministic fixture, not ten independently generated problems.",
+  "stdout": "Test project /tmp/l11/build\n      Start 37: graphenedb_cognitive_analogies_tests\n 1/14 Test #37: graphenedb_cognitive_analogies_tests .............   Passed    0.10 sec\n      Start 38: graphenedb_cognitive_teacher_tests\n 2/14 Test #38: graphenedb_cognitive_teacher_tests ...............   Passed    0.01 sec\n      Start 39: graphenedb_cognitive_blind_qualification_tests\n 3/14 Test #39: graphenedb_cognitive_blind_qualification_tests ...   Passed    0.07 sec\n      Start 40: graphenedb_cognitive_displacement_oracle_tests\n 4/14 Test #40: graphenedb_cognitive_displacement_oracle_tests ...   Passed    0.09 sec\n      Start 41: graphenedb_cognitive_sharing_tests\n 5/14 Test #41: graphenedb_cognitive_sharing_tests ...............   Passed    0.01 sec\n      Start 42: graphenedb_cognitive_skills_tests\n 6/14 Test #42: graphenedb_cognitive_skills_tests ................   Passed    0.01 sec\n      Start 43: graphenedb_cognitive_abstractions_tests\n 7/14 Test #43: graphenedb_cognitive_abstractions_tests ..........   Passed    0.08 sec\n      Start 44: graphenedb_cognitive_self_play_tests\n 8/14 Test #44: graphenedb_cognitive_self_play_tests .............   Passed    0.01 sec\n      Start 45: graphenedb_cognitive_priorities_tests\n 9/14 Test #45: graphenedb_cognitive_priorities_tests ............   Passed    0.02 sec\n      Start 46: graphenedb_background_cognition_tests\n10/14 Test #46: graphenedb_background_cognition_tests ............   Passed    0.72 sec\n      Start 47: graphenedb_native_cognitive_cycle_tests\n11/14 Test #47: graphenedb_native_cognitive_cycle_tests ..........   Passed    0.01 sec\n      Start 54: graphenedb_hypokosh_runtime_tests\n12/14 Test #54: graphenedb_hypokosh_runtime_tests ................   Passed    0.00 sec\n      Start 55: graphenedb_opposition_scope_tests\n13/14 Test #55: graphenedb_opposition_scope_tests ................   Passed    0.03 sec\n      Start 59: graphenedb_fiber_bundle_v2_tests\n14/14 Test #59: graphenedb_fiber_bundle_v2_tests .................   Passed    0.00 sec\n\n100% tests passed, 0 tests failed out of 14\n\nLabel Time Summary:\nadversarial     =   0.01 sec*proc (2 tests)\nbenchmark       =   0.17 sec*proc (2 tests)\ncognition       =   1.11 sec*proc (11 tests)\nconcurrency     =   0.72 sec*proc (1 test)\nexperimental    =   1.11 sec*proc (11 tests)\n\nTotal Test time (real) =   1.15 sec\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nmapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass\nQUALIFICATION_PASS\n"
+}
