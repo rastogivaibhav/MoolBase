@@ -1,5 +1,6 @@
 #include "graphene/db.hpp"
 #include <cassert>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -61,7 +62,82 @@ static void require(Status st, const char* what) {
   if (!st) { std::cerr << "FAIL " << what << ": " << st.message << "\n"; std::abort(); }
 }
 
+static void check_replay_encoding() {
+  DBOptions opt;
+  opt.dimension = 4;
+  const auto dir = fs::temp_directory_path() / "graphenedb_rc_replay_encoding";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const std::string prefix = "DATA_NODE\t0\t1\t18446744073709551615\t0\t0\t0\t0\t0\t61\t";
+  const auto data = dir / "graphene.data";
+  const auto wal = dir / "graphene.wal";
+  const auto write = [](const fs::path& path, const std::string& bytes) {
+    std::ofstream file(path, std::ios::binary);
+    file << bytes;
+    file.close();
+    assert(file);
+  };
+  // Legacy checkpoint with no terminating newline, signed zero, explicit
+  // leading plus, exponent and hexadecimal notation accepted by stof.
+  auto checkpoint = frame(prefix + "-0,+1.25,2.5e-3,0x1p+1\t");
+  checkpoint.pop_back();
+  write(data, checkpoint);
+  {
+    GrapheneDB db;
+    require(db.open(dir, opt), "legacy vector syntax");
+    auto n = db.get_node(0);
+    assert(n && n->vector == std::vector<float>({0, 1.25f, 0.0025f, 2}));
+    assert(std::signbit(n->vector.front()));
+    require(db.close(), "close legacy vector");
+  }
+  for (const auto* bad : {"1,,3,4", "1,2x,3,4", "1,inf,3,4", "1,nan,3,4", "1,2e999,3,4"}) {
+    write(data, frame(prefix + bad + "\t"));
+    GrapheneDB db;
+    assert(db.open(dir, opt).code == ErrorCode::DataCorrupt);
+  }
+  write(data, checkpoint + "\r\n");
+  const std::string large(128 * 1024, 'q');
+  std::string committed;
+  for (auto payload : {std::string("BEGIN\t7"),
+                       put_node_payload(7, 1, 2, 4, large, 0, 0),
+                       std::string("COMMIT\t7")}) {
+    auto line = frame(payload);
+    line.insert(line.size() - 1, 1, '\r');
+    committed += line;
+  }
+  // A complete-looking WAL record without LF is still a torn tail.
+  auto tail = frame("BEGIN\t8");
+  tail.pop_back();
+  write(wal, committed + tail);
+  {
+    GrapheneDB db;
+    require(db.open(dir, opt), "large CRLF frame");
+    assert(db.node_count() == 2 && db.get_node(1).value().content == large);
+    assert(fs::file_size(wal) == committed.size());
+    require(db.close(), "close CRLF replay");
+  }
+  const auto begin = frame("BEGIN\t8");
+  const auto separator = begin.find('|');
+  const auto checksum_end = begin.find('|', separator + 1);
+  for (const auto& invalid : {
+         begin.substr(0, separator) + "x" + begin.substr(separator),
+         begin.substr(0, checksum_end) + "x" + begin.substr(checksum_end),
+         "18446744073709551616" + begin.substr(separator),
+         begin.substr(0, separator + 1) + "18446744073709551616" + begin.substr(checksum_end),
+         "8" + begin.substr(separator),
+         begin.substr(0, begin.size() - 2) + "9\n"}) {
+    // Each malformed header or changed payload has a complete terminator.
+    // It must fail closed without truncating either the good prefix or bad frame.
+    write(wal, committed + invalid);
+    GrapheneDB db;
+    assert(db.open(dir, opt).code == ErrorCode::WalCorrupt);
+    assert(fs::file_size(wal) == committed.size() + invalid.size());
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  check_replay_encoding();
   const uint32_t D = 8;
   DBOptions opt; opt.dimension = D; opt.fsync_on_commit = false;
 
