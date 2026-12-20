@@ -1,0 +1,94 @@
+{
+  "schema": "epistemic-process-v3-score-input-contract-v1",
+  "status": "SYNTHETIC_QUALIFICATION_ONLY",
+  "score_bearing_authorized": false,
+  "score_workflow_exists": false,
+  "score_runs_allowed": 0,
+  "mechanical_validation": {
+    "cycle5_head": "a6301ea93e0e0753bd000512dc3143a87e2fb2e0",
+    "cycle5_run": 36928198156,
+    "cycle5_artifact_id": 11194344227,
+    "cycle5_artifact_digest": "sha256:ad66af05f281e81221a69df5870aba16c117e47ba40cce00ba9facaf2db7248d",
+    "reference": "../epistemic_process_v3/CYCLE_05_BLIND_UNSCORED_REPORT.md"
+  },
+  "required_episode_fields": [
+    "episode_id",
+    "configuration",
+    "steps",
+    "failures"
+  ],
+  "required_step_fields": [
+    "step",
+    "ingested_evidence_ids",
+    "final_state",
+    "active_evidence_refs",
+    "native_events",
+    "recovery_rounds",
+    "telemetry_gaps"
+  ],
+  "required_final_state_fields": [
+    "has_answer",
+    "operative_hypothesis",
+    "committed_answer",
+    "epistemic_status",
+    "evidence_family_ids",
+    "dependency_lineage_ids"
+  ],
+  "required_native_event_semantics": [
+    "challenge",
+    "corroboration_search",
+    "reopen",
+    "revision",
+    "decommitment",
+    "recommitment",
+    "resolution"
+  ],
+  "required_recovery_fields": [
+    "trigger",
+    "expansion_opportunity_available",
+    "expansion_opportunity_class",
+    "frontier_changed",
+    "rank_changed",
+    "operative_hypothesis_changed",
+    "status_changed",
+    "committed_answer_changed"
+  ],
+  "forbidden_raw_fields": [
+    "oracle",
+    "expected_terminal_operative",
+    "expected_terminal_committed",
+    "expected_status",
+    "expected_abstention",
+    "correctness",
+    "accuracy",
+    "claim_status",
+    "score_results",
+    "task_family",
+    "claim_ids"
+  ],
+  "evaluator_join_policy": {
+    "synthetic_fixtures_only": true,
+    "no_imputation": true,
+    "runtime_failure_makes_pair_unscorable": true,
+    "cross_episode_reference_invalidates_run": true
+  },
+  "statistics": {
+    "independent_unit": "episode",
+    "paired_binary_test": "two-sided exact McNemar",
+    "interval": "paired percentile bootstrap 95% CI",
+    "bootstrap_seed": 20261002,
+    "bootstrap_resamples": 20000,
+    "multiplicity": "Holm within preregistered claim family"
+  },
+  "synthetic_matrix": {
+    "configurations": [
+      "C0",
+      "G0E",
+      "C1",
+      "G1",
+      "G2"
+    ],
+    "expected_pairs": 60,
+    "exact_one_record_per_task_configuration": true
+  }
+}
