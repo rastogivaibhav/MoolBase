@@ -290,6 +290,13 @@ if(GRAPHENEDB_BUILD_TESTS)
 endif()
 
 if(GRAPHENEDB_BUILD_BENCH)
+  option(GRAPHENEDB_BENCH_SQLITE "Build the embedded SQLite comparison" OFF)
+  if(GRAPHENEDB_BENCH_SQLITE)
+    find_package(SQLite3 REQUIRED)
+    add_executable(graphenedb_sqlite_bench bench/bench_sqlite.cpp)
+    target_link_libraries(graphenedb_sqlite_bench PRIVATE graphenedb SQLite::SQLite3)
+  endif()
+
   add_executable(graphenedb_bench bench/bench_graphenedb.cpp)
   target_link_libraries(graphenedb_bench PRIVATE graphenedb)
 
