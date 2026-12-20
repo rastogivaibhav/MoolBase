@@ -1,6 +1,8 @@
 # MoolBase technology transfer and independent evaluation — v1 candidate
 
-**Audience:** external research and platform engineers. **Status:** developer-preview evaluation; no institutional endorsement, production certification or comparative superiority claim. This package adds review tooling only. Source baseline: `9a6f8266e650867133d9fc9b424923274adcbc6c` (master at preparation); the evaluation checkout commit and binaries are recorded by the runner. The published audit.3 evaluation distribution is separately pinned to `f78640d11bc204a8571c1c31e58b6a0f4464880a`; do not assume byte or result parity between them. The older quickstart/integration guide still names audit.2. For this package use the source checkout and commands below, not mixed binary/example releases.
+This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
+
+The database baseline is master `b23a7c8edd9e6caa789c34a6c6f3c28a140aa624`, including #144, #145 and #162. The reviewed source pin `a559ac79518a168aacd803988e608353ba470a39` also includes the runtime API documentation and regression checks. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
@@ -9,11 +11,20 @@ On an isolated Linux x86_64 host: Git, C++20 compiler (GCC 13 or equivalent), CM
 ```sh
 git clone https://github.com/rastogivaibhav/MoolBase.git
 cd MoolBase
-git checkout --detach <reviewed-transfer-commit>
-python3 evaluation/transfer/acceptance.py --out /tmp/moolbase-transfer-evidence --jobs 2
+git checkout --detach "${REVIEWED_TRANSFER_COMMIT:?Set the reviewed full SHA first}"
+python3 evaluation/transfer/acceptance.py --profile default --out /tmp/moolbase-default --jobs 2
+python3 evaluation/transfer/acceptance.py --profile cognition --out /tmp/moolbase-cognition --jobs 2
+(cd /tmp/moolbase-default && sha256sum -c SHA256SUMS)
+(cd /tmp/moolbase-cognition && sha256sum -c SHA256SUMS)
 ```
 
-Replace the placeholder with the full reviewed commit SHA from the transfer PR. Use a new output directory outside the source tree; do not reuse data. The runner records git SHA, compiler/tool versions, individual exit codes, wall time, logs, binary SHA-256 and a file manifest. A failing test is not hidden; the process exits nonzero. No tests are executed against a pre-existing service. Existing upstream tests remain authoritative.
+Set `REVIEWED_TRANSFER_COMMIT` to the full reviewed PR head or merged revision. Use new output directories outside the checkout. The summary records versions, profile, test count, exit codes, timings and executable hashes. Review the logs and preserve the manifest independently. Any failed or skipped step fails acceptance. Tests launch disposable services.
+
+Both profiles run all registered tests, including exact spatial addressing, geometric and directed traversal, coordinate reuse at historical snapshots, reserved metadata rejection and the authenticated runtime contract. The default profile explicitly disables cognition. The experimental profile requires worker session isolation, authorization and revocation tests and an installed consumer that actually executes the cognitive API. See [storage and trust constraints](../../docs/NATIVE_COGNITIVE_CYCLE.md#integration-constraints).
+
+### Reviewing a new baseline
+
+Use a full clone. The runner requires a clean checkout and a pinned ancestor. Only `evaluation/transfer/` and its dedicated workflow may differ from that pin. For a new release, review `git diff --no-renames OLD_PIN NEW_PIN`, including the database, contracts and tests. Commit the reviewed source first, then update `BASE` in the runner and this document in a separate tooling commit. Run both profiles on the new head. Preserve the previous evidence. A shallow clone, unrelated ancestry or unreviewed source change must fail.
 
 For a package-only install see [published installation instructions](https://moolbase.rasvai.com/INSTALL.html); obtain matching database and examples artifacts and check the published SHA-256 manifests before extraction. For audit.3 use its published pin and matching packages. Checksums are integrity evidence, not publisher authentication.
 
@@ -35,7 +46,7 @@ Read [architecture](../../docs/ARCHITECTURE.md), [storage format](../../docs/STO
 
 - Embedded C++: [customer engine](../../examples/customer_showcase/engine.cpp), public headers in `include/graphene/`; installed CMake target `GrapheneDB::graphenedb`. Lifecycle and prior-state persistence are application responsibilities.
 - Pilot HTTP: [OpenAPI v1](../../docs/api/openapi-v1.yaml), [pilot contract](../../docs/PILOT_RELEASE_CONTRACT.md), [Python client](../../clients/python/), [HTTP runtime example](../../examples/customer_showcase/python_http.py).
-- API inventory gap: `/v1/reason/runtime` appears in the executable example but not in the checked OpenAPI path list at the baseline. Treat OpenAPI as incomplete until route/schema conformance review. Do not confuse `/v1/reason/hypokosh` proposals with full runtime decisions. No published MCP server is asserted.
+- The primary specification documents authenticated `POST /v1/reason/runtime`, its limits, governed result and receipt. The older supplement references that operation. The separate `/v1/reason/hypokosh` route returns proposals. No published MCP server is asserted.
 - Inspect API response status and alternatives, truncation, receipts and uncertainty. Never use a selected node alone as an answer. HTTP requests create fresh runtime state; evidence survives restart but prior decisions require application storage.
 
 The acceptance runner builds and executes the native showcase lifecycle and malformed-input cases, runs the HTTP example and pilot contract, tests package consumption and runs CTest. Use the output receipts and logs to reproduce failures. Tests exercise bounded fixtures, not complete endpoint coverage.
@@ -78,4 +89,4 @@ See [protocol](PROTOCOL.md) and `score.py --help`. The scorer is executable for 
 
 External reviewer should record source SHA, execution environment, acceptance manifest hash, pass/fail per step, unsupported API routes, benchmark inputs and model hashes, deviations, negative results, security findings and decision: reject / revise / controlled pilot / production review. Sign independently; package author must not sign on reviewer’s behalf.
 
-Known gaps: full OpenAPI conformance, cloud deployment execution, independent semantic adjudication, comparative inference runners and blind held-out evidence. This candidate enables local technical acceptance and common scoring; it is not a complete independently certified transfer.
+Further work includes exhaustive API conformance, cloud deployment validation, independent semantic adjudication, comparative inference runners and blind held-out evidence. A passing local run establishes engineering acceptance only.

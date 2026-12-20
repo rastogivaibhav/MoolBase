@@ -20,10 +20,32 @@ Primary transfer comparison C vs B (and C vs A), secondary D vs B and D vs C. Re
 
 Gold JSONL: one object per question: {"id":"q1","stratum":"2hop","aliases":["answer","alternate"]}. Gold stays with independent scorer. Prediction JSONL: {"id":"q1","answer":"answer","seconds":0.2,"model_calls":1,"prompt_tokens":50,"completion_tokens":4}; use JSON null for abstention, not guessed answer. Costs are per-question inference only, nonnegative finite, integer counts. Store sidecar provenance, source docs, receipts, raw outputs and build costs separately, linked by ID. Scorer rejects duplicates, missing/extraneous IDs, invalid counts, non-finite values and mismatched gold or ID digest. It cannot authenticate externally supplied costs or semantic evidence; audit separately.
 
-```sh
-python3 evaluation/transfer/score.py --gold gold.jsonl --gold-sha256 GOLD_HASH --ids-sha256 IDS_HASH \
-  --pred A=rag.jsonl --pred B=memo.jsonl --pred C=moolbase.jsonl --pred D=combined.jsonl --out score.json
+### Freeze before releasing labels
+
+Use one prediction file, evidence index and pipeline configuration per arm. Prediction rows allow only the fields above. Each evidence JSONL row identifies the same question and arm and records the lowercase SHA-256 of its raw receipt, including for abstentions. For example, replace the placeholder in `{"id":"q1","arm":"A","receipt_sha256":"<64 hex characters>"}`. Archive the raw receipts independently. Each pipeline configuration should specify the source revision, model and dataset revisions, decoding settings and budgets. The corpus digest covers the common document manifest.
+
+The runner rejects the eight reserved EGPM development IDs. Independently verify that the selected population matches the preregistration. It is the reviewer's responsibility to preserve the approved ID, corpus and gold digests separately from the inference operator.
+
+```bash
+inputs=()
+configs=()
+for arm in A B C D; do
+  inputs+=(--pred "$arm=$arm.jsonl" --evidence "$arm=$arm.evidence.jsonl")
+  configs+=(--pipeline "$arm=$arm.config.json")
+done
+python3 evaluation/transfer/score.py --freeze --ids-sha256 "$IDS_HASH" \
+  --corpus-sha256 "$CORPUS_HASH" "${inputs[@]}" "${configs[@]}" --out frozen.json
 ```
+
+Deliver the printed manifest digest to the reviewer before unsealing labels. The reviewer should compare the manifest's corpus and pipeline hashes with the approved files, audit the receipt hashes and set `FROZEN_HASH` from the independently preserved digest. Run the scorer using the same `inputs` array.
+
+```bash
+python3 evaluation/transfer/score.py --gold gold.jsonl --gold-sha256 "$GOLD_HASH" \
+  --ids-sha256 "$IDS_HASH" --manifest frozen.json --manifest-sha256 "$FROZEN_HASH" \
+  "${inputs[@]}" --out score.json
+```
+
+The scorer verifies the frozen prediction and evidence index bytes before reading labels. It cannot establish when the manifest was frozen or authenticate its author. Paired intervals and hypothesis tests apply to exact match. Token F1, coverage, error and cost metrics are descriptive.
 
 ID digest: sorted unique IDs joined by LF with terminal LF, UTF-8 SHA-256. Gold hash is raw file SHA-256. Pin both before inference. Never reveal the gold file to prediction adapters. Run `python3 evaluation/transfer/score.py --self-test` first.
 

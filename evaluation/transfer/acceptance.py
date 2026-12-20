@@ -9,7 +9,11 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = "9a6f8266e650867133d9fc9b424923274adcbc6c"
+# Last reviewed source and API contract. Never infer this from the checkout.
+BASE = "a559ac79518a168aacd803988e608353ba470a39"
+COGNITIVE = {"graphenedb_background_cognition_tests", "graphenedb_cognitive_sharing_tests"}
+COMMON = {"graphenedb_physical_lattice_primary_tests", "graphenedb_cognition_boundary_tests",
+          "graphenedb_server_hypokosh_runtime_contract_tests", "graphenedb_openapi_surface_tests"}
 
 def digest(path):
     h = hashlib.sha256()
@@ -25,6 +29,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--jobs", type=int, default=2)
+    p.add_argument("--profile", choices=("default", "cognition"), default="default")
     a = p.parse_args()
     if not 1 <= a.jobs <= 16:
         p.error("jobs must be 1..16")
@@ -35,15 +40,18 @@ def main():
         p.error("use a clean checkout")
     if subprocess.run(["git", "merge-base", "--is-ancestor", BASE, "HEAD"], cwd=ROOT).returncode:
         p.error("source baseline is not an ancestor; use full clone")
-    changed = git("diff", "--name-only", BASE, "HEAD").splitlines()
+    changed = git("diff", "--no-renames", "--name-only", BASE, "HEAD").splitlines()
     allowed = lambda name: name.startswith("evaluation/transfer/") or name == ".github/workflows/transfer-acceptance.yml"
     if not all(allowed(name) for name in changed):
         p.error("core or other source changes detected; review and explicitly re-pin first")
     out.mkdir(parents=True, exist_ok=False)
+    tmp = out / "tmp"
+    tmp.mkdir()
+    enabled = a.profile == "cognition"
     build = out / "build"
     install = out / "install"
     consumer = out / "consumer"
-    summary = {"source_commit": git("rev-parse", "HEAD"), "baseline": BASE,
+    summary = {"source_commit": git("rev-parse", "HEAD"), "baseline": BASE, "profile": a.profile,
                "scope": "engineering acceptance only; not scientific benchmark", "steps": []}
     def save():
         (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -59,7 +67,7 @@ def main():
             with (out / (name + ".log")).open("w") as log:
                 result = subprocess.run(record["command"], cwd=ROOT, stdout=log,
                                         stderr=subprocess.STDOUT, timeout=3600,
-                                        env={**os.environ, "PYTHONUNBUFFERED": "1"})
+                                        env={**os.environ, "PYTHONUNBUFFERED": "1", "TMPDIR": str(tmp)})
             record["exit_code"] = result.returncode
             record["status"] = "PASS" if result.returncode == 0 else "FAIL"
         except (OSError, subprocess.TimeoutExpired) as e:
@@ -74,10 +82,20 @@ def main():
     run("platform", ["uname", "-a"])
     run("scorer-self-test", ["python3", ROOT / "evaluation/transfer/score.py", "--self-test"])
     configured = run("configure", ["cmake", "-S", ROOT, "-B", build,
+        "-DGRAPHENEDB_ENABLE_COGNITION=" + ("ON" if enabled else "OFF"),
         "-DCMAKE_BUILD_TYPE=Release", "-DGRAPHENEDB_BUILD_TESTS=ON",
         "-DGRAPHENEDB_BUILD_SERVER=ON", "-DGRAPHENEDB_BUILD_EXAMPLES=ON",
         "-DGRAPHENEDB_BUILD_BENCH=OFF"])
     built = run("build", ["cmake", "--build", build, "-j", a.jobs], configured)
+    if run("inventory", ["ctest", "--test-dir", build, "--show-only=json-v1"], built):
+        cases = json.loads((out / "inventory.log").read_text())["tests"]
+        names = {case["name"] for case in cases}
+        missing = (COMMON | (COGNITIVE if enabled else set())) - names
+        unexpected = set() if enabled else COGNITIVE & names
+        summary["test_count"] = len(names)
+        if missing or unexpected:
+            summary["steps"][-1].update(status="FAIL", missing=sorted(missing),
+                                        unexpected=sorted(unexpected))
     run("ctest", ["ctest", "--test-dir", build, "--output-on-failure", "--no-tests=error", "-j", a.jobs], built)
     binary = build / "moolbase_customer_showcase"
     server = build / "graphenedb_server"
@@ -90,8 +108,13 @@ def main():
     consumer_config = run("consumer-configure", ["cmake", "-S", ROOT / "tests/package_consumer",
         "-B", consumer, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(install)], installed)
     consumer_built = run("consumer-build", ["cmake", "--build", consumer, "-j", a.jobs], consumer_config)
-    run("consumer-run", [consumer / "graphenedb_package_consumer"], consumer_built)
-    summary["binaries"] = {str(f.relative_to(out)): digest(f) for f in (binary, server) if f.is_file()}
+    executable = consumer / "graphenedb_package_consumer"
+    if run("consumer-run", [executable], consumer_built):
+        log = (out / "consumer-run.log").read_text()
+        if ("graphenedb_cognitive_package_consumer_passed=true" in log) != enabled:
+            summary["steps"][-1].update(status="FAIL", error="installed cognition profile mismatch")
+    summary["binaries"] = {str(f.relative_to(out)): digest(f)
+                           for f in (binary, server, executable) if f.is_file()}
     summary["accepted"] = all(s["status"] == "PASS" for s in summary["steps"])
     save()
     # Evidence manifest includes logs and receipts; excludes build/install trees.
