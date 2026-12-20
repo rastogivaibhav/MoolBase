@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'evaluation/transfer/**'
+      - 'benchmarks/egpm01/**'
+      - '.github/workflows/egpm*.yml'
+      - 'CMakeLists.txt'
       - '.github/workflows/transfer-acceptance.yml'
       - 'docs/api/openapi-v1*.yaml'
       - 'scripts/server_hypokosh_runtime_contract_test.py'
@@ -17,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [default, cognition]
+        profile: [default, cognition, egpm]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
