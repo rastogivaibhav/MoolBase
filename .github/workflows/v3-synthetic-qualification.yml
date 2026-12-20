@@ -1,0 +1,36 @@
+name: V3 synthetic evaluator qualification
+on:
+  pull_request:
+    paths:
+      - 'benchmarks/epistemic_process_v3_qualification/**'
+      - 'benchmarks/epistemic_process_v3/claim_gate_v3.py'
+      - 'benchmarks/epistemic_process_v3/claim_gates_v3.json'
+      - 'benchmarks/epistemic_process_v3/statistics_plan_v3.json'
+      - 'benchmarks/epistemic_process_v3/validate_cycle5_blind_v3.py'
+      - '.github/workflows/v3-synthetic-qualification.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'benchmarks/epistemic_process_v3_qualification/**'
+      - 'benchmarks/epistemic_process_v3/claim_gate_v3.py'
+      - 'benchmarks/epistemic_process_v3/claim_gates_v3.json'
+      - 'benchmarks/epistemic_process_v3/statistics_plan_v3.json'
+      - 'benchmarks/epistemic_process_v3/validate_cycle5_blind_v3.py'
+      - '.github/workflows/v3-synthetic-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /benchmarks/epistemic_process_v3_qualification/
+            /benchmarks/epistemic_process_v3/claim_gate_v3.py
+            /benchmarks/epistemic_process_v3/claim_gates_v3.json
+            /benchmarks/epistemic_process_v3/statistics_plan_v3.json
+            /benchmarks/epistemic_process_v3/validate_cycle5_blind_v3.py
+      - run: python3 -B benchmarks/epistemic_process_v3_qualification/qualify.py
