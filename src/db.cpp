@@ -16,6 +16,7 @@
 #include <array>
 #include <bit>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -31,6 +32,7 @@
 #include <random>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -40,7 +42,7 @@ namespace graphene {
 
 namespace {
 
-uint64_t fnv1a(const std::string& s) {
+uint64_t fnv1a(std::string_view s) {
   uint64_t h = 1469598103934665603ull;
   for (unsigned char c : s) {
     h ^= c;
@@ -89,20 +91,30 @@ std::string serialize_vector(const std::vector<float>& v) {
   return os.str();
 }
 
-bool parse_vector(const std::string& s, std::vector<float>* out) {
+bool parse_vector(const std::string& s, uint32_t dimension, std::vector<float>* out) {
   out->clear();
-  if (s.empty()) return true;
-  std::stringstream ss(s);
-  std::string item;
-  while (std::getline(ss, item, ',')) {
-    try {
-      size_t pos = 0;
-      float f = std::stof(item, &pos);
-      if (pos != item.size() || !std::isfinite(f)) return false;
-      out->push_back(f);
-    } catch (...) {
-      return false;
+  out->reserve(std::min<size_t>(dimension, s.size()));
+  const char* cur = s.data();
+  const char* end = cur + s.size();
+  while (cur != end) {
+    float value = 0;
+    auto [next, error] = std::from_chars(cur, end, value);
+    if (error != std::errc{} || (next != end && *next != ',')) {
+      // Legacy stof also accepted leading whitespace, '+' and hex floats.
+      // Limit that fallback to this field, including the full-consumption check.
+      const auto stop = std::find(cur, end, ',');
+      try {
+        size_t used = 0;
+        value = std::stof(std::string(cur, stop), &used);
+        if (used != static_cast<size_t>(stop - cur)) return false;
+      } catch (const std::exception&) {
+        return false;
+      }
+      next = stop;
     }
+    if (!std::isfinite(value)) return false;
+    out->push_back(value);
+    cur = next == end ? end : next + 1;
   }
   return true;
 }
@@ -134,16 +146,16 @@ bool parse_metadata(const std::string& s, std::map<std::string, std::string>* ou
   return true;
 }
 
-std::vector<std::string> split_tab(const std::string& s) {
+std::vector<std::string> split_tab(std::string_view s) {
   std::vector<std::string> parts;
   size_t start = 0;
   while (true) {
     size_t pos = s.find('\t', start);
     if (pos == std::string::npos) {
-      parts.push_back(s.substr(start));
+      parts.emplace_back(s.substr(start));
       break;
     }
-    parts.push_back(s.substr(start, pos - start));
+    parts.emplace_back(s.substr(start, pos - start));
     start = pos + 1;
   }
   return parts;
@@ -153,23 +165,18 @@ std::string make_frame(const std::string& payload) {
   return std::to_string(payload.size()) + "|" + std::to_string(fnv1a(payload)) + "|" + payload + "\n";
 }
 
-bool parse_frame_line(const std::string& line, std::string* payload) {
-  auto p1 = line.find('|');
-  if (p1 == std::string::npos) return false;
-  auto p2 = line.find('|', p1 + 1);
-  if (p2 == std::string::npos) return false;
-  size_t len = 0;
-  uint64_t checksum = 0;
-  try {
-    len = static_cast<size_t>(std::stoull(line.substr(0, p1)));
-    checksum = std::stoull(line.substr(p1 + 1, p2 - p1 - 1));
-  } catch (...) {
-    return false;
-  }
-  std::string data = line.substr(p2 + 1);
-  if (data.size() != len) return false;
-  if (fnv1a(data) != checksum) return false;
-  *payload = std::move(data);
+// Returned payload borrows the line until the next read. Pending transactions
+// retain their own copy. Keep the v1 length and full FNV-1a check unchanged.
+bool parse_frame_line(std::string_view line, std::string_view* payload) {
+  const char* end = line.data() + line.size();
+  uint64_t len = 0, checksum = 0;
+  const auto a = std::from_chars(line.data(), end, len);
+  if (a.ec != std::errc{} || a.ptr == end || *a.ptr != '|') return false;
+  const auto b = std::from_chars(a.ptr + 1, end, checksum);
+  if (b.ec != std::errc{} || b.ptr == end || *b.ptr != '|') return false;
+  const std::string_view data(b.ptr + 1, static_cast<size_t>(end - (b.ptr + 1)));
+  if (data.size() != len || fnv1a(data) != checksum) return false;
+  *payload = data;
   return true;
 }
 
@@ -999,44 +1006,44 @@ struct GrapheneDB::Impl {
            serialize_metadata(e.metadata);
   }
 
-  Status apply_payload(const std::string& payload, bool from_replay, std::unordered_map<uint64_t, std::vector<std::string>>* pending = nullptr, std::unordered_set<uint64_t>* committed = nullptr) {
-    (void)from_replay;
-    auto p = split_tab(payload);
-    if (p.empty()) return Status::error(ErrorCode::DataCorrupt, "empty payload");
-    const auto& op = p[0];
+  using Pending = std::unordered_map<uint64_t, std::vector<std::string>>;
+
+  Status apply_payload(std::string_view payload, Pending* pending = nullptr) {
     try {
-      if (op == "BEGIN") {
-        if (p.size() != 2 || !pending) return Status::error(ErrorCode::WalCorrupt, "bad BEGIN");
-        uint64_t t = std::stoull(p[1]);
-        (*pending)[t] = {};
-        return Status::ok();
-      }
-      if (op == "COMMIT") {
-        if (p.size() != 2 || !pending || !committed) return Status::error(ErrorCode::WalCorrupt, "bad COMMIT");
-        uint64_t t = std::stoull(p[1]);
-        auto it = pending->find(t);
-        if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "commit without begin");
-        for (const auto& rec : it->second) {
-          auto st = apply_payload(rec, true, nullptr, nullptr);
-          if (!st) return st;
+      if (pending) {
+        // Inspect just the envelope. Only committed records need field decoding.
+        const auto first = payload.find('\t');
+        if (first == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "transactional record missing txid");
+        const auto second = payload.find('\t', first + 1);
+        const auto op = payload.substr(0, first);
+        const uint64_t t = std::stoull(std::string(payload.substr(first + 1, second - first - 1)));
+        if (op == "BEGIN" || op == "COMMIT") {
+          if (second != std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transaction boundary");
+          if (op == "BEGIN") {
+            (*pending)[t].clear();
+            return Status::ok();
+          }
+          auto it = pending->find(t);
+          if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "commit without begin");
+          for (const auto& rec : it->second) {
+            auto st = apply_payload(rec);
+            if (!st) return st;
+          }
+          pending->erase(it);
+          return Status::ok();
         }
-        committed->insert(t);
-        pending->erase(it);
-        return Status::ok();
-      }
-      if (pending && op != "BEGIN" && op != "COMMIT") {
-        if (p.size() < 2) return Status::error(ErrorCode::WalCorrupt, "transactional record missing txid");
-        uint64_t t = std::stoull(p[1]);
         auto it = pending->find(t);
         if (it == pending->end()) return Status::error(ErrorCode::TransactionIncomplete, "record without begin");
-        std::string without_tx;
-        auto first_tab = payload.find('\t');
-        auto second_tab = payload.find('\t', first_tab + 1);
-        if (second_tab == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transactional record");
-        without_tx = payload.substr(0, first_tab) + payload.substr(second_tab);
-        it->second.push_back(without_tx);
+        if (second == std::string::npos) return Status::error(ErrorCode::WalCorrupt, "bad transactional record");
+        auto& record = it->second.emplace_back();
+        record.reserve(first + payload.size() - second);
+        record.append(op).append(payload.substr(second));
         return Status::ok();
       }
+      auto p = split_tab(payload);
+      const auto& op = p.front();
+      if (op == "BEGIN" || op == "COMMIT")
+        return Status::error(ErrorCode::WalCorrupt, "unexpected transaction boundary");
       if (op == "PUT_NODE" || op == "DATA_NODE") {
         if (p.size() != 12 && p.size() != 14) return Status::error(ErrorCode::DataCorrupt, "bad node record field count");
         Node n;
@@ -1049,7 +1056,7 @@ struct GrapheneDB::Impl {
         n.symptom = p[7] == "1";
         n.impact = p[8] == "1";
         if (!hex_decode(p[9], &n.content)) return Status::error(ErrorCode::DataCorrupt, "bad content encoding");
-        if (!parse_vector(p[10], &n.vector)) return Status::error(ErrorCode::DataCorrupt, "bad vector encoding");
+        if (!parse_vector(p[10], opt.dimension, &n.vector)) return Status::error(ErrorCode::DataCorrupt, "bad vector encoding");
         size_t metadata_field = 11;
         if (p.size() == 14) {
           if (!parse_lattice(p[11], &n.lattice)) return Status::error(ErrorCode::DataCorrupt, "bad lattice encoding");
@@ -1106,38 +1113,39 @@ struct GrapheneDB::Impl {
     if (!fs::exists(path)) return Status::ok();
     std::ifstream in(path, std::ios::binary);
     if (!in) return Status::error(ErrorCode::IoError, "cannot read " + path.string());
-    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::unordered_map<uint64_t, std::vector<std::string>> pending;
-    std::unordered_set<uint64_t> committed;
-    size_t offset = 0;
-    size_t last_valid_offset = 0;
-    while (offset < bytes.size()) {
-      const size_t newline = bytes.find('\n', offset);
-      const bool terminated = newline != std::string::npos;
-      const size_t end = terminated ? newline : bytes.size();
-      const bool final_fragment = !terminated;
-      std::string line = bytes.substr(offset, end - offset);
-      offset = terminated ? newline + 1 : bytes.size();
+    std::error_code ec;
+    const auto size = fs::file_size(path, ec);
+    if (ec) return Status::error(ErrorCode::IoError, "cannot stat " + path.string());
+    Pending pending;
+    uintmax_t offset = 0, last_valid_offset = 0;
+    std::string line;
+    while (offset < size) {
+      if (!std::getline(in, line) || in.bad())
+        return Status::error(ErrorCode::IoError, "cannot read frame from " + path.string());
+      const bool terminated = !in.eof();
+      offset += line.size() + (terminated ? 1 : 0);
+      // Never repair a short read as a torn tail. Count bytes before stripping CR.
+      if (offset > size || (!terminated && offset != size))
+        return Status::error(ErrorCode::IoError, "unexpected file length for " + path.string());
       // Checkpoint/data files written through a Windows text stream use CRLF;
       // the frame format itself defines the terminator, not a payload byte.
       if (terminated && !line.empty() && line.back() == '\r') line.pop_back();
       if (line.empty()) continue;
-      if (stop_on_bad_frame && final_fragment) {
-        std::error_code ec;
+      if (stop_on_bad_frame && !terminated) {
+        in.close();
         fs::resize_file(path, last_valid_offset, ec);
         if (ec) return Status::error(ErrorCode::IoError, "cannot truncate torn WAL tail: " + ec.message());
         auto flush_status = platform::flush_path(path);
         if (!flush_status) return Status::error(flush_status.code, "cannot flush repaired WAL: " + flush_status.message);
         break;
       }
-      std::string payload;
+      std::string_view payload;
       if (!parse_frame_line(line, &payload)) {
         return Status::error(
           transactional ? ErrorCode::WalCorrupt : ErrorCode::DataCorrupt,
           "corrupt complete frame in " + path.string());
       }
-      Status st = transactional ? apply_payload(payload, true, &pending, &committed)
-                                : apply_payload(payload, true, nullptr, nullptr);
+      Status st = apply_payload(payload, transactional ? &pending : nullptr);
       if (!st) return st;
       last_valid_offset = offset;
     }
@@ -2758,7 +2766,7 @@ Status GrapheneDB::validate(std::string* report) const {
       size_t cell_count = 0;
       while (std::getline(lin, line)) {
         if (line.empty()) continue;
-        std::string payload;
+        std::string_view payload;
         if (!parse_frame_line(line, &payload)) { ok = false; os << "FAIL physical lattice corrupt frame\n"; break; }
         if (payload.rfind("CELL\t", 0) == 0) ++cell_count;
       }
