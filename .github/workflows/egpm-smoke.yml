@@ -1,0 +1,27 @@
+name: EGPM offline smoke
+on:
+  pull_request:
+    paths:
+      - 'benchmarks/egpm01/**'
+      - '.github/workflows/egpm*.yml'
+      - 'evaluation/transfer/**'
+      - 'CMakeLists.txt'
+      - 'src/**'
+      - 'include/graphene/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the research adapters
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_EGPM=ON -DGRAPHENEDB_BUILD_TESTS=ON
+          cmake --build build --target egpm_dense_native egpm_graph_native -j2
+      - name: Check both protocols without downloading models or data
+        run: |
+          python3 evaluation/transfer/score.py --self-test
+          ctest --test-dir build -L egpm --no-tests=error --output-on-failure

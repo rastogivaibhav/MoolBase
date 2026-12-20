@@ -21,10 +21,15 @@ int main(int argc,char**argv){
   std::set<unsigned> seen;
   for(unsigned i=0;i<m;i++){unsigned from,to,stage,eid;char sign;
    if(!(in>>from>>to>>stage>>sign>>eid)||from>=n||to>=n||from==to||stage>=hops||(sign!='S'&&sign!='R')||!seen.insert(eid).second)throw std::runtime_error("bad edge");
-   EdgeInput x;x.from=ids[from];x.to=ids[to];x.origin=EdgeOrigin::Discovered;x.role=sign=='S'?EdgeRole::Supports:EdgeRole::Contradicts;
+   EdgeInput x;x.from=ids[from];x.to=ids[to];x.origin=EdgeOrigin::Inferred;x.role=sign=='S'?EdgeRole::Supports:EdgeRole::Contradicts;
    x.metadata={{"egpm_stage",std::to_string(stage)},{"egpm_evidence",std::to_string(eid)},{"source_id","span-"+std::to_string(eid)}};check(db.put_edge(x));
   }
-  auto snap=db.snapshot();std::vector<unsigned> path;std::set<uint32_t> visited{ids[start]};unsigned count=0;
+  const auto snap=db.snapshot();
+  check(db.close());
+  check(db.open(argv[1],opts));
+  if(db.snapshot()!=snap || db.node_count()!=n || db.edge_count()!=m)
+    throw std::runtime_error("native graph changed after reopen");
+  std::vector<unsigned> path;std::set<uint32_t> visited{ids[start]};unsigned count=0;
   std::function<void(uint32_t,unsigned,bool,bool)> dfs=[&](uint32_t u,unsigned stage,bool refuted,bool contested){
     if(stage==hops){if(++count>10000)throw std::runtime_error("path limit");std::cout<<reverse.at(u)<<" "<<(contested?"contested":refuted?"refuted_chain":"supported");for(auto e:path)std::cout<<" "<<e;std::cout<<"\n";return;}
     auto edges=db.outgoing_edges(u,snap);std::map<uint32_t,unsigned> signs;

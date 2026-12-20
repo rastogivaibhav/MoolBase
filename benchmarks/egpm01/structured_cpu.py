@@ -5,14 +5,13 @@ import argparse,ast,asyncio,json,re,sys,time,types,runpy
 from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM,AutoTokenizer
-from huggingface_hub import model_info
 from native_retrieval import prepare,bm25
 from hybrid_gate import fused_ranks,native_gate,validate_candidate
 from cpu_memo import norm
 MEM="Glow-AI/QWEN2.5-1.5b_instruct-MSQ1000_step1-5_with_N_neg_batchsize256_best_epoch"
 EM="Qwen/Qwen2.5-3B-Instruct"
 def load(name,revision=None):
-    revision=revision or model_info(name).sha
+    revision=revision or {MEM:"48bc49c6d0dd992fa22d96de14b99c11351d6392", EM:"aa8e72537993ba99e69dfaafa59ed015b17504d1"}[name]
     t=AutoTokenizer.from_pretrained(name,revision=revision)
     m=AutoModelForCausalLM.from_pretrained(name,revision=revision,torch_dtype=torch.bfloat16).eval()
     return t,m,revision

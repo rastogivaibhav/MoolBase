@@ -1,11 +1,6 @@
 name: EGPM-02 CPU fair retrieval and small MeMo
 on:
-  pull_request:
-    paths:
-      - 'benchmarks/egpm01/dense_*'
-      - 'benchmarks/egpm01/cpu_memo.py'
-      - '.github/workflows/egpm02-cpu.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:

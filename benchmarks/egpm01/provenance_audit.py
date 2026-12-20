@@ -1,5 +1,10 @@
 """Fail-closed audit of EGPM06+ graph records against an independently supplied corpus."""
-import hashlib,re
+import hashlib, math, re
+
+def valid_scores(scores):
+    return (isinstance(scores, dict) and set(scores)=={'entailment','contradiction','neutral'}
+            and all(type(v) in (float,int) and 0<=v<=1 for v in scores.values())
+            and math.isclose(sum(scores.values()), 1, abs_tol=1e-5))
 
 def norm(s):return ' '.join(re.findall(r'\w+',s.casefold()))
 def sha(s):return hashlib.sha256(s.encode()).hexdigest()
@@ -15,6 +20,10 @@ def audit_arm(arm,plan,corpus):
     for i,e in enumerate(entries):
         try:
             sid=e['span'];stage=e['stage'];subject=e['subject'];surface=e['surface'];target=e['object'];v=e['verdict'];p=e['probabilities'];t=spans[sid]['text']
+            require(valid_scores(p),f'bad probabilities {i}')
+            if norm(surface)!=norm(subject):
+                require(valid_scores(e['alias_probabilities']),f'bad alias probabilities {i}')
+            require(v==('support' if p['entailment']>=.8 else 'refute' if p['contradiction']>=.8 else 'unresolved'),f'inconsistent verdict {i}')
             require(type(stage)==int and 0<=stage<len(relations) and e['claim']==surface+' '+relations[stage]+' '+target+'.',f'bad claim {i}')
             require(all(norm(x) and ' '+norm(x)+' ' in ' '+norm(t)+' ' for x in (surface,target)),f'unsupported endpoint {i}')
             require(norm(surface)==norm(subject) or (' '+norm(subject)+' ' in ' '+norm(t)+' ' and e['alias_probabilities']['entailment']>=.8),f'bad alias {i}')
@@ -28,6 +37,8 @@ def audit_arm(arm,plan,corpus):
             require(ok,f'bad edge {e}')
             if ok:valid[i]=e
         except (KeyError,TypeError,ValueError,IndexError):errors.append(f'malformed edge {e}')
+    require(set(valid)=={i for i,e in enumerate(entries) if e['verdict'] in ('support','refute')},
+            'verified verdict omitted from graph')
     accepted=0
     for path in paths:
         try:

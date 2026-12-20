@@ -1,9 +1,6 @@
 name: EGPM-10 annotated real-document native diagnostic
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/egpm10-native-oracle.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:

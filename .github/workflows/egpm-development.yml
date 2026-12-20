@@ -1,0 +1,69 @@
+name: EGPM development replay
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Development stage (may download models and use substantial compute)
+        type: choice
+        required: true
+        options:
+          - egpm01
+          - egpm02
+          - egpm03
+          - egpm04
+          - egpm05
+          - egpm06
+          - egpm07
+          - egpm08
+          - egpm09
+          - egpm10
+          - egpm11
+          - egpm12
+          - egpm13
+          - egpm14
+permissions:
+  contents: read
+  actions: read
+jobs:
+  egpm01:
+    if: inputs.stage == 'egpm01'
+    uses: ./.github/workflows/egpm01-native.yml
+  egpm02:
+    if: inputs.stage == 'egpm02'
+    uses: ./.github/workflows/egpm02-cpu.yml
+  egpm03:
+    if: inputs.stage == 'egpm03'
+    uses: ./.github/workflows/egpm03.yml
+  egpm04:
+    if: inputs.stage == 'egpm04'
+    uses: ./.github/workflows/egpm04.yml
+  egpm05:
+    if: inputs.stage == 'egpm05'
+    uses: ./.github/workflows/egpm05.yml
+  egpm06:
+    if: inputs.stage == 'egpm06'
+    uses: ./.github/workflows/egpm06.yml
+  egpm07:
+    if: inputs.stage == 'egpm07'
+    uses: ./.github/workflows/egpm07.yml
+  egpm08:
+    if: inputs.stage == 'egpm08'
+    uses: ./.github/workflows/egpm08.yml
+  egpm09:
+    if: inputs.stage == 'egpm09'
+    uses: ./.github/workflows/egpm09-native-api.yml
+  egpm10:
+    if: inputs.stage == 'egpm10'
+    uses: ./.github/workflows/egpm10-native-oracle.yml
+  egpm11:
+    if: inputs.stage == 'egpm11'
+    uses: ./.github/workflows/egpm11-compiler.yml
+  egpm12:
+    if: inputs.stage == 'egpm12'
+    uses: ./.github/workflows/egpm12.yml
+  egpm13:
+    if: inputs.stage == 'egpm13'
+    uses: ./.github/workflows/egpm13.yml
+  egpm14:
+    if: inputs.stage == 'egpm14'
+    uses: ./.github/workflows/egpm14-six-arm.yml

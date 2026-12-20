@@ -1,11 +1,10 @@
 """Independent small NLI model. Threshold fixed before benchmark; neutral is not refutation."""
 import torch
 from transformers import AutoTokenizer,AutoModelForSequenceClassification
-from huggingface_hub import model_info
 MODEL="cross-encoder/nli-deberta-v3-small"
 class Verifier:
     def __init__(self):
-        torch.set_num_threads(2);self.revision=model_info(MODEL).sha
+        torch.set_num_threads(2);self.revision="fa2804872c3b4bd748f38c0185cc85775361e735"
         self.tokenizer=AutoTokenizer.from_pretrained(MODEL,revision=self.revision)
         self.model=AutoModelForSequenceClassification.from_pretrained(MODEL,revision=self.revision).eval()
         self.labels={int(i):str(v).lower() for i,v in self.model.config.id2label.items()}

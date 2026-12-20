@@ -20,6 +20,11 @@ def load(url):
             time.sleep(2**i)
 def prepare(n):
     manifest,mhash=load(MANIFEST)
+    if mhash!="0508c3dac842757eb7cd3249b3c1e64b214f6f6a93441945dc4c9e95037c9dfa":
+        raise ValueError("MeMo manifest hash mismatch")
+    dataset_revision="3ac762478df3609852f18dd33652a16820660a5e"
+    metadata,_=load("https://huggingface.co/api/datasets/"+DATASET)
+    if metadata["sha"]!=dataset_revision:raise ValueError("dataset revision changed")
     rows=[]; hashes={}; offset=0
     while offset<n:
         url=ROWS+urllib.parse.urlencode(dict(dataset=DATASET,config="default",split="validation",offset=offset,length=min(100 if n>40 else 20,n-offset)))
@@ -38,7 +43,7 @@ def prepare(n):
                 corpus[did]=p["title"]+" "+p["paragraph_text"]
         if not gold[qid] or not set(manifest[qid]).issubset(corpus): raise ValueError("incomplete selected corpus")
     if not selected: raise ValueError("no MeMo IDs matched")
-    return selected,corpus,gold,dict(manifest_sha256=mhash,rows_sha256=hashes,source_rows=len(rows),manifest_size=len(manifest))
+    return selected,corpus,gold,dict(dataset_revision=dataset_revision,manifest_sha256=mhash,rows_sha256=hashes,source_rows=len(rows),manifest_size=len(manifest))
 def bm25(corpus):
     counts={d:Counter(tokens(s)) for d,s in corpus.items()}; df=Counter(t for c in counts.values() for t in c)
     sizes={d:sum(c.values()) for d,c in counts.items()};avg=sum(sizes.values())/len(sizes)

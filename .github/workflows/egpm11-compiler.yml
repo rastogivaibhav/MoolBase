@@ -1,10 +1,6 @@
 name: EGPM-11 atomic admission regression
 on:
-  pull_request:
-    paths:
-      - 'benchmarks/egpm01/evidence_compiler11.py'
-      - '.github/workflows/egpm11-compiler.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:

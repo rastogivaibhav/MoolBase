@@ -1,11 +1,6 @@
 name: EGPM-03 full retrieval and native QA
 on:
-  pull_request:
-    paths:
-      - 'benchmarks/egpm01/structured_cpu.py'
-      - 'benchmarks/egpm01/dense_eval.py'
-      - '.github/workflows/egpm03.yml'
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
