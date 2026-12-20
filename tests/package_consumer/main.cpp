@@ -1,5 +1,8 @@
 #include "graphene/dialectic.hpp"
 #include "graphene/hyperedge.hpp"
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+#include "graphene/model_world.hpp"
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -72,6 +75,39 @@ int main() {
   require(db.validate(), "validate");
   require(db.close(), "close");
 
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  // Exercise the installed cognitive library, not a source-tree test binary.
+  fs::remove_all(dir);
+  DBOptions cognitive_opt;
+  cognitive_opt.dimension = 3;
+  require(db.open(dir, cognitive_opt), "open cognitive database");
+  ModelWorldScheduler scheduler;
+  FiberBundleBuilder fibers;
+  uint32_t witness = 0;
+  require(scheduler.add_cognitive_seed(db, {"alpha","p",{"x","x"}}, "package", &witness), "seed");
+  require(scheduler.add_cognitive_seed(db, {"alpha","r",{"p","y"}}, "package"), "seed");
+  require(scheduler.add_cognitive_seed(db, {"beta","p",{"x","x"}}, "package"), "seed");
+  require(scheduler.add_cognitive_seed(db, {"beta","r",{"p","y"}}, "package"), "seed");
+  CognitiveReport learning;
+  require(scheduler.run_cognitive(db, {}, &learning), "learn");
+  if (!learning.quiescent || learning.added != 2 || learning.abstractions_added != 1) return 4;
+  require(db.close(), "close cognitive database");
+  require(db.open(dir, cognitive_opt), "reopen cognitive database");
+  CognitiveSkillSelection selected;
+  require(fibers.select_cognitive_skill(db, "beta", "r", {"x","y"}, 128, &selected), "select");
+  if (selected.state != CognitiveSkillSelectionState::Available || !selected.request) return 5;
+  uint32_t grant = 0;
+  require(scheduler.grant_cognitive_skill(db, "installed-consumer", *selected.request, &grant), "grant");
+  CognitiveSharedResult skill;
+  require(fibers.execute_shared_skill(db, "installed-consumer", grant, {{{"x",3},{"y",4}}}, &skill), "execute");
+  if (skill.skill.values != std::vector<int64_t>{36}) return 6;
+  if (fibers.execute_shared_skill(db, "unknown", grant, {{{"x",3},{"y",4}}}, &skill)) return 7;
+  require(db.delete_node(witness), "retire witness");
+  if (fibers.execute_shared_skill(db, "installed-consumer", grant, {{{"x",3},{"y",4}}}, &skill)) return 8;
+  require(db.close(), "close cognitive database");
+  fs::remove_all(dir);
+  std::cout << "graphenedb_cognitive_package_consumer_passed=true\n";
+#endif
   std::cout << "graphenedb_package_consumer_passed=true\n";
   return 0;
 }

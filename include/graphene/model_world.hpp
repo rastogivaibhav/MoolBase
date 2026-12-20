@@ -100,6 +100,22 @@ struct ModelWorldSchedulerReport {
 class ModelWorldScheduler {
  public:
   ModelWorldSchedulerReport run(const ModelWorld& world, size_t max_findings = 256) const;
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+
+  // Opt-in research methods for trusted typed knowledge. Conditional writes
+  // fail with LockBusy if the snapshot changes; retry after contention.
+  // Callers must not race open/close or write raw cognition metadata.
+  Status add_cognitive_seed(GrapheneDB& db, CognitiveSpec spec, std::string domain,
+      uint32_t* out_id = nullptr) const;
+  // Trusted host only. Retire the returned grant node to revoke sharing.
+  Status grant_cognitive_skill(GrapheneDB& db, const std::string& principal,
+      const CognitiveSkillRequest& skill, uint32_t* grant_id) const;
+  // Import a model-proposed conditional product only after exact verification.
+  Status import_teacher_procedure(GrapheneDB& db, const TeacherProcedure& proposal,
+      size_t max_steps, TeacherProcedureReport* report) const;
+  Status run_cognitive(GrapheneDB& db, const CognitiveOptions& options,
+      CognitiveReport* report) const;
+#endif
 };
 
 }  // namespace graphene
