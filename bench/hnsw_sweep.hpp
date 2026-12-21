@@ -121,6 +121,13 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
   }
   if (db.node_count() != n) throw std::runtime_error("wrong live count");
   std::cout << "found " << found << std::endl;
+  for (int q = 0; q < queries; ++q) {
+    auto hits = db.vector_search(probes[q + 5], k);
+    if (hits.size() != k) throw std::runtime_error("short updated search");
+    std::cout << "after";
+    for (auto hit : hits) std::cout << ' ' << hit.node_id;
+    std::cout << '\n';
+  }
   check(db.close());
   return 0;
 }

@@ -104,7 +104,9 @@ private:
     base->hnsw.efConstruction = kEfConstruction;
     base->hnsw.efSearch = kEfSearch;
 
-    auto idmap = std::make_unique<faiss::IndexIDMap2>(base.release());
+    auto idmap = std::make_unique<faiss::IndexIDMap2>(base.get());
+    idmap->own_fields = true;
+    base.release();  // Transfer only after the wrapper constructed successfully.
     if (!raw_.empty()) {
       std::vector<float> vectors;
       std::vector<faiss::idx_t> ids;
