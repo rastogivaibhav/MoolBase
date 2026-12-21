@@ -319,6 +319,9 @@ private:
 
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
+  // Shared by the two background workers only. Never wait for this
+  // permit under mu_ or hold it while publishing a graph.
+  mutable std::mutex build_permit_;
   std::condition_variable_any wake_, drained_;
   std::jthread worker_, compactor_;  // Join before shared state is destroyed.
 
@@ -396,24 +399,33 @@ private:
     base.release();  // Transfer only after the wrapper constructed successfully.
     // Preserve the original single bulk build on first use. Background work
     // uses smaller batches so close can cancel between FAISS calls.
-    const size_t batch = stop.stop_possible() ? 256 : rows.size();
+    constexpr size_t kSlice = 128;
+    const size_t batch = stop.stop_possible() ? kSlice : rows.size();
     std::vector<float> vectors;
     std::vector<faiss::idx_t> ids;
     vectors.reserve(batch * dim_);
     ids.reserve(batch);
+    // Keep the source segment searchable until the entire graph is ready.
+    // Only one single-threaded background FAISS addition per index runs
+    // at once. Release the permit between slices, including the last one.
+    auto add_slice = [&] {
+      std::unique_lock permit(build_permit_, std::defer_lock);
+      if (stop.stop_possible()) permit.lock();
+      if (stop.stop_requested()) return false;
+      idmap->add_with_ids(static_cast<faiss::idx_t>(ids.size()), vectors.data(), ids.data());
+      return true;
+    };
     for (const auto& [id, row] : rows) {
       auto normalized = unit(*row);
       vectors.insert(vectors.end(), normalized.begin(), normalized.end());
       ids.push_back(id);
       if (ids.size() == batch) {
-        if (stop.stop_requested()) return {};
-        idmap->add_with_ids(ids.size(), vectors.data(), ids.data());
+        if (!add_slice()) return {};
         vectors.clear();
         ids.clear();
       }
     }
-    if (!ids.empty())
-      idmap->add_with_ids(static_cast<faiss::idx_t>(ids.size()), vectors.data(), ids.data());
+    if (!ids.empty() && !add_slice()) return {};
     auto result = std::make_unique<Graph>();
     result->mask.resize((idmap->id_map.size() + 63) / 64);
     result->index = std::move(idmap);

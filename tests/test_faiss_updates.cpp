@@ -50,6 +50,28 @@ static void check_packed_rows() {
   }
 }
 
+static void check_slot_mask() {
+  FaissVectorIndex index(16);
+  std::unordered_set<uint32_t> live;
+  for (uint32_t i = 0; i < 193; ++i) {
+    uint32_t id = 0xffffffffu - i * 1009;
+    Vec v(16, 0);
+    v[i % 16] = 1;
+    live.insert(id);
+    check(bool(index.add(id, v)));
+  }
+  check(index.search(Vec(16, 1), 5).size() == 5);
+  for (uint32_t i : {0u, 63u, 64u, 127u, 128u, 192u}) {
+    uint32_t id = 0xffffffffu - i * 1009;
+    check(bool(index.remove(id)));
+    check(bool(index.remove(id)));
+    live.erase(id);
+  }
+  auto hits = index.search(Vec(16, 1), 193);
+  for (const auto& h : hits) check(live.erase(h.node_id) == 1);
+  check(live.empty());
+}
+
 static void check_buffer() {
   FaissVectorIndex index(32);
   std::mt19937 rng(987);
@@ -97,6 +119,20 @@ static void check_buffer() {
   visible(replacement);
   visible(batch.back());
 #endif
+  // Fill more than both active blocks, then erase and reuse IDs while
+  // the queued flat segments drain. Each commit stays searchable.
+  for (unsigned block = 0; block < 4; ++block) {
+    for (unsigned i = 0; i < batch.size(); ++i) batch[i] = make(10000 + 4096 * block + i);
+    check(bool(index.add_batch(batch)));
+    visible(batch.front());
+    visible(batch.back());
+  }
+  for (unsigned id : {10000u, 14096u, 18192u, 22288u}) {
+    check(bool(index.remove(id)));
+    auto current = make(id);
+    check(bool(index.add(id, current.vector)));
+    visible(current);
+  }
   // A commit larger than the entire buffer must not deadlock or split.
   batch.push_back(make(8193));
   check(bool(index.add_batch(batch)));
@@ -153,6 +189,7 @@ static void check_restart() {
 
 int main() {
   check_restart();
+  check_slot_mask();
   check_packed_rows();
   check_buffer();
   std::mt19937 rng(123);
