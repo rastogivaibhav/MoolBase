@@ -406,7 +406,7 @@ private:
 
   using Publish = std::function<bool(const faiss::IndexIDMap2&)>;
   std::unique_ptr<Graph> build(const Rows& rows, std::stop_token stop = {},
-                               const Publish& publish = {}) const {
+                               const Publish& publish = {}, int thread_limit = 1) const {
     auto base = std::make_unique<faiss::IndexHNSWFlat>(
       static_cast<int>(dim_), kHnswM, faiss::METRIC_INNER_PRODUCT);
     base->hnsw.efConstruction = kEfConstruction;
@@ -418,18 +418,26 @@ private:
     base.release();  // Transfer only after the wrapper constructed successfully.
     // Preserve the original single bulk build on first use. Background work
     // uses smaller batches so close can cancel between FAISS calls.
-    constexpr size_t kSlice = 128;
+    constexpr size_t kSlice = 256;
     const size_t batch = stop.stop_possible() ? kSlice : rows.size();
     std::vector<float> vectors;
     std::vector<faiss::idx_t> ids;
     vectors.reserve(batch * dim_);
     ids.reserve(batch);
     auto add_slice = [&] {
-      if (stop.stop_possible() && !publish) {
+      if (stop.stop_possible()) {
         // A running compaction can yield between slices. At the graph
         // limit compaction must make progress before the next flush.
         std::unique_lock lock(mu_);
-        if (!wake_.wait(lock, stop, [this] { return !prefer_flush(); })) return false;
+        if (!publish && !wake_.wait(lock, stop, [this] { return !prefer_flush(); })) return false;
+#ifdef _OPENMP
+        // Only change the background worker's own OpenMP settings.
+        const auto used = pending_rows();
+        const int target = used >= capacity() * 2 / 3 ? 3 : used >= capacity() / 3 ? 2 : 1;
+        omp_set_num_threads(std::min(thread_limit, target));
+#else
+        (void)thread_limit;
+#endif
       }
       std::unique_lock permit(build_permit_, std::defer_lock);
       if (stop.stop_possible()) permit.lock();
@@ -516,7 +524,9 @@ private:
   }
 
   void integrate(std::stop_token stop, bool compact) {
+    int thread_limit = 1;
 #ifdef _OPENMP
+    thread_limit = std::min(omp_get_max_threads(), std::max(1, omp_get_num_procs() - 1));
     omp_set_num_threads(1);
 #endif
     std::unique_lock lock(mu_);
@@ -613,7 +623,7 @@ private:
             return true;
           };
         }
-        auto next = build(snapshot, stop, publish);
+        auto next = build(snapshot, stop, publish, thread_limit);
         lock.lock();
         if (stop.stop_requested() || closing_) return;
         if (!compact) building_ = false;
