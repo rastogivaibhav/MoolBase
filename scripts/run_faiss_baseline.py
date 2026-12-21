@@ -32,6 +32,16 @@ def measure(exe, engine, spec, parent):
         return rows, int(stats.read_text())
 
 
+def summarize(rows, peak, truth):
+    times = sorted(row[0] / 1e6 for row in rows)
+    if len(rows) != len(truth) or not times or times[0] <= 0:
+        raise ValueError("invalid timing or query count")
+    hits = [len(set(a[1:]).intersection(b[1:])) for a, b in zip(rows, truth)]
+    metrics = {f"p{p}_ms": times[(len(times) - 1) * p // 100] for p in (50, 95, 99)}
+    return dict(metrics, qps=1000 / statistics.mean(times), peak_kib=peak,
+                recall_at_10=sum(hits) / (10 * len(hits)), worst_recall=min(hits) / 10)
+
+
 def adapter(exe, parent):
     request = json.load(sys.stdin)
     spec = request["input"]
@@ -40,13 +50,7 @@ def adapter(exe, parent):
     for engine in spec["order"]:
         print(request["id"], engine, flush=True, file=sys.stderr)
         rows, peak = measure(exe, engine, spec, parent)
-        times = sorted(row[0] / 1e6 for row in rows)
-        if times[0] <= 0:
-            raise ValueError("invalid timing")
-        hits = [len(set(a[1:]).intersection(b[1:])) for a, b in zip(rows, truth)]
-        metrics = {f"p{p}_ms": times[(len(times) - 1) * p // 100] for p in (50, 95, 99)}
-        pair[engine] = dict(metrics, qps=1000 / statistics.mean(times), peak_kib=peak,
-                            recall_at_10=sum(hits) / (10 * len(hits)), worst_recall=min(hits) / 10)
+        pair[engine] = summarize(rows, peak, truth)
     receipt = dict(provider="local", requested_model="exact-cosine", model="exact-cosine", **spec)
     print(json.dumps(dict(id=request["id"], system=request["system"], status="ok",
                           result=pair, receipt=receipt)))
@@ -63,28 +67,36 @@ def main():
     if args.adapter:
         adapter(exe, root)
         return
+    run_pairs(exe, root, args.smoke, "faiss", Path(__file__).resolve())
+
+
+def run_pairs(exe, root, smoke, competitor, driver, extra=()):
     root.mkdir(parents=True, exist_ok=True)
     tasks = root / "tasks.jsonl"
-    engines = ["faiss", "moolbase"]
-    repeats, count = (1, 1000) if args.smoke else (5, 100000)
-    queries = 10 if args.smoke else 200
+    engines = [competitor, "moolbase"]
+    repeats, count = (1, 1000) if smoke else (5, 100000)
+    queries = 10 if smoke else 200
     cases = [dict(id=f"pair-{i}", input=dict(order=engines[::(-1 if i % 2 else 1)],
                                            count=count, queries=queries, offset=i * queries)) for i in range(repeats)]
     data = "".join(json.dumps(case) + "\n" for case in cases)
     if tasks.exists() and tasks.read_text() != data:
         raise ValueError("different workload, use a new directory")
     tasks.write_text(data)
-    revision = hashlib.sha256(exe.read_bytes() + Path(__file__).read_bytes()
-                              + SHARDS.read_bytes()).hexdigest()
+    digest = hashlib.sha256(exe.read_bytes() + Path(__file__).read_bytes() + SHARDS.read_bytes())
+    if driver != Path(__file__).resolve():
+        digest.update(driver.read_bytes())
+    for path in extra:
+        digest.update(path.read_bytes())
+    revision = digest.hexdigest()
     base = [sys.executable, SHARDS]
     common = ["--tasks", tasks, "--directory", root, "--count", str(repeats),
-              "--system", "faiss-moolbase", "--revision", revision]
+              "--system", competitor + "-moolbase", "--revision", revision]
     subprocess.run(base + ["run", *common, "--timeout", "1800", "--adapter",
-                           sys.executable, Path(__file__).resolve(), exe, root, "--adapter"], check=True)
+                           sys.executable, driver, exe, root, *extra, "--adapter"], check=True)
     subprocess.run(base + ["merge", *common], check=True)
     rows = json.loads((root / "merged.json").read_bytes())["rows"]
     print(platform.platform())
-    for engine in engines:
+    for engine in rows[0]["result"]:
         runs = [row["result"][engine] for row in rows]
         for key in runs[0]:
             print(engine, key, statistics.median(r[key] for r in runs))
