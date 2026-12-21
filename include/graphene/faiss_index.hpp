@@ -338,7 +338,8 @@ private:
   // Shared by the two background workers only. Never wait for this
   // permit under mu_ or hold it while publishing a graph.
   mutable std::mutex build_permit_;
-  std::condition_variable_any wake_, drained_;
+  mutable std::condition_variable_any wake_;
+  std::condition_variable_any drained_;
   std::jthread worker_, compactor_;  // Join before shared state is destroyed.
 
   static bool better(const SearchResult& a, const SearchResult& b) {
@@ -424,6 +425,12 @@ private:
     vectors.reserve(batch * dim_);
     ids.reserve(batch);
     auto add_slice = [&] {
+      if (stop.stop_possible() && !publish) {
+        // A running compaction can yield between slices. At the graph
+        // limit compaction must make progress before the next flush.
+        std::unique_lock lock(mu_);
+        if (!wake_.wait(lock, stop, [this] { return !prefer_flush(); })) return false;
+      }
       std::unique_lock permit(build_permit_, std::defer_lock);
       if (stop.stop_possible()) permit.lock();
       if (stop.stop_requested()) return false;
@@ -453,6 +460,10 @@ private:
     size_t retired = 0;
     for (const auto& g : graphs_) retired += g->retired;
     return retired >= std::max<size_t>(256, raw_.size() / 8);
+  }
+
+  bool prefer_flush() const {
+    return graphs_.size() < kMaxGraphs && pending_rows() >= capacity() / 3;
   }
 
   bool needs_compaction() const {
@@ -510,7 +521,7 @@ private:
 #endif
     std::unique_lock lock(mu_);
     auto ready = [&] {
-      if (compact) return needs_compaction();
+      if (compact) return needs_compaction() && !prefer_flush();
       return can_flush() && graphs_.size() < kMaxGraphs;
     };
     while (wake_.wait(lock, stop, ready)) {
@@ -549,7 +560,17 @@ private:
             }
           }
         } else {
-          for (auto id : pending_.front().ids) snapshot.emplace(id, raw_.at(id));
+          // Amortize graph slots during bursts. Coalescing changes neither
+          // the pending capacity nor the 256-row publication interval.
+          const size_t limit = prefer_flush() ? 4 * kMaxBuffered : kMaxBuffered;
+          snapshot.reserve(std::min(limit, pending_rows()));
+          for (const auto& block : pending_) {
+            for (auto id : block.ids) {
+              snapshot.emplace(id, raw_.at(id));
+              if (snapshot.size() == limit) break;
+            }
+            if (snapshot.size() == limit) break;
+          }
           building_ = true;
         }
         lock.unlock();
@@ -570,14 +591,23 @@ private:
               lock.unlock();
               return false;
             }
-            for (auto label : map->id_map) {
-              auto id = static_cast<uint32_t>(label);
+            // Appending to IDMap preserves existing slot numbers. Carry
+            // forward retirements including writes racing the clone.
+            size_t first = 0;
+            if (prefix_) {
+              first = prefix_->index->id_map.size();
+              std::copy(prefix_->mask.begin(), prefix_->mask.end(), next->mask.begin());
+              next->retired = prefix_->retired;
+            }
+            for (size_t i = first; i < map->id_map.size(); ++i) {
+              auto id = static_cast<uint32_t>(map->id_map[i]);
               auto it = raw_.find(id);
               if (it == raw_.end() || it->second != snapshot.at(id)) next->retire(id);
               else erase_pending(id);
             }
             std::erase_if(pending_, [](const Block& b) { return b.empty(); });
             prefix_.swap(next);
+            if (!prefer_flush()) wake_.notify_all();
             drained_.notify_all();
             lock.unlock();
             return true;
