@@ -130,7 +130,7 @@ public:
     if (raw_.empty()) return {};
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.acquired = SearchTrace::Clock::now();
-    benchmark_trace.buffered = buffer_.size();
+    benchmark_trace.buffered = buffer_.size() + frozen_.size();
 #endif
     auto q = unit(query);
     k = std::min(k, raw_.size());
@@ -156,10 +156,12 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.scanned = SearchTrace::Clock::now();
 #endif
-    for (const auto& [id, v] : buffer_)
-      out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+    for (auto* block : {&buffer_, &frozen_}) {
+      for (const auto& [id, v] : *block)
+        out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+    }
     if (out.size() < k) return exact(q, k);
-    if (graphs_.size() > 1 || !buffer_.empty()) {
+    if (graphs_.size() > 1 || !buffer_.empty() || !frozen_.empty()) {
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
       out.resize(k);
     }
@@ -181,7 +183,7 @@ public:
 
   size_t benchmark_buffered() const {
     std::shared_lock lock(mu_);
-    return buffer_.size();
+    return buffer_.size() + frozen_.size();
   }
 #endif
 
@@ -213,7 +215,9 @@ private:
   mutable std::shared_mutex mu_;
   Rows raw_;
   mutable std::vector<std::unique_ptr<Graph>> graphs_;
-  std::unordered_map<uint32_t, std::vector<float>> buffer_;
+  // Both blocks are searchable. Writers fill only the active block and
+  // erase superseded IDs from either one. Each holds at most kMaxBuffered.
+  std::unordered_map<uint32_t, std::vector<float>> buffer_, frozen_;
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
   std::condition_variable_any wake_, drained_;
@@ -345,7 +349,7 @@ private:
   void retire(uint32_t id) {
     for (auto& g : graphs_) g->retire(id);
     buffer_.erase(id);
-
+    frozen_.erase(id);
   }
 
   void invalidate() {
@@ -354,6 +358,7 @@ private:
     ++generation_;
     graphs_.clear();
     buffer_.clear();
+    frozen_.clear();
     drained_.notify_all();
   }
 
@@ -389,11 +394,22 @@ private:
       try {
         Rows snapshot;
         const auto generation = generation_;
-        size_t first = 0, end = 0;
+        size_t count = 0;
         if (compact) {
-          end = graphs_.size();
-          if (!too_many_retired()) first = end - 2;
-          for (size_t i = first; i < end; ++i) {
+          // Reclaim one stale segment or merge just the two smallest.
+          // Re-evaluate debt between jobs instead of rebuilding the corpus.
+          if (too_many_retired()) {
+            auto worst = std::max_element(graphs_.begin(), graphs_.end(), [](auto& a, auto& b) {
+              return a->retired.size() < b->retired.size();
+            });
+            std::iter_swap(graphs_.begin(), worst);
+            count = 1;
+          } else {
+            count = 2;
+            std::partial_sort(graphs_.begin(), graphs_.begin() + count, graphs_.end(),
+                              [](auto& a, auto& b) { return a->live_size() < b->live_size(); });
+          }
+          for (size_t i = 0; i < count; ++i) {
             const auto& g = graphs_[i];
             for (auto label : g->index->id_map) {
               auto id = static_cast<uint32_t>(label);
@@ -401,8 +417,10 @@ private:
             }
           }
         } else {
-          for (const auto& [id, v] : buffer_) snapshot.emplace(id, raw_.at(id));
+          frozen_.swap(buffer_);
+          for (const auto& [id, v] : frozen_) snapshot.emplace(id, raw_.at(id));
           building_ = true;
+          drained_.notify_all();
         }
         lock.unlock();
         auto next = build(snapshot, stop);
@@ -414,14 +432,13 @@ private:
           for (const auto& [id, row] : snapshot) {
             auto it = raw_.find(id);
             if (it == raw_.end() || it->second != row) next->retire(id);
-            else if (!compact) buffer_.erase(id);
           }
           if (compact) {
-            graphs_.erase(graphs_.begin() + first, graphs_.begin() + end);
-            graphs_.insert(graphs_.begin() + first, std::move(next));
+            graphs_.erase(graphs_.begin(), graphs_.begin() + count);
           } else {
-            graphs_.push_back(std::move(next));
+            frozen_.clear();
           }
+          graphs_.push_back(std::move(next));
           schedule();
         }
         drained_.notify_all();

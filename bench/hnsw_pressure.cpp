@@ -30,7 +30,7 @@ int main(){
    assert(h.add_batch(b));
    ms.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
    if(ms.back()>10) std::cout<<"batch="<<ms.size()<<" ms="<<ms.back()<<" room_ms="<<benchmark_wait.count()/1e6<<std::endl;
-   peak=std::max(peak,h.benchmark_buffered());assert(peak<=4096);
+   peak=std::max(peak,h.benchmark_buffered());assert(peak<=8192);
    assert(h.search(b.back().vector,1).at(0).node_id==b.back().id);
  }
  auto ack=Clock::now();
