@@ -1,0 +1,5 @@
+batch=75 ms=250.186 room_ms=248.887
+batch=115 ms=401.919 room_ms=401.803
+batch=155 ms=374.211 room_ms=372.287
+batch=195 ms=358.668 room_ms=357.831
+reads=567 peak=8000 p50=0.356961 p95=2.26877 max=401.919 over10ms=4 ack_s=1.9248 drain_s=0.53465
