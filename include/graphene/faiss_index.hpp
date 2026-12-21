@@ -17,6 +17,10 @@
 
 namespace graphene {
 
+#ifdef GRAPHENEDB_HNSW_SWEEP
+inline thread_local int benchmark_ef_search = 192;
+#endif
+
 class FaissVectorIndex final : public VectorIndex {
 public:
   explicit FaissVectorIndex(uint32_t dim) : dim_(dim) {}
@@ -51,7 +55,14 @@ public:
     auto q = unit(query);
     std::vector<float> distances(k, 0.0f);
     std::vector<faiss::idx_t> labels(k, -1);
-    index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data());
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    faiss::SearchParametersHNSW params;
+    params.efSearch = benchmark_ef_search;
+    if (benchmark_ef_search != kEfSearch)
+      index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data(), &params);
+    else
+#endif
+      index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data());
 
     std::vector<SearchResult> out;
     out.reserve(k);
