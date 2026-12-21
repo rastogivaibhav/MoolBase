@@ -154,14 +154,16 @@ public:
       params.efSearch = benchmark_ef_search;
 #endif
       auto traverse = [&](bool filter) {
-        params.sel = filter && !graph->retired.empty() ? graph.get() : nullptr;
-        graph->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(), labels.data(),
-                             params.sel || params.efSearch != kEfSearch ? &params : nullptr);
+        // A one-query HNSW traversal is serial. Avoid the IDMap OpenMP
+        // translation pass and translate only the returned slots below.
+        params.sel = filter && graph->retired ? graph.get() : nullptr;
+        graph->index->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(),
+                                    labels.data(), params.sel || params.efSearch != kEfSearch ? &params : nullptr);
       };
 #ifdef GRAPHENEDB_HNSW_SWEEP
       // Time a discarded traversal on the same retired graph. Always
       // overwrite its output with a fully filtered search before use.
-      if (benchmark_probe && !graph->retired.empty()) {
+      if (benchmark_probe && graph->retired) {
         const int saved = omp_get_max_threads();
         omp_set_num_threads(benchmark_probe->threads);
         auto start = SearchTrace::Clock::now();
@@ -173,8 +175,9 @@ public:
 #endif
       traverse(true);
       for (size_t i = 0; i < take; ++i) {
-        if (labels[i] < 0 || !graph->is_member(labels[i])) return exact(q, k);
-        out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
+        if (!graph->is_member(labels[i])) return exact(q, k);
+        auto id = graph->index->id_map[static_cast<size_t>(labels[i])];
+        out.push_back({static_cast<uint32_t>(id), static_cast<double>(distances[i])});
       }
     }
 #ifdef GRAPHENEDB_HNSW_SWEEP
@@ -220,14 +223,22 @@ private:
   // generation is visible across the graphs and the exact buffer.
   struct Graph final : faiss::IDSelector {
     std::unique_ptr<faiss::IndexIDMap2> index;
-    std::unordered_set<uint32_t> retired;
+    // Select on local HNSW slots, never on user IDs. Allocate outside
+    // the publication lock during graph construction.
+    std::vector<uint64_t> mask;
+    size_t retired = 0;
 
-    bool is_member(faiss::idx_t id) const override {
-      return !retired.count(static_cast<uint32_t>(id));
+    bool is_member(faiss::idx_t slot) const override {
+      if (slot < 0 || static_cast<size_t>(slot) >= index->id_map.size()) return false;
+      return !(mask[slot / 64] & (uint64_t{1} << (slot % 64)));
     }
-    size_t live_size() const { return index->id_map.size() - retired.size(); }
+    size_t live_size() const { return index->id_map.size() - retired; }
     void retire(uint32_t id) {
-      if (index->rev_map.count(id)) retired.insert(id);
+      auto it = index->rev_map.find(id);
+      if (it == index->rev_map.end() || !is_member(it->second)) return;
+      const auto slot = it->second;
+      mask[slot / 64] |= uint64_t{1} << (slot % 64);
+      ++retired;
     }
   };
 
@@ -386,13 +397,14 @@ private:
     if (!ids.empty())
       idmap->add_with_ids(static_cast<faiss::idx_t>(ids.size()), vectors.data(), ids.data());
     auto result = std::make_unique<Graph>();
+    result->mask.resize((idmap->id_map.size() + 63) / 64);
     result->index = std::move(idmap);
     return result;
   }
 
   bool too_many_retired() const {
     size_t retired = 0;
-    for (const auto& g : graphs_) retired += g->retired.size();
+    for (const auto& g : graphs_) retired += g->retired;
     return retired >= std::max<size_t>(256, raw_.size() / 8);
   }
 
@@ -470,7 +482,7 @@ private:
           // Re-evaluate debt between jobs instead of rebuilding the corpus.
           if (too_many_retired()) {
             auto worst = std::max_element(graphs_.begin(), graphs_.end(), [](auto& a, auto& b) {
-              return a->retired.size() < b->retired.size();
+              return a->retired < b->retired;
             });
             std::iter_swap(graphs_.begin(), worst);
             count = 1;
@@ -481,9 +493,10 @@ private:
           }
           for (size_t i = 0; i < count; ++i) {
             const auto& g = graphs_[i];
-            for (auto label : g->index->id_map) {
-              auto id = static_cast<uint32_t>(label);
-              if (g->is_member(id)) snapshot.emplace(id, raw_.at(id));
+            for (size_t slot = 0; slot < g->index->id_map.size(); ++slot) {
+              if (!g->is_member(static_cast<faiss::idx_t>(slot))) continue;
+              auto id = static_cast<uint32_t>(g->index->id_map[slot]);
+              snapshot.emplace(id, raw_.at(id));
             }
           }
         } else {
