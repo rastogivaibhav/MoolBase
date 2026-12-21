@@ -4,6 +4,7 @@
 
 #ifdef GRAPHENEDB_HAS_FAISS
 
+#include <faiss/IndexFlatCodes.h>
 #include <faiss/IndexHNSW.h>
 #include <faiss/IndexIDMap.h>
 
@@ -193,6 +194,38 @@ private:
     return hits;
   }
 
+  // Reserve before bulk construction so the next write need not copy the
+  // entire flat store and neighbor table. Never change FAISS logical sizes.
+  template<class Buffer>
+  static void reserve_rows(Buffer& buffer, size_t rows, size_t stride) {
+    if constexpr (requires { buffer.reserve(rows); buffer.max_size(); }) {
+      if (stride && rows <= buffer.max_size() / stride) {
+        try {
+          buffer.reserve(rows * stride);
+        } catch (const std::bad_alloc&) {
+          // Optional headroom must not prevent a smaller build from fitting.
+        }
+      }
+    }
+  }
+
+  static void reserve_graph(faiss::IndexHNSWFlat& base, faiss::IndexIDMap2& map, size_t count) {
+    auto* storage = dynamic_cast<faiss::IndexFlatCodes*>(base.storage);
+    if (!storage || !count) return;
+    // At M=32 the expected degree capacity is about 65 slots per row.
+    // Reserve an extra eighth, capped by a 32 MiB vector/link budget.
+    constexpr size_t links = 2 * kHnswM + 2;
+    const size_t row_bytes = storage->code_size + links * sizeof(faiss::HNSW::storage_idx_t);
+    const size_t extra = std::min(count / 8, (size_t{32} << 20) / row_bytes);
+    const size_t capacity = count + extra;
+    reserve_rows(storage->codes, capacity, storage->code_size);
+    reserve_rows(base.hnsw.neighbors, capacity, links);
+    reserve_rows(base.hnsw.levels, capacity, 1);
+    reserve_rows(base.hnsw.offsets, capacity + 1, 1);
+    reserve_rows(map.id_map, capacity, 1);
+    reserve_rows(map.rev_map, capacity, 1);
+  }
+
   std::unique_ptr<Graph> build(const Rows& rows, std::stop_token stop = {}) const {
     auto base = std::make_unique<faiss::IndexHNSWFlat>(
       static_cast<int>(dim_), kHnswM, faiss::METRIC_INNER_PRODUCT);
@@ -200,6 +233,7 @@ private:
     base->hnsw.efSearch = kEfSearch;
 
     auto idmap = std::make_unique<faiss::IndexIDMap2>(base.get());
+    reserve_graph(*base, *idmap, rows.size());
     idmap->own_fields = true;
     base.release();  // Transfer only after the wrapper constructed successfully.
     // Preserve the original single bulk build on first use. Background work
