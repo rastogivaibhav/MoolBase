@@ -55,7 +55,7 @@ int main() {
       std::cout << "batch=" << ms.size() << " ms=" << ms.back()
                 << " room_ms=" << benchmark_wait.count() / 1e6 << std::endl;
     peak = std::max(peak, index.benchmark_buffered());
-    check(peak <= 8192);
+    check(peak <= 6 * 4096);
     check(index.search(b.back().vector, 1).at(0).node_id == b.back().id);
   }
   auto ack = Clock::now();

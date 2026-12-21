@@ -137,12 +137,12 @@ public:
     if (raw_.empty()) return {};
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.acquired = SearchTrace::Clock::now();
-    benchmark_trace.buffered = buffer_.size() + frozen_.size();
+    benchmark_trace.buffered = pending_rows();
 #endif
     auto q = unit(query);
     k = std::min(k, raw_.size());
     std::vector<SearchResult> out;
-    out.reserve(k + buffer_.size() + frozen_.size());
+    out.reserve(k + pending_rows());
     std::vector<float> distances(k);
     std::vector<faiss::idx_t> labels(k);
     for (const auto& graph : graphs_) {
@@ -185,8 +185,9 @@ public:
 #endif
     buffer_.scan(q, out);
     frozen_.scan(q, out);
+    for (const auto& segment : pending_) segment.scan(q, out);
     if (out.size() < k) return exact(q, k);
-    if (graphs_.size() > 1 || !buffer_.empty() || !frozen_.empty()) {
+    if (graphs_.size() > 1 || pending_rows()) {
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
       out.resize(k);
     }
@@ -208,7 +209,7 @@ public:
 
   size_t benchmark_buffered() const {
     std::shared_lock lock(mu_);
-    return buffer_.size() + frozen_.size();
+    return pending_rows();
   }
 #endif
 
@@ -299,6 +300,23 @@ private:
     }
   };
   Block buffer_, frozen_;
+  // A burst may seal up to four additional flat segments. Bound their
+  // logical vector payload to 32 MiB, even for high-dimensional indexes.
+  std::vector<Block> pending_;
+
+  size_t segment_limit() const {
+    const size_t rows = (size_t{32} << 20) / sizeof(float) / std::max<size_t>(1, dim_);
+    return std::min<size_t>(4, rows / kMaxBuffered);
+  }
+
+  size_t pending_rows() const {
+    size_t n = buffer_.size() + frozen_.size();
+    for (const auto& segment : pending_) n += segment.size();
+    return n;
+  }
+
+  bool can_flush() const { return !pending_.empty() || !buffer_.empty(); }
+
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
   std::condition_variable_any wake_, drained_;
@@ -421,8 +439,18 @@ private:
     drained_.wait(lock, [&] {
       if (graphs_.empty()) return true;
       if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
-      return buffer_.size() <= kMaxBuffered - count;
+      return buffer_.size() <= kMaxBuffered - count || pending_.size() < segment_limit();
     });
+    // Hand off the entire active block without copying it or splitting the
+    // incoming batch. The flush worker takes the oldest sealed block first.
+    if (count <= kMaxBuffered && buffer_.size() > kMaxBuffered - count) {
+      try {
+        pending_.emplace_back();
+        std::swap(pending_.back(), buffer_);
+      } catch (const std::bad_alloc&) {
+        invalidate();
+      }
+    }
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_wait = std::chrono::duration_cast<std::chrono::nanoseconds>(SearchTrace::Clock::now() - start);
 #endif
@@ -432,6 +460,9 @@ private:
     for (auto& g : graphs_) g->retire(id);
     buffer_.erase(id);
     frozen_.erase(id);
+    for (auto& segment : pending_) segment.erase(id);
+    if (std::erase_if(pending_, [](const Block& block) { return block.empty(); }))
+      drained_.notify_all();
   }
 
   void invalidate() {
@@ -441,6 +472,7 @@ private:
     graphs_.clear();
     buffer_.clear();
     frozen_.clear();
+    pending_.clear();
     drained_.notify_all();
   }
 
@@ -448,7 +480,7 @@ private:
   // of already published graphs. The flush worker may append while it runs.
   void schedule() {
     if (closing_) return;
-    if (!buffer_.empty() && !worker_.joinable())
+    if (can_flush() && !worker_.joinable())
       worker_ = std::jthread([this](std::stop_token stop) { integrate(stop, false); });
     if (needs_compaction() && !compactor_.joinable())
       compactor_ = std::jthread([this](std::stop_token stop) { integrate(stop, true); });
@@ -462,13 +494,13 @@ private:
     std::unique_lock lock(mu_);
     auto ready = [&] {
       if (compact) return needs_compaction();
-      return !buffer_.empty() && graphs_.size() < kMaxGraphs;
+      return can_flush() && graphs_.size() < kMaxGraphs;
     };
     while (wake_.wait(lock, stop, ready)) {
       if (stop.stop_requested() || closing_) return;
       if (!compact) {
         wake_.wait_for(lock, stop, std::chrono::milliseconds(5), [this] {
-          return buffer_.size() >= 256;
+          return !pending_.empty() || buffer_.size() >= 256;
         });
         if (stop.stop_requested() || closing_) return;
         if (!ready()) continue;
@@ -500,7 +532,12 @@ private:
             }
           }
         } else {
-          std::swap(frozen_, buffer_);
+          if (pending_.empty()) {
+            std::swap(frozen_, buffer_);
+          } else {
+            frozen_ = std::move(pending_.front());
+            pending_.erase(pending_.begin());
+          }
           for (auto id : frozen_.ids) snapshot.emplace(id, raw_.at(id));
           building_ = true;
           drained_.notify_all();
