@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <unordered_map>
 #include <vector>
 
@@ -33,10 +34,11 @@ public:
     raw_[id] = vec;
     // The database serializes mutations. Keep initial load and WAL replay
     // lazy so they still use one bulk construction on the first search.
-    if (fresh && index_ && !dirty_.load(std::memory_order_acquire)) {
+    if (index_ && !dirty_.load(std::memory_order_acquire)) {
       try {
+        if (!fresh) retired_.latest[id] = -1;
         auto v = unit(vec);
-        const faiss::idx_t label = id;
+        const auto label = retired_.new_label(id, index_->ntotal);
         index_->add_with_ids(1, v.data(), &label);
         return Status::ok();
       } catch (const std::exception&) {
@@ -50,7 +52,7 @@ public:
   }
 
   Status remove(uint32_t id) override {
-    if (raw_.erase(id)) dirty_.store(true, std::memory_order_release);
+    if (raw_.erase(id) && index_) retired_.latest[id] = -1;
     return Status::ok();
   }
 
@@ -67,21 +69,23 @@ public:
     if (!index_ || raw_.empty()) return {};
 
     auto q = unit(query);
+    k = std::min(k, raw_.size());
     std::vector<float> distances(k, 0.0f);
     std::vector<faiss::idx_t> labels(k, -1);
-#ifdef GRAPHENEDB_HNSW_SWEEP
     faiss::SearchParametersHNSW params;
+    params.efSearch = kEfSearch;
+#ifdef GRAPHENEDB_HNSW_SWEEP
     params.efSearch = benchmark_ef_search;
-    if (benchmark_ef_search != kEfSearch)
-      index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data(), &params);
-    else
 #endif
-      index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data());
+    if (!retired_.latest.empty()) params.sel = const_cast<LiveLabels*>(&retired_);
+    index_->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data(),
+                   params.sel || params.efSearch != kEfSearch ? &params : nullptr);
 
     std::vector<SearchResult> out;
     out.reserve(k);
     for (size_t i = 0; i < k; ++i) {
-      if (labels[i] < 0) continue;
+      // Heavy deletion can exhaust the traversal before k live hits.
+      if (labels[i] < 0 || !retired_.is_member(labels[i])) return exact(q, k);
       out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
     }
     return out;
@@ -93,6 +97,26 @@ private:
   static constexpr int kHnswM = 32;
   static constexpr int kEfConstruction = 128;
   static constexpr int kEfSearch = 192;
+
+  // FAISS can traverse retired vertices, but cannot return them. IDMap
+  // translates the selector to external labels. Reusing a logical ID
+  // must never make its old vector visible again.
+  struct LiveLabels final : faiss::IDSelector {
+    std::unordered_map<uint32_t, faiss::idx_t> latest;
+
+    bool is_member(faiss::idx_t label) const override {
+      auto it = latest.find(static_cast<uint32_t>(label));
+      return it == latest.end() || it->second == label;
+    }
+
+    faiss::idx_t new_label(uint32_t id, faiss::idx_t slot) {
+      auto it = latest.find(id);
+      if (it == latest.end()) return id;
+      // HNSW storage slots are signed 32-bit. The low 32 bits remain the ID.
+      return it->second = (slot << 32) | id;
+    }
+  };
+  LiveLabels retired_;
 
   uint32_t dim_;
   std::unordered_map<uint32_t, std::vector<float>> raw_;
@@ -110,6 +134,20 @@ private:
       out[i] = static_cast<float>(v[i] / norm);
     }
     return out;
+  }
+
+  std::vector<SearchResult> exact(const std::vector<float>& q, size_t k) const {
+    std::vector<SearchResult> hits;
+    hits.reserve(raw_.size());
+    for (const auto& [id, vec] : raw_) {
+      auto v = unit(vec);
+      hits.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+    }
+    std::partial_sort(hits.begin(), hits.begin() + k, hits.end(), [](const auto& a, const auto& b) {
+      return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
+    });
+    hits.resize(k);
+    return hits;
   }
 
   void rebuild() {
@@ -135,6 +173,7 @@ private:
     }
 
     index_ = std::move(idmap);
+    retired_.latest.clear();
     dirty_.store(false, std::memory_order_release);
   }
 };
