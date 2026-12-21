@@ -35,6 +35,12 @@ struct SearchTrace {
   size_t buffered = 0;
 };
 inline thread_local SearchTrace benchmark_trace;
+struct GraphProbe {
+  int threads;
+  bool filter;
+  std::chrono::nanoseconds elapsed{};
+};
+inline thread_local GraphProbe* benchmark_probe = nullptr;
 inline thread_local std::chrono::nanoseconds benchmark_wait{};
 #endif
 
@@ -147,9 +153,25 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
       params.efSearch = benchmark_ef_search;
 #endif
-      if (!graph->retired.empty()) params.sel = graph.get();
-      graph->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(), labels.data(),
-                           params.sel || params.efSearch != kEfSearch ? &params : nullptr);
+      auto traverse = [&](bool filter) {
+        params.sel = filter && !graph->retired.empty() ? graph.get() : nullptr;
+        graph->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(), labels.data(),
+                             params.sel || params.efSearch != kEfSearch ? &params : nullptr);
+      };
+#ifdef GRAPHENEDB_HNSW_SWEEP
+      // Time a discarded traversal on the same retired graph. Always
+      // overwrite its output with a fully filtered search before use.
+      if (benchmark_probe && !graph->retired.empty()) {
+        const int saved = omp_get_max_threads();
+        omp_set_num_threads(benchmark_probe->threads);
+        auto start = SearchTrace::Clock::now();
+        traverse(benchmark_probe->filter);
+        benchmark_probe->elapsed += std::chrono::duration_cast<std::chrono::nanoseconds>(
+            SearchTrace::Clock::now() - start);
+        omp_set_num_threads(saved);
+      }
+#endif
+      traverse(true);
       for (size_t i = 0; i < take; ++i) {
         if (labels[i] < 0 || !graph->is_member(labels[i])) return exact(q, k);
         out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});

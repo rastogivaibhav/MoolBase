@@ -51,7 +51,12 @@ def qdrant(server, root, n, d):
         def ready():
             deadline = time.monotonic() + 3600
             while True:
-                state = call("GET", path)[0]["result"]
+                try:
+                    state = call("GET", path)[0]["result"]
+                except ConnectionError:
+                    # Only retry a disconnected readiness poll, never a write.
+                    time.sleep(.25)
+                    state = call("GET", path)[0]["result"]
                 if state["status"] == "green" and state["indexed_vectors_count"] >= n:
                     return state
                 if time.monotonic() > deadline or state["status"] == "red":
@@ -155,6 +160,9 @@ def report(root, n, d, exe, server):
                        build_peak_kib=phases["build"][1], update_ms=phases["update"][0] / 1e6,
                        first_after_ms=phases["refresh"][0] / 1e6, refresh_peak_kib=phases["refresh"][1],
                        first_id=phases["refresh"][2], replacements_top1=phases["found"][0])
+        if "profile" in phases:
+            keys = ("one_unfiltered", "one_filtered", "four_unfiltered", "four_filtered")
+            metrics["retired_graph_p50_ms"] = dict(zip(keys, (ns / 1e6 for ns in phases["profile"]), strict=True))
         if "trace" in phases:
             lock, graph, merge, rows = phases["trace"]
             metrics.update(lock_ms=lock / 1e6, graph_ms=graph / 1e6, buffer_merge_ms=merge / 1e6,
