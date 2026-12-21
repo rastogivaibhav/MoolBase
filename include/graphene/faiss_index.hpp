@@ -6,6 +6,9 @@
 
 #include <faiss/IndexFlatCodes.h>
 #include <faiss/IndexHNSW.h>
+#include <faiss/clone_index.h>
+#include <functional>
+#include <stdexcept>
 #include <faiss/IndexIDMap.h>
 
 #include <algorithm>
@@ -65,7 +68,7 @@ public:
     if (!graphs_.empty()) {
       try {
         retire(id);
-        buffer_.append(id, unit(vec));
+        writable_block().append(id, unit(vec));
         schedule();
       } catch (const std::exception&) {
         invalidate();
@@ -109,7 +112,7 @@ public:
         // A single oversized commit must not be split across visibility boundaries.
         graphs_.push_back(build(Rows(rows.begin(), rows.end())));
       } else {
-        for (const auto& [id, row] : rows) buffer_.append(id, unit(*row));
+        for (const auto& [id, row] : rows) writable_block().append(id, unit(*row));
       }
       schedule();
     } catch (const std::exception&) {
@@ -145,7 +148,9 @@ public:
     out.reserve(k + pending_rows());
     std::vector<float> distances(k);
     std::vector<faiss::idx_t> labels(k);
-    for (const auto& graph : graphs_) {
+    const size_t graph_count = graphs_.size() + (prefix_ ? 1 : 0);
+    for (size_t i_graph = 0; i_graph < graph_count; ++i_graph) {
+      const auto& graph = i_graph == graphs_.size() ? prefix_ : graphs_[i_graph];
       const size_t take = std::min(k, graph->live_size());
       if (!take) continue;
       faiss::SearchParametersHNSW params;
@@ -183,11 +188,9 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.scanned = SearchTrace::Clock::now();
 #endif
-    buffer_.scan(q, out);
-    frozen_.scan(q, out);
     for (const auto& segment : pending_) segment.scan(q, out);
     if (out.size() < k) return exact(q, k);
-    if (graphs_.size() > 1 || pending_rows()) {
+    if (graph_count > 1 || pending_rows()) {
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
       out.resize(k);
     }
@@ -202,7 +205,7 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
   size_t benchmark_graph_size() const {
     std::shared_lock lock(mu_);
-    size_t slots = 0;
+    size_t slots = prefix_ ? prefix_->index->id_map.size() : 0;
     for (const auto& g : graphs_) slots += g->index->ntotal;
     return slots;
   }
@@ -249,8 +252,9 @@ private:
   mutable std::shared_mutex mu_;
   Rows raw_;
   mutable std::vector<std::unique_ptr<Graph>> graphs_;
-  // Both blocks are searchable. Writers fill only the active block and
-  // erase superseded IDs from either one. Each holds at most kMaxBuffered.
+  // Only the flush worker publishes prefixes. Keep the partial graph
+  // out of compaction until the worker publishes its final version.
+  std::unique_ptr<Graph> prefix_;
   struct Block {
     std::vector<float> values;
     std::vector<uint32_t> ids;
@@ -299,7 +303,7 @@ private:
       }
     }
   };
-  Block buffer_, frozen_;
+
   // A burst may seal up to four additional flat segments. Bound their
   // logical vector payload to 32 MiB, even for high-dimensional indexes.
   std::vector<Block> pending_;
@@ -310,12 +314,24 @@ private:
   }
 
   size_t pending_rows() const {
-    size_t n = buffer_.size() + frozen_.size();
+    size_t n = 0;
     for (const auto& segment : pending_) n += segment.size();
     return n;
   }
 
-  bool can_flush() const { return !pending_.empty() || !buffer_.empty(); }
+  size_t capacity() const { return (2 + segment_limit()) * kMaxBuffered; }
+
+  Block& writable_block() {
+    for (auto it = pending_.rbegin(); it != pending_.rend(); ++it)
+      if (it->size() < kMaxBuffered) return *it;
+    return pending_.emplace_back();
+  }
+
+  bool can_flush() const { return !pending_.empty(); }
+
+  void erase_pending(uint32_t id) {
+    for (auto& segment : pending_) segment.erase(id);
+  }
 
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
@@ -387,7 +403,9 @@ private:
     reserve_rows(map.rev_map, capacity, 1);
   }
 
-  std::unique_ptr<Graph> build(const Rows& rows, std::stop_token stop = {}) const {
+  using Publish = std::function<bool(const faiss::IndexIDMap2&)>;
+  std::unique_ptr<Graph> build(const Rows& rows, std::stop_token stop = {},
+                               const Publish& publish = {}) const {
     auto base = std::make_unique<faiss::IndexHNSWFlat>(
       static_cast<int>(dim_), kHnswM, faiss::METRIC_INNER_PRODUCT);
     base->hnsw.efConstruction = kEfConstruction;
@@ -405,9 +423,6 @@ private:
     std::vector<faiss::idx_t> ids;
     vectors.reserve(batch * dim_);
     ids.reserve(batch);
-    // Keep the source segment searchable until the entire graph is ready.
-    // Only one single-threaded background FAISS addition per index runs
-    // at once. Release the permit between slices, including the last one.
     auto add_slice = [&] {
       std::unique_lock permit(build_permit_, std::defer_lock);
       if (stop.stop_possible()) permit.lock();
@@ -421,6 +436,8 @@ private:
       ids.push_back(id);
       if (ids.size() == batch) {
         if (!add_slice()) return {};
+        const auto built = idmap->id_map.size();
+        if (publish && built % 256 == 0 && built < rows.size() && !publish(*idmap)) return {};
         vectors.clear();
         ids.clear();
       }
@@ -451,18 +468,8 @@ private:
     drained_.wait(lock, [&] {
       if (graphs_.empty()) return true;
       if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
-      return buffer_.size() <= kMaxBuffered - count || pending_.size() < segment_limit();
+      return pending_rows() <= capacity() - count;
     });
-    // Hand off the entire active block without copying it or splitting the
-    // incoming batch. The flush worker takes the oldest sealed block first.
-    if (count <= kMaxBuffered && buffer_.size() > kMaxBuffered - count) {
-      try {
-        pending_.emplace_back();
-        std::swap(pending_.back(), buffer_);
-      } catch (const std::bad_alloc&) {
-        invalidate();
-      }
-    }
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_wait = std::chrono::duration_cast<std::chrono::nanoseconds>(SearchTrace::Clock::now() - start);
 #endif
@@ -470,11 +477,10 @@ private:
 
   void retire(uint32_t id) {
     for (auto& g : graphs_) g->retire(id);
-    buffer_.erase(id);
-    frozen_.erase(id);
-    for (auto& segment : pending_) segment.erase(id);
-    if (std::erase_if(pending_, [](const Block& block) { return block.empty(); }))
-      drained_.notify_all();
+    if (prefix_) prefix_->retire(id);
+    erase_pending(id);
+    std::erase_if(pending_, [](const Block& b) { return b.empty(); });
+    drained_.notify_all();
   }
 
   void invalidate() {
@@ -482,8 +488,7 @@ private:
     // discard committed rows or let an old candidate supersede them.
     ++generation_;
     graphs_.clear();
-    buffer_.clear();
-    frozen_.clear();
+    prefix_.reset();
     pending_.clear();
     drained_.notify_all();
   }
@@ -512,7 +517,7 @@ private:
       if (stop.stop_requested() || closing_) return;
       if (!compact) {
         wake_.wait_for(lock, stop, std::chrono::milliseconds(5), [this] {
-          return !pending_.empty() || buffer_.size() >= 256;
+          return pending_rows() >= 256;
         });
         if (stop.stop_requested() || closing_) return;
         if (!ready()) continue;
@@ -544,18 +549,41 @@ private:
             }
           }
         } else {
-          if (pending_.empty()) {
-            std::swap(frozen_, buffer_);
-          } else {
-            frozen_ = std::move(pending_.front());
-            pending_.erase(pending_.begin());
-          }
-          for (auto id : frozen_.ids) snapshot.emplace(id, raw_.at(id));
+          for (auto id : pending_.front().ids) snapshot.emplace(id, raw_.at(id));
           building_ = true;
-          drained_.notify_all();
         }
         lock.unlock();
-        auto next = build(snapshot, stop);
+        Publish publish;
+        if (!compact) {
+          publish = [&](const faiss::IndexIDMap2& partial) {
+            // Clone outside the lock so readers never traverse a graph
+            // while FAISS mutates it. A prefix replaces its predecessor.
+            auto next = std::make_unique<Graph>();
+            std::unique_ptr<faiss::Index> copy(faiss::clone_index(&partial));
+            auto* map = dynamic_cast<faiss::IndexIDMap2*>(copy.get());
+            if (!map) throw std::runtime_error("FAISS ID map clone failed");
+            copy.release();
+            next->index.reset(map);
+            next->mask.resize((map->id_map.size() + 63) / 64);
+            lock.lock();
+            if (generation != generation_ || closing_) {
+              lock.unlock();
+              return false;
+            }
+            for (auto label : map->id_map) {
+              auto id = static_cast<uint32_t>(label);
+              auto it = raw_.find(id);
+              if (it == raw_.end() || it->second != snapshot.at(id)) next->retire(id);
+              else erase_pending(id);
+            }
+            std::erase_if(pending_, [](const Block& b) { return b.empty(); });
+            prefix_.swap(next);
+            drained_.notify_all();
+            lock.unlock();
+            return true;
+          };
+        }
+        auto next = build(snapshot, stop, publish);
         lock.lock();
         if (stop.stop_requested() || closing_) return;
         if (!compact) building_ = false;
@@ -564,11 +592,14 @@ private:
           for (const auto& [id, row] : snapshot) {
             auto it = raw_.find(id);
             if (it == raw_.end() || it->second != row) next->retire(id);
+            else if (!compact) erase_pending(id);
           }
           if (compact) {
             graphs_.erase(graphs_.begin(), graphs_.begin() + count);
           } else {
-            frozen_.clear();
+            prefix_.reset();
+            std::erase_if(pending_, [](const Block& b) { return b.empty(); });
+            if (!pending_.empty()) std::rotate(pending_.begin(), pending_.begin() + 1, pending_.end());
           }
           graphs_.push_back(std::move(next));
           schedule();
