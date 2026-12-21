@@ -23,6 +23,13 @@ int main() {
     FaissVectorIndex index(32);
     for (unsigned id = 0; id < 256; ++id) check(bool(index.add(id, generate())));
     check(index.search(generate(), 10).size() == 10);
+    check(!index.add(300, Vec(33)));
+    for (unsigned id = 256; id < 300; ++id) {
+      auto v = generate();
+      check(bool(index.add(id, v)));
+      auto hits = index.search(v, 10);
+      check(hits.size() == 10 && hits.front().node_id == id);
+    }
     for (unsigned i = 0; i < 5; ++i) {
       auto v = generate();
       check(bool(index.add(i, v)));

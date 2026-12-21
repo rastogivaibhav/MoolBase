@@ -29,14 +29,28 @@ public:
     if (vec.size() != dim_) {
       return Status::error(ErrorCode::DimensionMismatch, "FaissVectorIndex dimension mismatch");
     }
+    const bool fresh = raw_.find(id) == raw_.end();
     raw_[id] = vec;
+    // The database serializes mutations. Keep initial load and WAL replay
+    // lazy so they still use one bulk construction on the first search.
+    if (fresh && index_ && !dirty_.load(std::memory_order_acquire)) {
+      try {
+        auto v = unit(vec);
+        const faiss::idx_t label = id;
+        index_->add_with_ids(1, v.data(), &label);
+        return Status::ok();
+      } catch (const std::exception&) {
+        // A failed insertion may have partially modified the derived graph.
+        // The committed row remains authoritative and can be reindexed.
+        index_.reset();
+      }
+    }
     dirty_.store(true, std::memory_order_release);
     return Status::ok();
   }
 
   Status remove(uint32_t id) override {
-    raw_.erase(id);
-    dirty_.store(true, std::memory_order_release);
+    if (raw_.erase(id)) dirty_.store(true, std::memory_order_release);
     return Status::ok();
   }
 

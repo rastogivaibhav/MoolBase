@@ -128,6 +128,20 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
     for (auto hit : hits) std::cout << ' ' << hit.node_id;
     std::cout << '\n';
   }
+  // Probe a pure insertion separately, after all fixed-size measurements.
+  NodeInput added;
+  added.content = "append probe";
+  added.vector = random_vec(d, 314159);
+  uint32_t appended = 0;
+  start = Clock::now();
+  check(db.put_node(added, &appended));
+  std::cout << "append " << elapsed(start) << '\n';
+  start = Clock::now();
+  auto nearest = db.vector_search(added.vector, k);
+  auto lookup_ns = elapsed(start);
+  if (nearest.empty() || nearest.front().node_id != appended)
+    throw std::runtime_error("missing append probe");
+  std::cout << "lookup " << lookup_ns << '\n';
   check(db.close());
   return 0;
 }
