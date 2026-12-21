@@ -129,6 +129,10 @@ if(GRAPHENEDB_BUILD_TESTS)
   target_link_libraries(graphenedb_physical_lattice_primary_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_physical_lattice_primary_tests COMMAND graphenedb_physical_lattice_primary_tests)
 
+  add_executable(graphenedb_flat_index_tests tests/test_flat_index.cpp)
+  target_link_libraries(graphenedb_flat_index_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_flat_index_tests COMMAND graphenedb_flat_index_tests)
+
   add_executable(graphenedb_dense_hex_lattice_index_tests tests/test_dense_hex_lattice_index.cpp)
   target_link_libraries(graphenedb_dense_hex_lattice_index_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_dense_hex_lattice_index_tests COMMAND graphenedb_dense_hex_lattice_index_tests 12)

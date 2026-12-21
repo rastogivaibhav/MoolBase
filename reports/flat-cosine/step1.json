@@ -1,0 +1,209 @@
+{
+  "provenance": [
+    "local",
+    "exact-cosine",
+    "exact-cosine"
+  ],
+  "rows": [
+    {
+      "id": "pair-0",
+      "receipt": {
+        "count": 100000,
+        "model": "exact-cosine",
+        "offset": 0,
+        "order": [
+          "faiss",
+          "moolbase"
+        ],
+        "provider": "local",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "faiss": {
+          "p50_ms": 7.63933,
+          "p95_ms": 9.255706,
+          "p99_ms": 10.29988,
+          "peak_kib": 203216,
+          "qps": 128.29766124846185,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "moolbase": {
+          "p50_ms": 36.351033,
+          "p95_ms": 41.746462,
+          "p99_ms": 46.729478,
+          "peak_kib": 341108,
+          "qps": 27.316646649410433,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "faiss-moolbase"
+    },
+    {
+      "id": "pair-1",
+      "receipt": {
+        "count": 100000,
+        "model": "exact-cosine",
+        "offset": 200,
+        "order": [
+          "moolbase",
+          "faiss"
+        ],
+        "provider": "local",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "faiss": {
+          "p50_ms": 7.296062,
+          "p95_ms": 9.496022,
+          "p99_ms": 10.701399,
+          "peak_kib": 203212,
+          "qps": 131.21243108041634,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "moolbase": {
+          "p50_ms": 33.213086,
+          "p95_ms": 35.469747,
+          "p99_ms": 38.114705,
+          "peak_kib": 341104,
+          "qps": 29.972181680737812,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "faiss-moolbase"
+    },
+    {
+      "id": "pair-2",
+      "receipt": {
+        "count": 100000,
+        "model": "exact-cosine",
+        "offset": 400,
+        "order": [
+          "faiss",
+          "moolbase"
+        ],
+        "provider": "local",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "faiss": {
+          "p50_ms": 6.962447,
+          "p95_ms": 8.661958,
+          "p99_ms": 9.202694,
+          "peak_kib": 203040,
+          "qps": 140.73357494154482,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "moolbase": {
+          "p50_ms": 32.248868,
+          "p95_ms": 38.714051,
+          "p99_ms": 45.918091,
+          "peak_kib": 341284,
+          "qps": 29.98278703937033,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "faiss-moolbase"
+    },
+    {
+      "id": "pair-3",
+      "receipt": {
+        "count": 100000,
+        "model": "exact-cosine",
+        "offset": 600,
+        "order": [
+          "moolbase",
+          "faiss"
+        ],
+        "provider": "local",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "faiss": {
+          "p50_ms": 8.652832,
+          "p95_ms": 10.123745,
+          "p99_ms": 11.2108,
+          "peak_kib": 203036,
+          "qps": 113.86154535031085,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "moolbase": {
+          "p50_ms": 35.886317,
+          "p95_ms": 54.603323,
+          "p99_ms": 62.166696,
+          "peak_kib": 341052,
+          "qps": 25.97265984584881,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "faiss-moolbase"
+    },
+    {
+      "id": "pair-4",
+      "receipt": {
+        "count": 100000,
+        "model": "exact-cosine",
+        "offset": 800,
+        "order": [
+          "faiss",
+          "moolbase"
+        ],
+        "provider": "local",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "faiss": {
+          "p50_ms": 7.733889,
+          "p95_ms": 9.287728,
+          "p99_ms": 9.965514,
+          "peak_kib": 203212,
+          "qps": 126.85095731886811,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "moolbase": {
+          "p50_ms": 33.58665,
+          "p95_ms": 37.201172,
+          "p99_ms": 40.496434,
+          "peak_kib": 341108,
+          "qps": 29.41552818912025,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "faiss-moolbase"
+    }
+  ],
+  "rows_sha256": "9c999e72c89875dd57250d728605bd9128f4af143cacf9d327c9d07f0278bdc7",
+  "run": {
+    "count": 5,
+    "revision": "bc20a4abaaff06df42ae65d80b93d58577525c2cf9f98038bb9c076045591694",
+    "schema": 1,
+    "system": "faiss-moolbase",
+    "tasks_sha256": "5e6866b6a201ccff48c797a6aafe3c90712c71601e39f5607b9ebd8a1fd1e0d6"
+  },
+  "shard_hashes": [
+    "6f95bb90021d1d6be2776ba871a96c009ddefe9e35b695cffd6fd6f0534b2d9b",
+    "67cd4caf3fbc40cc73eed3d41a5a695bd64cab672a288e2f9dc9e653b498d2bd",
+    "1b28b4d71cc1eabad33e3eabdb0bc57a7f96b01fa8e891b022320a2ac6aa0f26",
+    "abf7168c602558a9c97c44d2f4f21e04113fce98ed10074f31a2721d75950aa2",
+    "443fee808afc618e3060364aa248bbfa05bf647904eddcb467a2593d47633af8"
+  ]
+}
