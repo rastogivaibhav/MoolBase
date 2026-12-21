@@ -40,7 +40,7 @@ static int churn(Read& read, unsigned d, unsigned n) {
     return hits;
   };
   unsigned probes = 0;
-  while (graph.benchmark_graph_size() >= n) {
+  while (graph.benchmark_graph_size() >= n || graph.benchmark_buffered()) {
     if (Clock::now() - start > minutes(45)) throw std::runtime_error("compaction timeout");
     visible(queries[probes++ % queries.size()]);
     std::this_thread::sleep_for(milliseconds(20));
@@ -173,6 +173,18 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
   commit(changes, n);
   std::cout << "update " << elapsed(start) << std::endl;
   first_search("refresh", changes.nodes.front().vector);
+  if (graph) {
+    // Measure the immediate query first, then verify steady-state recall
+    // only after the worker publishes the 100 new IDs.
+    for (;;) {
+      check(db.inspect(&info));
+      if (info.find("faiss_buffered=0\n") != std::string::npos &&
+          info.find("faiss_slots=" + std::to_string(n + 100) + "\n") != std::string::npos) break;
+      if (Clock::now() - start > std::chrono::minutes(2)) throw std::runtime_error("integration timeout");
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::cout << "published " << elapsed(start) << std::endl;
+  }
   unsigned found = 0;
   for (unsigned i = 0; i < 100; ++i) {
     auto hits = db.vector_search(changes.nodes[i].vector, k);

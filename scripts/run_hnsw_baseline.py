@@ -161,6 +161,8 @@ def report(root, n, d, exe, server):
             if len(updated) != queries:
                 raise ValueError("missing updated probes")
             metrics["updated_recall_at_10"] = sum(len(a & b) for a, b in zip(updated, updated_truth)) / (10 * queries)
+            if "published" in phases:
+                metrics["commit_start_to_publication_ms"] = phases["published"][0] / 1e6
             if "append" in phases:
                 metrics.update(append_ms=phases["append"][0] / 1e6, lookup_ms=phases["lookup"][0] / 1e6)
         if engine == "qdrant":

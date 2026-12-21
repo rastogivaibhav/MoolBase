@@ -2697,6 +2697,12 @@ Status GrapheneDB::inspect(std::string* out) const {
   os << "data_bytes=" << data_bytes << "\n";
   os << "vector_index_requested=" << vector_index_kind_name(impl_->opt.vector_index_kind) << "\n";
   os << "vector_index=" << (impl_->vector_index ? impl_->vector_index->name() : "none") << "\n";
+#ifdef GRAPHENEDB_HNSW_SWEEP
+  if (auto* graph = dynamic_cast<FaissVectorIndex*>(impl_->vector_index.get())) {
+    os << "faiss_buffered=" << graph->benchmark_buffered() << "\n";
+    os << "faiss_slots=" << graph->benchmark_graph_size() << "\n";
+  }
+#endif
   os << "maintenance_required=" << (impl_->maintenance_warning.empty() ? "false" : "true") << "\n";
   os << "maintenance_warning=" << impl_->maintenance_warning << "\n";
   os << "planes=" << impl_->planes.size() << "\n";

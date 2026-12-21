@@ -15,6 +15,61 @@ static void check(bool ok) {
   if (!ok) throw std::runtime_error("FAISS update invariant failed");
 }
 
+static void check_buffer() {
+  FaissVectorIndex index(32);
+  std::mt19937 rng(987);
+  std::normal_distribution<float> dist;
+  auto make = [&](unsigned id) {
+    Node n;
+    n.id = id;
+    n.vector.resize(32);
+    for (auto& x : n.vector) x = dist(rng);
+    return n;
+  };
+  auto seed = make(0);
+  check(bool(index.add(0, seed.vector)));
+  check(index.search(seed.vector, 1).at(0).node_id == 0);
+  std::vector<Node> batch;
+  for (unsigned i = 1; i <= 4096; ++i) batch.push_back(make(i));
+  check(bool(index.add_batch(batch)));
+  auto visible = [&](const Node& node) {
+    auto hits = index.search(node.vector, 10);
+    check(hits.size() == 10 && hits.front().node_id == node.id);
+    std::unordered_set<uint32_t> ids;
+    for (auto hit : hits) check(ids.insert(hit.node_id).second);
+  };
+  visible(seed);
+  visible(batch.front());
+  visible(batch.back());
+  // Race the worker with a delete, ID reuse, and another full commit.
+  check(bool(index.remove(1)));
+  check(index.search(batch.front().vector, 1).at(0).node_id != 1);
+  auto replacement = make(1);
+  check(bool(index.add(1, replacement.vector)));
+  visible(replacement);
+  for (auto& n : batch) n.id += 4096;
+  // Different vectors avoid ties with the first commit.
+  for (auto& n : batch) n = make(n.id);
+  check(bool(index.add_batch(batch)));
+  visible(batch.front());
+  visible(batch.back());
+  visible(replacement);
+#ifdef GRAPHENEDB_HNSW_SWEEP
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (index.benchmark_buffered() && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  check(!index.benchmark_buffered() && index.benchmark_graph_size() >= 8193);
+  visible(replacement);
+  visible(batch.back());
+#endif
+  // A commit larger than the entire buffer must not deadlock or split.
+  batch.push_back(make(8193));
+  check(bool(index.add_batch(batch)));
+  visible(batch.front());
+  visible(batch.back());
+  check(bool(index.add(8194, make(8194).vector)));
+}
+
 static void check_restart() {
   namespace fs = std::filesystem;
   auto path = fs::temp_directory_path() / ("graphenedb-faiss-" +
@@ -63,6 +118,7 @@ static void check_restart() {
 
 int main() {
   check_restart();
+  check_buffer();
   std::mt19937 rng(123);
   std::normal_distribution<float> dist;
   auto generate = [&] {
@@ -168,7 +224,8 @@ int main() {
   check(valid);
 #ifdef GRAPHENEDB_HNSW_SWEEP
   auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-  while (index.benchmark_graph_size() >= 2048 && std::chrono::steady_clock::now() < deadline)
+  while ((index.benchmark_graph_size() >= 2048 || index.benchmark_buffered()) &&
+         std::chrono::steady_clock::now() < deadline)
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   check(index.benchmark_graph_size() >= 1792 && index.benchmark_graph_size() < 2048);
 #endif
