@@ -16,6 +16,7 @@
 #include <shared_mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -45,6 +46,37 @@ public:
   Status remove(uint32_t id) override {
     std::unique_lock lock(mu_);
     if (raw_.erase(id)) update(id, nullptr);
+    return Status::ok();
+  }
+
+  // The DB assigns distinct IDs before committing the batch. Validate all
+  // inputs first so an invalid direct call cannot publish a partial batch.
+  Status add_batch(const std::vector<Node>& nodes) {
+    if (nodes.empty()) return Status::ok();
+    std::unordered_set<uint32_t> ids;
+    std::vector<std::pair<uint32_t, Row>> rows;
+    rows.reserve(nodes.size());
+    for (const auto& n : nodes) {
+      if (n.vector.size() != dim_)
+        return Status::error(ErrorCode::DimensionMismatch, "FaissVectorIndex dimension mismatch");
+      if (!ids.insert(n.id).second)
+        return Status::error(ErrorCode::InvalidInput, "duplicate vector ID");
+      rows.emplace_back(n.id, std::make_shared<const std::vector<float>>(n.vector));
+    }
+    std::unique_lock lock(mu_);
+    for (const auto& [id, row] : rows) {
+      raw_[id] = row;
+      record_change(id, row);
+    }
+    if (graph_) {
+      try {
+        apply_batch(*graph_, rows);
+      } catch (const std::exception&) {
+        graph_.reset();  // Rebuild from all committed rows on the next search.
+        return Status::ok();
+      }
+      schedule_compaction();
+    }
     return Status::ok();
   }
 
@@ -203,12 +235,29 @@ private:
     graph.index->add_with_ids(1, v.data(), &label);
   }
 
+  template<class Changes>
+  void apply_batch(Graph& graph, const Changes& changes) const {
+    std::vector<float> vectors;
+    std::vector<faiss::idx_t> labels;
+    vectors.reserve(changes.size() * dim_);
+    labels.reserve(changes.size());
+    for (const auto& [id, row] : changes) {
+      if (graph.index->rev_map.count(id)) graph.live.latest[id] = -1;
+      if (!row) continue;
+      auto v = unit(*row);
+      vectors.insert(vectors.end(), v.begin(), v.end());
+      labels.push_back(graph.live.new_label(id, graph.index->ntotal + labels.size()));
+    }
+    if (!labels.empty())
+      graph.index->add_with_ids(labels.size(), vectors.data(), labels.data());
+  }
+
   bool needs_compaction() const {
     return graph_ && static_cast<size_t>(graph_->index->ntotal) - raw_.size() >=
                          std::max<size_t>(256, raw_.size() / 8);
   }
 
-  void update(uint32_t id, const Row& row) {
+  void record_change(uint32_t id, const Row& row) {
     // Never publish a snapshot missing a committed change.
     if (building_ && !overflow_) {
       try {
@@ -218,6 +267,10 @@ private:
         overflow_ = true;
       }
     }
+  }
+
+  void update(uint32_t id, const Row& row) {
+    record_change(id, row);
     if (!graph_) return;  // Initial ingest and WAL replay stay lazy.
     try {
       apply(*graph_, id, row);
@@ -225,6 +278,10 @@ private:
       graph_.reset();  // Discard a partially updated graph, retain committed rows.
       return;
     }
+    schedule_compaction();
+  }
+
+  void schedule_compaction() {
     if (!building_ && !requested_ && needs_compaction()) {
       if (!worker_.joinable()) {
         try {
