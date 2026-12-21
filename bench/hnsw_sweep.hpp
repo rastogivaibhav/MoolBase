@@ -173,6 +173,12 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
   commit(changes, n);
   std::cout << "update " << elapsed(start) << std::endl;
   first_search("refresh", changes.nodes.front().vector);
+  if (graph && benchmark_trace.merged != SearchTrace::Clock::time_point{}) {
+    const auto& t = benchmark_trace;
+    auto ns = [](auto dt) { return std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count(); };
+    std::cout << "trace " << ns(t.acquired - t.start) << ' ' << ns(t.scanned - t.acquired)
+              << ' ' << ns(t.merged - t.scanned) << ' ' << t.buffered << std::endl;
+  }
   if (graph) {
     // Measure the immediate query first, then verify steady-state recall
     // only after the worker publishes the 100 new IDs.

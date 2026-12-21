@@ -28,6 +28,13 @@ namespace graphene {
 
 #ifdef GRAPHENEDB_HNSW_SWEEP
 inline thread_local int benchmark_ef_search = 192;
+struct SearchTrace {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point start, acquired, scanned, merged;
+  size_t buffered = 0;
+};
+inline thread_local SearchTrace benchmark_trace;
+inline thread_local std::chrono::nanoseconds benchmark_wait{};
 #endif
 
 class FaissVectorIndex final : public VectorIndex {
@@ -99,6 +106,10 @@ public:
 
   std::vector<SearchResult> search(const std::vector<float>& query, size_t k) const override {
     if (query.size() != dim_ || k == 0) return {};
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace = {};
+    benchmark_trace.start = SearchTrace::Clock::now();
+#endif
     std::shared_lock lock(mu_);
     while (graphs_.empty()) {
       if (raw_.empty()) return {};
@@ -110,6 +121,10 @@ public:
       lock.lock();
     }
     if (raw_.empty()) return {};
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.acquired = SearchTrace::Clock::now();
+    benchmark_trace.buffered = buffer_.size();
+#endif
     auto q = unit(query);
     k = std::min(k, raw_.size());
     std::vector<SearchResult> out;
@@ -131,6 +146,9 @@ public:
         out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
       }
     }
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.scanned = SearchTrace::Clock::now();
+#endif
     for (const auto& [id, v] : buffer_)
       out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
     if (out.size() < k) return exact(q, k);
@@ -138,6 +156,9 @@ public:
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
       out.resize(k);
     }
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.merged = SearchTrace::Clock::now();
+#endif
     return out;
   }
 
@@ -301,11 +322,17 @@ private:
   void wait_for_room(std::unique_lock<std::shared_mutex>& lock, size_t count) {
     // Wait before publishing any part of the batch. The worker never needs
     // the database lock and the condition wait releases the index lock.
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    auto start = SearchTrace::Clock::now();
+#endif
     drained_.wait(lock, [&] {
       if (graphs_.empty()) return true;
       if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
       return buffer_.size() <= kMaxBuffered - count;
     });
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_wait = std::chrono::duration_cast<std::chrono::nanoseconds>(SearchTrace::Clock::now() - start);
+#endif
   }
 
   void retire(uint32_t id) {
