@@ -2,8 +2,14 @@
 #include "graphene/types.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <unordered_map>
+
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER)
+#include <immintrin.h>
+#define GRAPHENEDB_FLAT_AVX2_DISPATCH
+#endif
 
 namespace graphene {
 
@@ -66,14 +72,29 @@ public:
     };
     std::vector<SearchResult> scored;
     scored.reserve(std::min(k, rows_.size()));
+#ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
+    const bool screen = dimension_ >= 32 && k < rows_.size() && __builtin_cpu_supports("avx2");
+    // Float products are exact in double. Each reduction has absolute error
+    // bounded by gamma_n * sum(abs(q_i*v_i)). Cauchy-Schwarz bounds that
+    // sum by the norm product. Allow for both orders and rounded division.
+    const double margin = 8.0 * dimension_ * std::numeric_limits<double>::epsilon();
+#endif
     for (size_t slot = 0; slot < rows_.size(); ++slot) {
       const auto& row = rows_[slot];
       if (row.length == 0) continue;
       const float* values = values_.data() + slot * dimension_;
+      const double denominator = query_norm * row.length;
+#ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
+      // Only reject clear losers. Score every contender in the original order
+      // so close scores, exact ties and reported cosine values are unchanged.
+      if (screen && scored.size() == k &&
+          dot_avx2(query.data(), values, dimension_) / denominator < scored.front().score - margin)
+        continue;
+#endif
       double dot = 0.0;
       for (size_t i = 0; i < query.size(); ++i)
         dot += static_cast<double>(query[i]) * values[i];
-      SearchResult candidate{row.id, dot / (query_norm * row.length)};
+      SearchResult candidate{row.id, dot / denominator};
       if (scored.size() < k) {
         scored.push_back(candidate);
         std::push_heap(scored.begin(), scored.end(), better);
@@ -90,6 +111,28 @@ public:
   const char* name() const override { return "flat"; }
 
 private:
+#ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
+  __attribute__((target("avx2")))
+  static double dot_avx2(const float* a, const float* b, size_t n) {
+    __m256d sums[4] = {};
+    size_t i = 0;
+    for (; i + 16 <= n; i += 16) {
+      for (size_t j = 0; j < 4; ++j) {
+        const auto x = _mm256_cvtps_pd(_mm_loadu_ps(a + i + 4 * j));
+        const auto y = _mm256_cvtps_pd(_mm_loadu_ps(b + i + 4 * j));
+        sums[j] = _mm256_add_pd(sums[j], _mm256_mul_pd(x, y));
+      }
+    }
+    const auto total = _mm256_add_pd(_mm256_add_pd(sums[0], sums[1]),
+                                     _mm256_add_pd(sums[2], sums[3]));
+    double lanes[4];
+    _mm256_storeu_pd(lanes, total);
+    double dot = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+    for (; i < n; ++i) dot += static_cast<double>(a[i]) * b[i];
+    return dot;
+  }
+#undef GRAPHENEDB_FLAT_AVX2_DISPATCH
+#endif
   uint32_t dimension_;
   static double norm(const std::vector<float>& values) {
     double sum = 0;
