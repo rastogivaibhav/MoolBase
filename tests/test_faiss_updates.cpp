@@ -15,6 +15,41 @@ static void check(bool ok) {
   if (!ok) throw std::runtime_error("FAISS update invariant failed");
 }
 
+// An odd dimension exercises the SIMD tail. Probe every row so a swap
+// during erase cannot silently associate an ID with its former neighbor.
+static void check_packed_rows() {
+  FaissVectorIndex index(17);
+  auto axis = [](size_t i) {
+    Vec v(17);
+    v.at(i) = static_cast<float>(i + 1);
+    return v;
+  };
+  check(bool(index.add(0, axis(0))));
+  check(index.search(axis(0), 1).at(0).node_id == 0);
+  std::vector<Node> batch;
+  for (unsigned i = 1; i < 16; ++i) {
+    Node n;
+    n.id = i;
+    n.vector = axis(i);
+    batch.push_back(n);
+  }
+  check(bool(index.add_batch(batch)));
+  check(bool(index.remove(3)));
+  check(bool(index.add(5, axis(16))));
+  check(bool(index.add(3, Vec(17, 0))));
+  for (unsigned i = 0; i < 16; ++i) {
+    if (i == 3) continue;
+    auto hits = index.search(axis(i == 5 ? 16 : i), 16);
+    check(hits.size() == 16 && hits.front().node_id == i);
+    check(hits.front().score == 1);
+    std::unordered_set<uint32_t> seen;
+    for (const auto& hit : hits) {
+      check(seen.insert(hit.node_id).second);
+      if (hit.node_id != i) check(hit.score == 0);
+    }
+  }
+}
+
 static void check_buffer() {
   FaissVectorIndex index(32);
   std::mt19937 rng(987);
@@ -118,6 +153,7 @@ static void check_restart() {
 
 int main() {
   check_restart();
+  check_packed_rows();
   check_buffer();
   std::mt19937 rng(123);
   std::normal_distribution<float> dist;

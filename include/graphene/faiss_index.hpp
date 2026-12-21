@@ -8,6 +8,7 @@
 #include <faiss/IndexHNSW.h>
 #include <faiss/IndexIDMap.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cmath>
@@ -58,7 +59,7 @@ public:
     if (!graphs_.empty()) {
       try {
         retire(id);
-        buffer_[id] = unit(vec);
+        buffer_.append(id, unit(vec));
         schedule();
       } catch (const std::exception&) {
         invalidate();
@@ -102,7 +103,7 @@ public:
         // A single oversized commit must not be split across visibility boundaries.
         graphs_.push_back(build(Rows(rows.begin(), rows.end())));
       } else {
-        for (const auto& [id, row] : rows) buffer_[id] = unit(*row);
+        for (const auto& [id, row] : rows) buffer_.append(id, unit(*row));
       }
       schedule();
     } catch (const std::exception&) {
@@ -135,6 +136,7 @@ public:
     auto q = unit(query);
     k = std::min(k, raw_.size());
     std::vector<SearchResult> out;
+    out.reserve(k + buffer_.size() + frozen_.size());
     std::vector<float> distances(k);
     std::vector<faiss::idx_t> labels(k);
     for (const auto& graph : graphs_) {
@@ -156,10 +158,8 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.scanned = SearchTrace::Clock::now();
 #endif
-    for (auto* block : {&buffer_, &frozen_}) {
-      for (const auto& [id, v] : *block)
-        out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
-    }
+    buffer_.scan(q, out);
+    frozen_.scan(q, out);
     if (out.size() < k) return exact(q, k);
     if (graphs_.size() > 1 || !buffer_.empty() || !frozen_.empty()) {
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
@@ -217,7 +217,55 @@ private:
   mutable std::vector<std::unique_ptr<Graph>> graphs_;
   // Both blocks are searchable. Writers fill only the active block and
   // erase superseded IDs from either one. Each holds at most kMaxBuffered.
-  std::unordered_map<uint32_t, std::vector<float>> buffer_, frozen_;
+  struct Block {
+    std::vector<float> values;
+    std::vector<uint32_t> ids;
+    std::unordered_map<uint32_t, size_t> positions;
+
+    size_t size() const { return ids.size(); }
+    bool empty() const { return ids.empty(); }
+    void clear() {
+      values.clear();
+      ids.clear();
+      positions.clear();
+    }
+
+    // retire() removes the previous version before every append.
+    void append(uint32_t id, const std::vector<float>& unit_row) {
+      positions.emplace(id, size());
+      ids.push_back(id);
+      values.insert(values.end(), unit_row.begin(), unit_row.end());
+    }
+
+    void erase(uint32_t id) {
+      auto it = positions.find(id);
+      if (it == positions.end()) return;
+      const size_t width = values.size() / size();
+      const size_t slot = it->second;
+      if (slot != size() - 1) {
+        std::copy_n(values.end() - width, width, values.begin() + slot * width);
+        ids[slot] = ids.back();
+        positions.at(ids[slot]) = slot;
+      }
+      positions.erase(it);
+      ids.pop_back();
+      values.resize(values.size() - width);
+    }
+
+    void scan(const std::vector<float>& q, std::vector<SearchResult>& out) const {
+      for (size_t i = 0; i < size(); ++i) {
+        double score = 0;
+        const size_t offset = i * q.size();
+#ifdef _OPENMP
+#pragma omp simd reduction(+:score)
+#endif
+        for (size_t j = 0; j < q.size(); ++j)
+          score += values[offset + j] * q[j];
+        out.push_back({ids[i], score});
+      }
+    }
+  };
+  Block buffer_, frozen_;
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
   std::condition_variable_any wake_, drained_;
@@ -417,8 +465,8 @@ private:
             }
           }
         } else {
-          frozen_.swap(buffer_);
-          for (const auto& [id, v] : frozen_) snapshot.emplace(id, raw_.at(id));
+          std::swap(frozen_, buffer_);
+          for (auto id : frozen_.ids) snapshot.emplace(id, raw_.at(id));
           building_ = true;
           drained_.notify_all();
         }
