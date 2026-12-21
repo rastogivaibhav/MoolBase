@@ -333,6 +333,18 @@ private:
     for (auto& segment : pending_) segment.erase(id);
   }
 
+  // Smoothed wall time per flushed row. Include contention between slices,
+  // but exclude idle time between flushes.
+  using Clock = std::chrono::steady_clock;
+  double row_us_ = 0;
+
+  void record_progress(Clock::time_point& since, size_t rows) {
+    const auto now = Clock::now();
+    const double sample = std::chrono::duration<double, std::micro>(now - since).count() / rows;
+    row_us_ = row_us_ ? 0.75 * row_us_ + 0.25 * sample : sample;
+    since = now;
+  }
+
   size_t generation_ = 0;
   bool building_ = false, closing_ = false;
   // Shared by the two background workers only. Never wait for this
@@ -484,6 +496,18 @@ private:
 #ifdef GRAPHENEDB_HNSW_SWEEP
     auto start = SearchTrace::Clock::now();
 #endif
+    // Start pacing above half capacity and reach the observed drain rate
+    // at 75%. Bound the voluntary delay separately from the hard limit.
+    const auto used = pending_rows();
+    const auto half = capacity() / 2;
+    if (used > half && count <= kMaxBuffered) {
+      const double load = static_cast<double>(used - half) / half;
+      const double us = std::min(70000.0, 2 * load * row_us_ * count);
+      if (us >= 1) {
+        drained_.wait_for(lock, std::chrono::microseconds(static_cast<int64_t>(us)),
+                          [&] { return pending_rows() <= half; });
+      }
+    }
     drained_.wait(lock, [&] {
       if (graphs_.empty()) return true;
       if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
@@ -506,6 +530,7 @@ private:
     // Derived state only. A failed allocation or worker startup cannot
     // discard committed rows or let an old candidate supersede them.
     ++generation_;
+    row_us_ = 0;
     graphs_.clear();
     prefix_.reset();
     pending_.clear();
@@ -584,6 +609,7 @@ private:
           building_ = true;
         }
         lock.unlock();
+        auto since = Clock::now();
         Publish publish;
         if (!compact) {
           publish = [&](const faiss::IndexIDMap2& partial) {
@@ -616,6 +642,7 @@ private:
               else erase_pending(id);
             }
             std::erase_if(pending_, [](const Block& b) { return b.empty(); });
+            record_progress(since, map->id_map.size() - first);
             prefix_.swap(next);
             if (!prefer_flush()) wake_.notify_all();
             drained_.notify_all();
@@ -637,6 +664,7 @@ private:
           if (compact) {
             graphs_.erase(graphs_.begin(), graphs_.begin() + count);
           } else {
+            record_progress(since, snapshot.size() - (prefix_ ? prefix_->index->id_map.size() : 0));
             prefix_.reset();
             std::erase_if(pending_, [](const Block& b) { return b.empty(); });
             if (!pending_.empty()) std::rotate(pending_.begin(), pending_.begin() + 1, pending_.end());

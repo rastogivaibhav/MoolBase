@@ -127,13 +127,25 @@ static void check_buffer() {
     visible(batch.front());
     visible(batch.back());
   }
+  std::unordered_map<unsigned, Node> reused;
   for (unsigned id : {10000u, 14096u, 18192u, 22288u}) {
     check(bool(index.remove(id)));
     auto current = make(id);
+    reused.emplace(id, current);
     check(bool(index.add(id, current.vector)));
     visible(current);
   }
-  // A commit larger than the entire buffer must not deadlock or split.
+#ifdef GRAPHENEDB_HNSW_SWEEP
+  // A rotated prefix must not resurrect old versions after the final swap.
+  deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+  while (index.benchmark_buffered() && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  check(!index.benchmark_buffered());
+  visible(replacement);
+  visible(batch.back());
+  for (unsigned id : {10000u, 14096u, 18192u, 22288u}) visible(reused.at(id));
+#endif
+  // A commit larger than the active block must not deadlock or split.
   batch.push_back(make(8193));
   check(bool(index.add_batch(batch)));
   visible(batch.front());
