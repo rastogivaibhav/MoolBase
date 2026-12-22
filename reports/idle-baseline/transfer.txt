@@ -1,0 +1,14 @@
+checkpoint=0 primitives=14 derived=0 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=1 primitives=14 derived=1 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=2 primitives=14 derived=2 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=3 primitives=14 derived=3 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=4 primitives=14 derived=4 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=5 primitives=14 derived=5 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=6 primitives=14 derived=6 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=7 primitives=14 derived=7 abstractions=0 native_coverage=0/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=8 primitives=14 derived=7 abstractions=1 native_coverage=2/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=9 primitives=14 derived=7 abstractions=2 native_coverage=4/7 static_coverage=0/7 symbolic_coverage=7/7
+checkpoint=10 primitives=14 derived=7 abstractions=3 native_coverage=6/7 static_coverage=0/7 symbolic_coverage=7/7
+growth=0,2,4,6 native_correct=384 symbolic_rows=2464 sealed=pass static=pass restart=pass retirement=pass
+mapping=6/6 unique=pass ambiguity=pass decoy=pass budget=pass local_transfer=pass forged=denied retirement=pass restart=pass background=pass
+teacher_shortcut=pass heldout=100/100 wrong_proposal=denied scope=pass budget=pass replay=pass forged=denied retirement=pass provenance=pass
