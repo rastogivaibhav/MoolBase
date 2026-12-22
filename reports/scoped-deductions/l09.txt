@@ -1,0 +1,6 @@
+seed=20261214 trials=12 distinct_shapes=8 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=5440 native_ops=3049 learning_us=1874083 reference_us=3057 native_us=14567
+seed=3850663036 trials=12 distinct_shapes=9 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=5248 native_ops=3019 learning_us=1431723 reference_us=2630 native_us=12815
+seed=3733759571 trials=12 distinct_shapes=8 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=5248 native_ops=3053 learning_us=1025826 reference_us=2793 native_us=14815
+seed=2040327537 trials=12 distinct_shapes=7 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=4608 native_ops=2764 learning_us=961560 reference_us=2315 native_us=12790
+seed=2615889227 trials=12 distinct_shapes=8 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=5504 native_ops=3043 learning_us=1080313 reference_us=3372 native_us=15695
+seed=1880284676 trials=12 distinct_shapes=9 heldout=768 discoveries=72 abstractions=12 unsupported_abstentions=12 denied_controls=24 reference_ops=4992 native_ops=2878 learning_us=1095135 reference_us=4003 native_us=16897

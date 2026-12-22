@@ -43,6 +43,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
+  add_executable(graphenedb_scoped_deduction_tests tests/test_scoped_deduction.cpp)
+  target_link_libraries(graphenedb_scoped_deduction_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_scoped_deduction_tests COMMAND graphenedb_scoped_deduction_tests)
+  set_tests_properties(graphenedb_scoped_deduction_tests PROPERTIES LABELS "experimental;cognition")
+
   add_executable(graphenedb_cognitive_sealed_background_tests tests/test_cognitive_sealed_background.cpp)
   target_link_libraries(graphenedb_cognitive_sealed_background_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_cognitive_sealed_background_tests COMMAND graphenedb_cognitive_sealed_background_tests)
