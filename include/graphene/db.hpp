@@ -80,6 +80,7 @@ private:
                             uint64_t expected, BatchResult*);
   Status put_batch_locked(const BatchInput&, BatchResult*);
 #ifdef GRAPHENEDB_ENABLE_COGNITION
+  friend class OntologyRegistry;
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
   void stop_cognition_unlocked(); // lifecycle mutex held

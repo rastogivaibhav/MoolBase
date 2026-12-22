@@ -8,7 +8,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
 option(GRAPHENEDB_ENABLE_COGNITION "Enable experimental native cognition" OFF)
 if(GRAPHENEDB_ENABLE_COGNITION)
-  target_sources(graphenedb PRIVATE src/cognitive.cpp)
+  target_sources(graphenedb PRIVATE src/cognitive.cpp src/ontology_registry.cpp)
   target_compile_definitions(graphenedb PUBLIC GRAPHENEDB_ENABLE_COGNITION=1)
 endif()
 
@@ -43,6 +43,9 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
+  add_executable(graphenedb_registry_tests tests/test_registry.cpp)
+  target_link_libraries(graphenedb_registry_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_registry_tests COMMAND graphenedb_registry_tests)
   add_executable(graphenedb_scoped_deduction_tests tests/test_scoped_deduction.cpp)
   target_link_libraries(graphenedb_scoped_deduction_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_scoped_deduction_tests COMMAND graphenedb_scoped_deduction_tests)
