@@ -1,4 +1,7 @@
 #include "graphene/vector_index.hpp"
+#include "graphene/db.hpp"
+#include <chrono>
+#include <filesystem>
 #include <map>
 #include <random>
 #include <stdexcept>
@@ -91,6 +94,60 @@ static void exercise(uint32_t dim) {
   verify(alternating, 8);
 }
 
+static void check_flat_storage() {
+  namespace fs = std::filesystem;
+  const auto path = fs::temp_directory_path() /
+      ("flat-storage-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  check(fs::create_directory(path));
+  DBOptions options;
+  options.dimension = 33;
+  options.vector_index_kind = VectorIndexKind::Flat;
+  options.fsync_on_commit = true;
+  GrapheneDB db;
+  check(bool(db.open(path.string(), options)));
+  auto row = [](unsigned id) {
+    NodeInput n;
+    n.content = std::to_string(id);
+    n.vector = Vec(33, 0);
+    n.vector[0] = 1;
+    n.vector[32] = float(id);
+    return n;
+  };
+  for (unsigned i = 0; i < 1025; i += 41) {
+    BatchInput batch;
+    for (unsigned j = i; j < i + 41; ++j) batch.nodes.push_back(row(j));
+    check(bool(db.put_batch(batch)));
+  }
+  auto snap = db.snapshot();
+  auto copy = db.get_node(0).value();
+  copy.vector.back() = -1;
+  check(db.get_node(0).value().vector == row(0).vector);
+  check(bool(db.delete_node(0))); // Move the last row across a block boundary.
+  BatchInput replace;
+  replace.delete_node_ids = {1024, 2};
+  replace.nodes = {row(1025), row(1026), row(1027)};
+  check(bool(db.put_batch(replace)));
+  for (unsigned id : {0u, 1024u, 2u}) {
+    check(!db.get_node(id));
+    check(db.get_node(id, snap).value().vector == row(id).vector);
+  }
+  check(db.vector_search(row(0).vector, 1, snap).at(0).node_id == 0);
+  auto verify = [&] {
+    check(db.node_count() == 1025);
+    for (unsigned id = 1; id <= 1027; ++id)
+      if (id != 2 && id != 1024) check(db.get_node(id).value().vector == row(id).vector);
+    check(db.vector_search(row(1).vector, 1).at(0).node_id == 1);
+    check(bool(db.validate()));
+  };
+  verify();
+  check(bool(db.close()));
+  check(bool(db.open(path.string(), options)));
+  verify();
+  check(bool(db.close()));
+  fs::remove_all(path);
+}
+
 int main() {
+  check_flat_storage();
   for (unsigned dim : {1, 7, 16, 31, 32, 33, 63, 100, 127, 384, 769, 1536}) exercise(dim);
 }
