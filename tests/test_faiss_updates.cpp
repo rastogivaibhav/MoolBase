@@ -50,6 +50,32 @@ static void check_packed_rows() {
   }
 }
 
+// Exercise the graph/flat merge at k=1, at a tied cutoff, and with
+// k larger than the live set. The original graph contains one hit.
+static void check_merge_order() {
+  FaissVectorIndex index(17);
+  const Vec q(17, 1);
+  check(bool(index.add(100, q)));
+  check(index.search(q, 1).at(0).node_id == 100);
+  std::vector<Node> batch;
+  for (unsigned i = 0; i < 16; ++i) {
+    Node n;
+    n.id = 15 - i;
+    n.vector.assign(17, 0);
+    n.vector[i] = 1;
+    batch.push_back(n);
+  }
+  check(bool(index.add_batch(batch)));
+  // At k=16 all tied candidates fit inside the second graph's
+  // per-graph result even if the worker already published it.
+  for (size_t k : {1u, 16u, 30u}) {
+    auto hits = index.search(q, k);
+    check(hits.size() == std::min<size_t>(k, 17) && hits.front().node_id == 100);
+    for (size_t i = 1; i < hits.size(); ++i)
+      check(hits[i].node_id == i - 1 && hits[i].score <= hits[i - 1].score);
+  }
+}
+
 static void check_slot_mask() {
   FaissVectorIndex index(16);
   std::unordered_set<uint32_t> live;
@@ -201,6 +227,7 @@ static void check_restart() {
 
 int main() {
   check_restart();
+  check_merge_order();
   check_slot_mask();
   check_packed_rows();
   check_buffer();
