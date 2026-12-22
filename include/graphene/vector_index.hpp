@@ -78,6 +78,13 @@ public:
     // bounded by gamma_n * sum(abs(q_i*v_i)). Cauchy-Schwarz bounds that
     // sum by the norm product. Allow for both orders and rounded division.
     const double margin = 8.0 * dimension_ * std::numeric_limits<double>::epsilon();
+    // Each of 32 float lanes accumulates at most floor(d/32) terms.
+    // Allow 40 more roundings for products, reduction and up to 31 tail
+    // terms. For d <= 65536, 4*m*epsilon safely exceeds gamma_m and
+    // the scalar double error. The norm bounds exclude float overflow
+    // and keep even d flushed subnormal terms negligible after scaling.
+    const bool narrow = dimension_ <= 65536 && ordinary_norm(query_norm);
+    const double float_margin = 4.0 * (dimension_ / 32 + 40) * std::numeric_limits<float>::epsilon();
 #endif
     for (size_t slot = 0; slot < rows_.size(); ++slot) {
       const auto& row = rows_[slot];
@@ -87,9 +94,14 @@ public:
 #ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
       // Only reject clear losers. Score every contender in the original order
       // so close scores, exact ties and reported cosine values are unchanged.
-      if (screen && scored.size() == k &&
-          dot_avx2(query.data(), values, dimension_) / denominator < scored.front().score - margin)
-        continue;
+      if (screen && scored.size() == k) {
+        if (narrow && ordinary_norm(row.length)) {
+          const double cutoff = (scored.front().score - float_margin) * denominator;
+          if (screen_dot(query.data(), values, dimension_) < cutoff) continue;
+        } else if (dot_avx2(query.data(), values, dimension_) / denominator < scored.front().score - margin) {
+          continue;
+        }
+      }
 #endif
       double dot = 0.0;
       for (size_t i = 0; i < query.size(); ++i)
@@ -112,6 +124,32 @@ public:
 
 private:
 #ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
+  static bool ordinary_norm(double length) {
+    return length >= 1e-12 && length <= 1e12;
+  }
+
+  // This estimate can only exclude a candidate. Never return it as a score.
+  __attribute__((target("avx2")))
+  static float screen_dot(const float* a, const float* b, size_t n) {
+    __m256 sums[4] = {};
+    size_t i = 0;
+    for (; i + 32 <= n; i += 32) {
+      for (size_t j = 0; j < 4; ++j) {
+        const auto x = _mm256_loadu_ps(a + i + 8 * j);
+        const auto y = _mm256_loadu_ps(b + i + 8 * j);
+        sums[j] = _mm256_add_ps(sums[j], _mm256_mul_ps(x, y));
+      }
+    }
+    const auto total = _mm256_add_ps(_mm256_add_ps(sums[0], sums[1]),
+                                     _mm256_add_ps(sums[2], sums[3]));
+    auto pairs = _mm_add_ps(_mm256_castps256_ps128(total), _mm256_extractf128_ps(total, 1));
+    float lanes[4];
+    _mm_storeu_ps(lanes, pairs);
+    float dot = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+    for (; i < n; ++i) dot += a[i] * b[i];
+    return dot;
+  }
+
   __attribute__((target("avx2")))
   static double dot_avx2(const float* a, const float* b, size_t n) {
     __m256d sums[4] = {};
