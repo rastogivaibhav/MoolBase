@@ -32,6 +32,7 @@ public:
   Status start_cognition(const CognitiveBackgroundOptions& options = {});
   Status stop_cognition();
   CognitiveBackgroundReport cognition_status() const;
+  size_t cognitive_edge_slots() const;
   Status check_cognition_mode() const;
   // One extra ID signals a record budget overflow to the caller.
   std::vector<uint32_t> cognitive_record_ids(const std::string& key, const std::string& value,

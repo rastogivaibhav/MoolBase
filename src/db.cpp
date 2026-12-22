@@ -1550,6 +1550,11 @@ Status GrapheneDB::stop_cognition() {
   return Status::ok();
 }
 
+size_t GrapheneDB::cognitive_edge_slots() const {
+  std::shared_lock lock(impl_->mu);
+  return impl_->edges.size();
+}
+
 Status GrapheneDB::check_cognition_mode() const {
   std::shared_lock lock(impl_->mu);
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database closed");
