@@ -81,7 +81,7 @@ bool hex_decode(const std::string& input, std::string* out) {
   return true;
 }
 
-std::string serialize_vector(const std::vector<float>& v) {
+std::string serialize_vector(std::span<const float> v) {
   std::ostringstream os;
   os << std::setprecision(9);
   for (size_t i = 0; i < v.size(); ++i) {
@@ -201,7 +201,7 @@ bool edge_allowed_for_mode(const Edge& edge, QueryMode mode) {
   return true;
 }
 
-double cosine(const std::vector<float>& a, const std::vector<float>& b) {
+double cosine(const std::vector<float>& a, std::span<const float> b) {
   if (a.size() != b.size() || a.empty()) return -1.0;
   double dot = 0.0, na = 0.0, nb = 0.0;
   for (size_t i = 0; i < a.size(); ++i) {
@@ -448,6 +448,23 @@ struct GrapheneDB::Impl {
     }
   }
 
+  // Under mu, live flat nodes use the index as their sole vector owner.
+  // Staged, recovered and retired nodes retain their own data. Views never
+  // escape the lock or survive changes to the index.
+  std::span<const float> vector_of(const Node& n) const {
+    if (n.vector.empty() && opt.dimension != 0) {
+      if (auto* flat = dynamic_cast<const FlatVectorIndex*>(vector_index.get()))
+        return flat->stored_vector(n.id);
+    }
+    return n.vector;
+  }
+
+  void index_node_vector(Node& n) {
+    if (vector_index && vector_index->add(n.id, n.vector) &&
+        dynamic_cast<FlatVectorIndex*>(vector_index.get()))
+      std::vector<float>().swap(n.vector);
+  }
+
   void apply_committed_node(const Node& n, bool index_vector = true) {
     ensure_node_slot(n.id);
     nodes[n.id] = n;
@@ -455,7 +472,7 @@ struct GrapheneDB::Impl {
     index_node_metadata(n);
     if (n.lattice) lattice_nodes[*n.lattice] = n.id;
     ++live_node_count;
-    if (index_vector && vector_index) (void)vector_index->add(n.id, n.vector);
+    if (index_vector) index_node_vector(nodes[n.id]);
     add_dense_lattice_node_unlocked(n, version ? version - 1 : 0);
   }
 
@@ -473,6 +490,11 @@ struct GrapheneDB::Impl {
     for (const auto& n : batch) apply_committed_node(n);
   }
 
+  void prepare_retirement(uint32_t id) {
+    // Allocate the historical copy before committing the delete to the WAL.
+    if (nodes[id].vector.empty()) nodes[id].vector.reserve(opt.dimension);
+  }
+
   void apply_committed_delete(uint32_t id, uint64_t deleted_version) {
     std::unordered_set<uint32_t> affected;
     if (auto it = in_edges.find(id); it != in_edges.end())
@@ -482,6 +504,11 @@ struct GrapheneDB::Impl {
     size_t hidden = 0;
     for (uint32_t eid : affected)
       if (eid < edges.size() && visible_edge(edges[eid], nodes, deleted_version - 1)) ++hidden;
+    // Historical snapshots must still see the row after swap-removal.
+    if (nodes[id].vector.empty()) {
+      auto v = vector_of(nodes[id]);
+      nodes[id].vector.assign(v.begin(), v.end());
+    }
     nodes[id].deleted_version = deleted_version;
     if (nodes[id].lattice) lattice_nodes.erase(*nodes[id].lattice);
     if (live_node_count) --live_node_count;
@@ -610,7 +637,7 @@ struct GrapheneDB::Impl {
     rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
     for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
     if (c.node_id < nodes.size() && visible_node(nodes[c.node_id], version ? version - 1 : 0)) {
-      rec.vector_dim = nodes[c.node_id].vector.size();
+      rec.vector_dim = vector_of(nodes[c.node_id]).size();
       rec.content_bytes = nodes[c.node_id].content.size();
     }
     rec.flags = 1u; rec.checksum = 0; rec.checksum = fnv32_cell(rec);
@@ -751,7 +778,7 @@ struct GrapheneDB::Impl {
       rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
       for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
       if (c.node_id < nodes.size() && visible_node(nodes[c.node_id], version ? version - 1 : 0)) {
-        rec.vector_dim = nodes[c.node_id].vector.size();
+        rec.vector_dim = vector_of(nodes[c.node_id]).size();
         rec.content_bytes = nodes[c.node_id].content.size();
       }
       rec.flags = 1u;
@@ -955,7 +982,7 @@ struct GrapheneDB::Impl {
       if (n.lattice && visible_node(n, current_snap)) lattice_nodes[*n.lattice] = n.id;
       if (visible_node(n, current_snap)) {
         ++live_node_count;
-        if (vector_index) (void)vector_index->add(n.id, n.vector);
+        index_node_vector(n);
       }
     }
     for (auto& e : edges) {
@@ -1003,7 +1030,7 @@ struct GrapheneDB::Impl {
     return op + "\t" + std::to_string(n.id) + "\t" + std::to_string(n.created_version) + "\t" +
            std::to_string(n.deleted_version) + "\t" + std::to_string(n.signature) + "\t" +
            std::to_string(n.incident) + "\t" + bool_s(n.root) + "\t" + bool_s(n.symptom) + "\t" +
-           bool_s(n.impact) + "\t" + hex_encode(n.content) + "\t" + serialize_vector(n.vector) + "\t" +
+           bool_s(n.impact) + "\t" + hex_encode(n.content) + "\t" + serialize_vector(vector_of(n)) + "\t" +
            serialize_lattice(n.lattice) + "\t" + std::to_string(static_cast<int>(n.defect_type)) + "\t" +
            serialize_metadata(n.metadata);
   }
@@ -1959,6 +1986,7 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
 
   uint64_t tx = impl_->txid;
   std::vector<std::string> frames;
+  for (const auto& deletion : deletions) impl_->prepare_retirement(deletion.first);
   frames.reserve(2 + deletions.size() + new_nodes.size() + new_edges.size());
   frames.push_back("BEGIN\t" + std::to_string(tx));
   for (const auto& [id, version] : deletions) frames.push_back("DELETE_NODE\t" + std::to_string(tx) + "\t" + std::to_string(id) + "\t" + std::to_string(version));
@@ -2090,7 +2118,7 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
           stored.root == (en.role == ExtractionRole::Root) &&
           stored.symptom == (en.role == ExtractionRole::Symptom) &&
           stored.impact == (en.role == ExtractionRole::Impact);
-      if (stored.content != en.content || stored.vector != en.vector ||
+      if (stored.content != en.content || !std::ranges::equal(impl_->vector_of(stored), en.vector) ||
           stored.signature != expected_signature ||
           stored.incident != expected_incident || !role_matches ||
           stored.defect_type != en.defect_type ||
@@ -2337,6 +2365,7 @@ Status GrapheneDB::delete_node(uint32_t id) {
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   uint64_t snap = impl_->version - 1;
   if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], snap)) return Status::error(ErrorCode::NodeNotFound, "node not found or already deleted");
+  impl_->prepare_retirement(id);
   uint64_t delver = impl_->version;
   uint64_t tx = impl_->txid;
   std::vector<std::string> frames = {"BEGIN\t" + std::to_string(tx), "DELETE_NODE\t" + std::to_string(tx) + "\t" + std::to_string(id) + "\t" + std::to_string(delver), "COMMIT\t" + std::to_string(tx)};
@@ -2521,7 +2550,12 @@ std::optional<Node> GrapheneDB::get_node(uint32_t id, uint64_t snap) const {
   std::shared_lock lock(impl_->mu);
   if (snap == kInfVersion) snap = impl_->version - 1;
   if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], snap)) return std::nullopt;
-  return impl_->nodes[id];
+  Node result = impl_->nodes[id];
+  if (result.vector.empty()) {
+    auto v = impl_->vector_of(result);
+    result.vector.assign(v.begin(), v.end());
+  }
+  return result;
 }
 
 std::optional<Edge> GrapheneDB::get_edge(uint32_t id, uint64_t snap) const {
@@ -2543,7 +2577,7 @@ std::vector<SearchResult> GrapheneDB::vector_search(const std::vector<float>& qu
   std::vector<SearchResult> scored;
   for (const auto& n : impl_->nodes) {
     if (!visible_node(n, snap)) continue;
-    double s = cosine(query, n.vector);
+    double s = cosine(query, impl_->vector_of(n));
     if (s >= -0.5) scored.push_back({n.id, s});
   }
   size_t kk = std::min(k, scored.size());
@@ -2569,7 +2603,7 @@ MemoryBundle GrapheneDB::causal_search(const std::vector<float>& query, uint64_t
   }
   if (candidates.size() < impl_->opt.tuning.min_candidate_floor) {
     std::vector<SearchResult> fallback;
-    for (const auto& n : impl_->nodes) if (visible_node(n, snap)) fallback.push_back({n.id, cosine(query, n.vector)});
+    for (const auto& n : impl_->nodes) if (visible_node(n, snap)) fallback.push_back({n.id, cosine(query, impl_->vector_of(n))});
     std::sort(fallback.begin(), fallback.end(), [](auto& a, auto& b) { return a.score > b.score; });
     for (size_t i = 0; i < std::min<size_t>(impl_->opt.tuning.min_candidate_floor, fallback.size()); ++i) candidates.push_back(fallback[i].node_id);
   }
@@ -2578,7 +2612,7 @@ MemoryBundle GrapheneDB::causal_search(const std::vector<float>& query, uint64_t
   std::vector<SearchResult> anchors;
   for (uint32_t id : candidates) {
     const auto& n = impl_->nodes[id];
-    double s = cosine(query, n.vector) + ((n.symptom || n.impact) ? impl_->opt.tuning.symptom_or_impact_boost : 0.0);
+    double s = cosine(query, impl_->vector_of(n)) + ((n.symptom || n.impact) ? impl_->opt.tuning.symptom_or_impact_boost : 0.0);
     anchors.push_back({id, s});
   }
   std::sort(anchors.begin(), anchors.end(), [](auto& a, auto& b) { return a.score > b.score; });
@@ -2736,8 +2770,8 @@ Status GrapheneDB::validate(std::string* report) const {
   if (impl_->opt.dimension == 0) { ok = false; os << "FAIL dimension zero\n"; }
   for (const auto& n : impl_->nodes) {
     if (n.created_version == kInfVersion) continue;
-    if (n.vector.size() != impl_->opt.dimension) { ok = false; os << "FAIL node " << n.id << " dimension mismatch\n"; }
-    for (float f : n.vector) if (!std::isfinite(f)) { ok = false; os << "FAIL node " << n.id << " non-finite vector\n"; }
+    if (impl_->vector_of(n).size() != impl_->opt.dimension) { ok = false; os << "FAIL node " << n.id << " dimension mismatch\n"; }
+    for (float f : impl_->vector_of(n)) if (!std::isfinite(f)) { ok = false; os << "FAIL node " << n.id << " non-finite vector\n"; }
     if (impl_->opt.require_lattice && visible_node(n, impl_->version - 1) && !n.lattice) { ok = false; os << "FAIL node " << n.id << " missing lattice coordinate\n"; }
   }
   std::unordered_map<LatticeCoord, uint32_t, Impl::LatticeCoordHash> coords;

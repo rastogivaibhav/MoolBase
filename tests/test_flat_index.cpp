@@ -122,7 +122,7 @@ static void check_flat_storage() {
   auto copy = db.get_node(0).value();
   copy.vector.back() = -1;
   check(db.get_node(0).value().vector == row(0).vector);
-  check(bool(db.delete_node(0))); // Move the last row across a block boundary.
+  check(bool(db.delete_node(0))); // Move the last row into the first slot.
   BatchInput replace;
   replace.delete_node_ids = {1024, 2};
   replace.nodes = {row(1025), row(1026), row(1027)};
@@ -148,6 +148,17 @@ static void check_flat_storage() {
 }
 
 int main() {
+  // Exercise release and reallocation of the second block after swap removal.
+  FlatVectorIndex index(33);
+  Vec x(33), y(33);
+  x[0] = y[32] = 1;
+  for (unsigned id = 0; id < 8192; ++id) check(bool(index.add(id, x)));
+  check(bool(index.add(8192, y)));
+  check(bool(index.remove(0)));
+  check(index.search(y, 1).at(0).node_id == 8192);
+  check(bool(index.add(8192, x)));
+  check(bool(index.add(0, y)));
+  check(index.search(y, 1).at(0).node_id == 0);
   check_flat_storage();
   for (unsigned dim : {1, 7, 16, 31, 32, 33, 63, 100, 127, 384, 769, 1536}) exercise(dim);
 }

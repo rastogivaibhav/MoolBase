@@ -1,0 +1,242 @@
+[
+  {
+    "order": [
+      "parent",
+      "candidate"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 0,
+    "parent": {
+      "p50_ms": 7.690235,
+      "p95_ms": 13.138029,
+      "p99_ms": 15.24166,
+      "qps": 119.50856714791114,
+      "peak_kib": 339676
+    },
+    "candidate": {
+      "p50_ms": 7.499362,
+      "p95_ms": 12.384288,
+      "p99_ms": 14.442193,
+      "qps": 122.16777537720202,
+      "peak_kib": 189616
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "candidate",
+      "parent"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 200,
+    "candidate": {
+      "p50_ms": 7.200229,
+      "p95_ms": 11.81772,
+      "p99_ms": 12.430208,
+      "qps": 130.8924295784118,
+      "peak_kib": 189612
+    },
+    "parent": {
+      "p50_ms": 7.554532,
+      "p95_ms": 8.170576,
+      "p99_ms": 10.191111,
+      "qps": 129.85738116389558,
+      "peak_kib": 339676
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "parent",
+      "candidate"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 400,
+    "parent": {
+      "p50_ms": 7.615519,
+      "p95_ms": 12.573789,
+      "p99_ms": 15.545102,
+      "qps": 120.02367803115463,
+      "peak_kib": 339680
+    },
+    "candidate": {
+      "p50_ms": 7.386836,
+      "p95_ms": 13.470664,
+      "p99_ms": 18.629065,
+      "qps": 111.2092749202539,
+      "peak_kib": 189612
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "candidate",
+      "parent"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 600,
+    "candidate": {
+      "p50_ms": 7.125641,
+      "p95_ms": 12.214316,
+      "p99_ms": 12.559197,
+      "qps": 130.7135361295766,
+      "peak_kib": 189440
+    },
+    "parent": {
+      "p50_ms": 7.702763,
+      "p95_ms": 13.647551,
+      "p99_ms": 18.844467,
+      "qps": 115.23339783203964,
+      "peak_kib": 339680
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "parent",
+      "candidate"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 800,
+    "parent": {
+      "p50_ms": 7.665892,
+      "p95_ms": 9.310099,
+      "p99_ms": 13.477262,
+      "qps": 125.57969959650578,
+      "peak_kib": 339856
+    },
+    "candidate": {
+      "p50_ms": 7.421242,
+      "p95_ms": 12.885336,
+      "p99_ms": 15.464724,
+      "qps": 107.74048464563904,
+      "peak_kib": 189440
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "candidate",
+      "parent"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 0,
+    "candidate": {
+      "p50_ms": 7.148001,
+      "p95_ms": 10.142323,
+      "p99_ms": 15.481098,
+      "qps": 131.89085561902297,
+      "peak_kib": 189616
+    },
+    "parent": {
+      "p50_ms": 7.614482,
+      "p95_ms": 8.196218,
+      "p99_ms": 12.136005,
+      "qps": 128.05258613648806,
+      "peak_kib": 339680
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "parent",
+      "candidate"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 200,
+    "parent": {
+      "p50_ms": 7.845489,
+      "p95_ms": 13.659066,
+      "p99_ms": 18.91707,
+      "qps": 108.80904089272038,
+      "peak_kib": 339680
+    },
+    "candidate": {
+      "p50_ms": 7.12484,
+      "p95_ms": 12.467041,
+      "p99_ms": 15.554856,
+      "qps": 128.35586011195116,
+      "peak_kib": 189612
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "candidate",
+      "parent"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 400,
+    "candidate": {
+      "p50_ms": 7.568938,
+      "p95_ms": 12.920978,
+      "p99_ms": 14.044346,
+      "qps": 105.74996287687209,
+      "peak_kib": 189616
+    },
+    "parent": {
+      "p50_ms": 7.745736,
+      "p95_ms": 13.045025,
+      "p99_ms": 13.673835,
+      "qps": 118.08056041392939,
+      "peak_kib": 339680
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "parent",
+      "candidate"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 600,
+    "parent": {
+      "p50_ms": 7.768957,
+      "p95_ms": 13.364048,
+      "p99_ms": 13.750532,
+      "qps": 107.83315588497909,
+      "peak_kib": 339680
+    },
+    "candidate": {
+      "p50_ms": 7.208787,
+      "p95_ms": 12.260615,
+      "p99_ms": 12.800779,
+      "qps": 129.1913122403031,
+      "peak_kib": 189440
+    },
+    "identical_ordered_top10": 200
+  },
+  {
+    "order": [
+      "candidate",
+      "parent"
+    ],
+    "count": 100000,
+    "queries": 200,
+    "offset": 800,
+    "candidate": {
+      "p50_ms": 7.058543,
+      "p95_ms": 8.187107,
+      "p99_ms": 12.928416,
+      "qps": 135.74617332911816,
+      "peak_kib": 189616
+    },
+    "parent": {
+      "p50_ms": 7.738711,
+      "p95_ms": 8.656964,
+      "p99_ms": 10.950833,
+      "qps": 126.52519295656545,
+      "peak_kib": 339856
+    },
+    "identical_ordered_top10": 200
+  }
+]
