@@ -1,0 +1,8 @@
+removed 12500
+added 100
+update_ms 18.5012
+published_ms 35651.8
+concurrent_probes 1649
+slots 88038
+recall_at_10 0.966
+added_top1 100
