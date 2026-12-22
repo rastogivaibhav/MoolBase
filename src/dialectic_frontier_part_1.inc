@@ -18,6 +18,7 @@ double clamp01(double value) {
 }
 
 bool edge_allowed(const Edge& edge, QueryMode mode) {
+  if (has_relation_defect(edge)) return false;
   if (mode == QueryMode::Empirical) {
     if (edge.origin != EdgeOrigin::Observed &&
         edge.origin != EdgeOrigin::Discovered) {

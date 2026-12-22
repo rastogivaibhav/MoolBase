@@ -182,6 +182,10 @@ if(GRAPHENEDB_BUILD_TESTS)
   add_test(NAME graphenedb_generic_reasoning_pipeline_tests
            COMMAND graphenedb_generic_reasoning_pipeline_tests)
 
+  add_executable(graphenedb_ontology_tests tests/test_ontology_integrity.cpp)
+  target_link_libraries(graphenedb_ontology_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_ontology_tests COMMAND graphenedb_ontology_tests)
+
   add_executable(graphenedb_untrusted_observed_provenance_tests
                  tests/test_untrusted_observed_provenance.cpp)
   target_link_libraries(graphenedb_untrusted_observed_provenance_tests PRIVATE graphenedb)

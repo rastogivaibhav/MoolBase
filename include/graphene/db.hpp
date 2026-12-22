@@ -73,6 +73,12 @@ public:
   Status validate(std::string* out_report = nullptr) const;
 
 private:
+  friend class GenericRelationIngestor;
+  // Entity lookups must still describe the current snapshot when new node
+  // offsets become database IDs. Only the relation adapter uses local offsets.
+  Status put_relation_batch(BatchInput&, const std::vector<std::pair<bool,bool>>&,
+                            uint64_t expected, BatchResult*);
+  Status put_batch_locked(const BatchInput&, BatchResult*);
 #ifdef GRAPHENEDB_ENABLE_COGNITION
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);

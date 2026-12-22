@@ -1,4 +1,5 @@
 #include "graphene/generic_relation.hpp"
+#include "graphene/epistemic.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -45,6 +46,13 @@ EdgeRole role_for(const std::string& relation) {
   if (relation == "contradicts") return EdgeRole::Contradicts;
   if (relation == "supersedes") return EdgeRole::Supersedes;
   return EdgeRole::Supports;
+}
+
+bool identifier(const std::string& s) {
+  return !s.empty() && s.size() <= 128 && std::all_of(s.begin(), s.end(), [](unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-';
+  });
 }
 
 }  // namespace
@@ -146,6 +154,19 @@ Status GenericRelationIngestor::ingest(GrapheneDB& db,
     return Status::error(ErrorCode::InvalidInput, "generic ingest dimension must match the open database");
   }
   GenericIngestResult result;
+  std::map<uint32_t, std::string> stored_types;
+  auto incompatible = [&](uint32_t id, const std::string& claimed,
+                          const std::set<std::string>& allowed) {
+    if (!stored_types.count(id)) {
+      const auto node = db.get_node(id);
+      if (!node) return true;
+      auto it = node->metadata.find("entity_type");
+      stored_types[id] = it == node->metadata.end() ? "" : it->second;
+    }
+    const auto& stored = stored_types.at(id);
+    if (!stored.empty() && !claimed.empty() && stored != claimed) return true;
+    return !allowed.empty() && (!allowed.count(claimed) || !allowed.count(stored));
+  };
   auto ensure_entity = [&](const std::string& name, const std::string& type) -> std::optional<uint32_t> {
     const std::string key = normalise_entity_name(name);
     const auto existing_local = result.entity_nodes.find(key);
@@ -171,6 +192,7 @@ Status GenericRelationIngestor::ingest(GrapheneDB& db,
     uint32_t id = 0;
     const Status status = db.put_node(node, &id);
     if (!status) return std::nullopt;
+    stored_types[id] = type;
     result.entity_nodes[key] = id;
     result.inserted_nodes.push_back(id);
     return id;
@@ -219,6 +241,18 @@ Status GenericRelationIngestor::ingest(GrapheneDB& db,
     edge.metadata["relation_original_predicate"] = record.predicate;
     edge.metadata["relation_direction_swapped"] = swap_endpoints ? "true" : "false";
     edge.metadata["relation_ontology_contract"] = "direction-v1";
+    // Preserve the old permissive write and warning policy, but make defects
+    // visible to evidence consumers even after a restart.
+    if (const auto def = ontology.definition(predicate)) {
+      const bool domain = incompatible(edge.from, swap_endpoints ? record.object_type : record.subject_type,
+                                       def->domain_types);
+      const bool range = incompatible(edge.to, swap_endpoints ? record.subject_type : record.object_type,
+                                      def->range_types);
+      if (domain || range)
+        edge.metadata["ontology.invalid.v1"] = domain && range ? "both" : domain ? "domain" : "range";
+    } else {
+      edge.metadata["ontology.invalid.v1"] = "unknown";
+    }
     edge.metadata["source_id"] =
         record.source_id.empty() ? "generic-input" : record.source_id;
     edge.metadata["source_trust_contract"] = "generic-source-v2";
@@ -239,6 +273,110 @@ Status GenericRelationIngestor::ingest(GrapheneDB& db,
     result.inserted_edges.push_back(edge_id);
   }
   *out = std::move(result);
+  return Status::ok();
+}
+
+Status GenericRelationIngestor::ingest_strict(GrapheneDB& db,
+    const std::vector<StrictRelationRecord>& records, const RelationOntology& ontology,
+    const StrictRelationOptions& options, GenericIngestResult* out) const {
+  auto reject = [](const char* reason) { return Status::error(ErrorCode::InvalidInput, reason); };
+  if (!out) return reject("missing result");
+  *out = {};
+  if (!db.is_open()) return Status::error(ErrorCode::NotOpen, "database is not open");
+  if (records.empty() || records.size() > 256 || !identifier(options.entity_namespace) ||
+      options.known_types.empty() || options.known_types.size() > 256 ||
+      options.root_ids.size() > 512 || options.symptom_ids.size() > 512)
+    return reject("invalid namespace, type vocabulary or batch size");
+  for (const auto& type : options.known_types)
+    if (!identifier(type)) return reject("invalid type identifier");
+
+  const auto snap = db.snapshot();
+  const auto dimension = db.dimension();
+  BatchInput batch;
+  struct Endpoint {
+    uint32_t index;
+    bool local;
+    std::string name, type;
+  };
+  std::map<std::string, Endpoint> entities;
+  std::vector<std::pair<bool,bool>> local;
+  auto bind = [&](const std::string& id, const std::string& name,
+                  const std::string& type) -> const Endpoint* {
+    if (!identifier(id) || !options.known_types.count(type) || name.size() > 1024 ||
+        normalise_entity_name(name).empty()) return nullptr;
+    auto found = entities.find(id);
+    if (found != entities.end())
+      return found->second.name == name && found->second.type == type ? &found->second : nullptr;
+    const auto key = options.entity_namespace + ":" + id;
+    const auto ids = db.metadata_search("ontology.identity.v1", key, snap);
+    if (ids.size() > 1) return nullptr;
+    Endpoint endpoint{0, ids.empty(), name, type};
+    if (ids.empty()) {
+      // At most 16 MiB of newly staged vector payload per transaction.
+      if (!dimension || dimension > (16 * 1024 * 1024 / sizeof(float)) / (batch.nodes.size()+1))
+        return nullptr;
+      endpoint.index = static_cast<uint32_t>(batch.nodes.size());
+      NodeInput n;
+      n.content = name;
+      n.vector = deterministic_text_vector(name, dimension);
+      n.signature = deterministic_text_signature(name);
+      n.root = options.root_ids.count(id) != 0;
+      n.symptom = options.symptom_ids.count(id) != 0;
+      n.metadata = {{"ontology.identity.v1",key},{"entity_type",type},{"source","strict-relation-v1"}};
+      batch.nodes.push_back(std::move(n));
+    } else {
+      endpoint.index = ids.front();
+      const auto n = db.get_node(endpoint.index, snap);
+      if (!n || n->content != name) return nullptr;
+      const auto& m = n->metadata;
+      if (!m.count("ontology.identity.v1") || m.at("ontology.identity.v1") != key ||
+          !m.count("entity_type") || m.at("entity_type") != type ||
+          !m.count("source") || m.at("source") != "strict-relation-v1") return nullptr;
+    }
+    return &entities.emplace(id, std::move(endpoint)).first->second;
+  };
+
+  for (const auto& row : records) {
+    const auto& f = row.fact;
+    if (f.predicate.size() > 256 || f.source_id.size() > 1024 || trim(f.source_id).empty() ||
+        f.valid_from.size() > 64 || f.valid_until.size() > 64 ||
+        f.subject_type.size() > 128 || f.object_type.size() > 128 ||
+        !std::isfinite(f.confidence) || f.confidence < 0 || f.confidence > 1)
+      return reject("invalid relation fields");
+    const auto resolved = ontology.resolve(f.predicate);
+    if (!resolved) return reject("unknown relation");
+    auto from = bind(row.subject_id, f.subject, f.subject_type);
+    auto to = bind(row.object_id, f.object, f.object_type);
+    if (!from || !to) return reject("invalid or conflicting entity, unknown type or vector limit");
+    if (resolved->swap_endpoints) std::swap(from, to);
+    const auto& predicate = resolved->canonical_id;
+    if (!ontology.validate(predicate, from->type, to->type).valid)
+      return reject("invalid canonical endpoint types");
+    EdgeInput e;
+    e.from = from->index;
+    e.to = to->index;
+    e.confidence = f.confidence;
+    e.role = role_for(predicate);
+    e.origin = EdgeOrigin::Hypothetical;
+    e.metadata = {{"relation_id",predicate},{"relation_original_predicate",f.predicate},
+                  {"relation_direction_swapped",resolved->swap_endpoints ? "true" : "false"},
+                  {"relation_ontology_contract","strict-v1"},{"source_id",f.source_id},
+                  {"source_trust_contract","generic-source-v2"},{"evidence_authority","unverified_input"},
+                  {"scientific_truth_verified","false"},{"authenticated_source","false"}};
+    if (!f.valid_from.empty()) e.metadata["valid_from"] = f.valid_from;
+    if (!f.valid_until.empty()) e.metadata["valid_until"] = f.valid_until;
+    TemporalValidity window;
+    if (auto status = parse_temporal_validity(e.metadata, &window); !status) return status;
+    local.emplace_back(from->local, to->local);
+    batch.edges.push_back(std::move(e));
+  }
+  BatchResult committed;
+  auto status = db.put_relation_batch(batch, local, snap, &committed);
+  if (!status) return status;
+  for (const auto& [id, endpoint] : entities)
+    out->entity_nodes.emplace(id, endpoint.local ? committed.node_ids.at(endpoint.index) : endpoint.index);
+  out->inserted_nodes = std::move(committed.node_ids);
+  out->inserted_edges = std::move(committed.edge_ids);
   return Status::ok();
 }
 

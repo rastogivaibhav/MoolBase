@@ -5,6 +5,7 @@
 #include "graphene/relation_ontology.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -53,8 +54,30 @@ GenericRelationParseResult parse_generic_relations(const std::string& text,
                                                    const std::string& format,
                                                    const std::string& source_id = "generic-input");
 
+struct StrictRelationRecord {
+  GenericRelationRecord fact;
+  std::string subject_id;
+  std::string object_id;
+};
+
+struct StrictRelationOptions {
+  std::string entity_namespace;
+  std::set<std::string> known_types;
+  // Optional hints for newly created nodes only, keyed by external ID.
+  std::set<std::string> root_ids;
+  std::set<std::string> symptom_ids;
+};
+
 class GenericRelationIngestor {
  public:
+  // One namespace per atomic batch. Result entity_nodes uses external IDs.
+  // No name-based fallback, empirical authority or automatic retries.
+  Status ingest_strict(GrapheneDB& db,
+                       const std::vector<StrictRelationRecord>& records,
+                       const RelationOntology& ontology,
+                       const StrictRelationOptions& options,
+                       GenericIngestResult* out) const;
+
   Status ingest(GrapheneDB& db,
                 const std::vector<GenericRelationRecord>& records,
                 const RelationOntology& ontology,
