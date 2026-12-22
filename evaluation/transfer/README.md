@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `0c62758361356c57cc5214a7884b6473761e4fdf` is a research candidate based on master `c14b935`. Since the previous pin `13cd8495ff746db8155be7912ed55b720e20e77a`, changes include WAL replay and vector parsing, flat search, provenance and sharing regressions, benchmark tooling and the opt-in scoped deduction API. The cognition profile now requires the scoped deduction test. The default and standalone EGPM profiles must omit it. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `bf6ce7db57e841145fabcf6252792031a7981aca` is a research candidate based on master `c14b935`. Since the previous pin `0c62758361356c57cc5214a7884b6473761e4fdf`, changes include the O0 controls, strict batch ingestion, provenance guards and recovery tests. All profiles require the ontology integrity test. The cognition profile requires the scoped deduction test. The default and standalone EGPM profiles must omit it. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
