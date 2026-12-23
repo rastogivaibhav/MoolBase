@@ -1,0 +1,7 @@
+# P0 and P1 pre-measurement contract
+
+Start from O15. Use O1 strict direct edges and O2 schema revisions only. No model, clock-derived labels, external calls, transitivity declarations or held-out answer edges. The host identifies the opaque predicates to explain and their explicit denials. The search space is ordered compositions of two observed predicates. Require at least two distinct positive subjects and one negative, complete positive coverage, no negative hit and a unique explanation. Keep predictions transient, snapshot-bound and conditional. Missing paths are unknown.
+
+P0 test six predicate permutations on two training components and a disconnected holdout. Require the exact withheld endpoints and zero extras. Duplicate explanations, insufficient examples, contradictory labels and a positive outside the grammar must abstain. Include a hidden exception with identical evidence to measure unavoidable false predictions.
+
+P1 freeze three nested targets on disconnected chains. Train only on stored examples. Compare zero work, one round, successive synchronous rounds through saturation and the same total rounds in one call. Score every emitted triple against a separate endpoint list. Require more correct answers than one round without additional errors, equal-work parity, unchanged snapshot, repeatable reopen, stale revision rejection and bounded termination. Report rounds and joins. Improvement indicates additional inference over fixed evidence, never weight training or ground truth promotion.
