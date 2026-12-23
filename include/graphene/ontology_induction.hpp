@@ -21,6 +21,8 @@ struct InductionBatch {
   std::set<ConditionalLink> predictions;
 };
 InductionBatch induce(const GrapheneDB&,const InductionRequest&);
+// One round. Require a canonical single-valued lookup with finite validity.
+InductionBatch induce_dated(const GrapheneDB&,const InductionRequest&,const std::string& lookup);
 InductionBatch induce_rounds(const GrapheneDB&,const InductionRequest&,size_t limit);
 }  // namespace graphene
 #endif

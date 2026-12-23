@@ -1,6 +1,7 @@
 #include "graphene/ontology_induction.hpp"
 #include "ontology_evidence.hpp"
 #include "induction_session.hpp"
+#include "graphene/epistemic.hpp"
 
 namespace graphene {
 namespace {
@@ -65,7 +66,8 @@ bool apply_rules(const Facts& facts,const InductionRequest& q,InductionBatch& ou
 }
 }  // namespace
 
-static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Facts& facts) {
+static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Facts& facts,
+                              const std::string* lookup = nullptr) {
   InductionBatch out;
   out.snapshot = db.snapshot();
   const auto& e = q.evidence;
@@ -78,7 +80,27 @@ static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Fac
   detail::Evidence evidence;
   out.state = detail::read_evidence(db,e,out.snapshot,evidence,true);
   if (out.state != DiscoveryState::Complete) return out;
+  std::set<uint32_t> blocked;
+  if (lookup) {
+    const auto definition = evidence.schema.relations.definition(*lookup);
+    if (!definition || definition->id != *lookup || names.count(*lookup)) {
+      out.state = DiscoveryState::Invalid;
+      return out;
+    }
+    // read_evidence already applied the inclusive as-of filter. Reject the
+    // whole key if any remaining observation lacks bounds or disagrees.
+    std::map<uint32_t,uint32_t> values;
+    for (const auto& edge : evidence.active) {
+      if (edge.metadata.at("relation_id") != *lookup) continue;
+      TemporalValidity validity;
+      if (!parse_temporal_validity(edge.metadata,&validity) ||
+          !validity.valid_from || !validity.valid_until ||
+          values.emplace(edge.from,edge.to).first->second != edge.to)
+        blocked.insert(edge.from);
+    }
+  }
   for (const auto& edge : evidence.active) {
+    if (lookup && edge.metadata.at("relation_id") == *lookup && blocked.count(edge.from)) continue;
     facts[edge.metadata.at("relation_id")].emplace(edge.from,edge.to);
     out.premises.push_back(edge.id);
   }
@@ -107,6 +129,25 @@ bool detail::InductionSession::advance(const GrapheneDB& db,const InductionReque
   result.round_sizes.push_back(result.predictions.size());
   result.saturated = before == result.predictions.size();
   return !result.saturated && result.round_sizes.size() < limit;
+}
+
+InductionBatch induce_dated(const GrapheneDB& db,const InductionRequest& q,const std::string& lookup) {
+  if (lookup.empty() || lookup.size() > 128) return {};
+  Facts facts;
+  auto out = prepare(db,q,facts,&lookup);
+  if (out.state != DiscoveryState::Complete) return out;
+  std::erase_if(out.rules,[&](const auto& entry) {
+    return entry.second.first != lookup && entry.second.second != lookup;
+  });
+  if (!apply_rules(facts,q,out)) {
+    if (out.state == DiscoveryState::Complete) out.state = DiscoveryState::Exhausted;
+    out.rules.clear();
+    out.predictions.clear();
+    return out;
+  }
+  out.round_sizes.push_back(out.predictions.size());
+  out.saturated = out.predictions.empty();
+  return out;
 }
 
 InductionBatch induce_rounds(const GrapheneDB& db,const InductionRequest& q,size_t limit) {

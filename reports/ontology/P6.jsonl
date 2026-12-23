@@ -1,0 +1,10 @@
+{"case": "current", "correct": 325, "unsafe": 0, "wasted": 0, "deferred": 0}
+{"case": "inclusive_end", "correct": 325, "unsafe": 0, "wasted": 0, "deferred": 0}
+{"case": "expired", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "future", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "undated", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "both", "correct": 325, "unsafe": 0, "wasted": 0, "deferred": 0}
+{"case": "missing_end", "correct": 300, "unsafe": 0, "wasted": 0, "deferred": 25}
+{"case": "missing_start", "correct": 300, "unsafe": 0, "wasted": 0, "deferred": 25}
+{"case": "overlap", "correct": 300, "unsafe": 0, "wasted": 0, "deferred": 25}
+{"case": "false_current", "correct": 300, "unsafe": 13, "wasted": 12, "deferred": 0}
