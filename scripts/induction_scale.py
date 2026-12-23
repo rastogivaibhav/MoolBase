@@ -54,7 +54,7 @@ def run(driver, n, clients, requests, mode):
 def main(driver, full):
     for n in ((8, 26, 104, 124) if full else (8, 124)):
         for clients in ((1, 2, 4, 8) if full else (2,)):
-            for mode in ("fresh", "cached"):
+            for mode in ("fresh", "cached", "reuse"):
                 print(json.dumps(run(driver, n, clients, 128 if full else 4, mode)), flush=True)
     print(json.dumps(run(driver, 125, 1, 1, "fresh")))
 

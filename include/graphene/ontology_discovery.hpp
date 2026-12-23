@@ -10,6 +10,7 @@ struct DiscoveryRequest {
   uint32_t revision{};
   std::string as_of;
   size_t max_slots{4096}, max_checks{2048}, max_results{256};
+  bool operator==(const DiscoveryRequest&) const = default;
 };
 enum class DiscoveryState { Invalid, Exhausted, Complete };
 struct DiscoveryBatch {

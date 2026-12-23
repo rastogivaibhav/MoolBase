@@ -9,6 +9,7 @@ struct InductionRequest {
   DiscoveryRequest evidence;
   // Opaque target -> explicit denial. No body predicates are supplied.
   std::map<std::string,std::string> targets;
+  bool operator==(const InductionRequest&) const = default;
 };
 struct InductionBatch {
   DiscoveryState state{DiscoveryState::Invalid};

@@ -37,7 +37,7 @@ int main(int argc,char** argv) {
   size_t clients,requests,count;
   std::string mode;
   require(bool(std::cin >> mode >> clients >> requests >> count));
-  require((mode == "cached" || mode == "fresh") && clients && clients <= 8 &&
+  require((mode == "cached" || mode == "fresh" || mode == "reuse") && clients && clients <= 8 &&
           requests && requests <= 128 && requests % clients == 0 && count >= 2 && count <= 125);
   std::vector<std::string> subjects(count);
   for (auto& id : subjects) require(bool(std::cin >> id));
@@ -70,6 +70,9 @@ int main(int argc,char** argv) {
   InductionRequest q{{"tables",1,"2026-01-01T00:00:00Z"},{{"p2","p7"}}};
   if (count == 125) {
     auto result = induce(db,q);
+    auto refused = db.reuse_induction(q);
+    require(refused && refused->state == DiscoveryState::Exhausted &&
+            refused->predictions.empty() && refused != db.reuse_induction(q));
     require(result.state == DiscoveryState::Exhausted && result.predictions.empty() &&
             result.rules.empty() && db.edge_count() == 257);
     check(db.close());
@@ -78,8 +81,7 @@ int main(int argc,char** argv) {
   }
   std::vector<uint32_t> jobs;
   for (const auto& id : subjects) jobs.push_back(out.entity_nodes.at(id));
-  auto infer = [&]() {
-    auto result = induce(db,q);
+  auto assignments = [&](const InductionBatch& result) {
     require(result.state == DiscoveryState::Complete && result.snapshot == snap);
     Queues queues;
     for (const auto& [p,a,b] : result.predictions)
@@ -87,11 +89,16 @@ int main(int argc,char** argv) {
     require(queues.size() == count);
     return queues;
   };
-  const auto cached = infer();
+  const auto cached = assignments(induce(db,q));
   const auto expected = dispatch(cached,jobs);
   auto request = [&]() {
     require(db.snapshot() == snap);
-    return mode == "cached" ? dispatch(cached,jobs) : dispatch(infer(),jobs);
+    if (mode == "reuse") {
+      auto result = db.reuse_induction(q);
+      require(bool(result));
+      return dispatch(assignments(*result),jobs);
+    }
+    return mode == "cached" ? dispatch(cached,jobs) : dispatch(assignments(induce(db,q)),jobs);
   };
   std::vector<double> us(requests), cpu(clients);
   std::vector<std::string> answers(requests);
