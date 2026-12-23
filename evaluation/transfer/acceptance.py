@@ -10,7 +10,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 # Last reviewed source and API contract. Never infer this from the checkout.
-BASE = "da98a96febe47897d198448684ac05b32a1d2b9f"
+BASE = "bc464c4d7dc68c5c32dad6ef87d64f618399ef5c"
 EGPM = {"egpm_graph_smoke", "egpm_staged_smoke", "egpm_candidate_smoke",
         "egpm_candidate_smoke08", "egpm_qualification"}
 COGNITIVE = {"graphenedb_background_cognition_tests", "graphenedb_cognitive_sharing_tests",
