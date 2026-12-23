@@ -1,5 +1,6 @@
 // Direct-index stress probe. Run beside real/data from the GloVe sweep.
-// A concurrent reader validates live IDs while 200 batches grow 80K to 100K.
+// With 40000 or 100000, use the first 60K GloVe rows as the seed and
+// append the requested number of distinct rows from a longer training file.
 #include "graphene/faiss_index.hpp"
 
 #include <atomic>
@@ -14,8 +15,12 @@ static void check(bool ok) {
   if (!ok) throw std::runtime_error("HNSW pressure invariant failed");
 }
 
-int main() {
-  std::ifstream f("real/data", std::ios::binary);
+int main(int argc, char** argv) {
+  const unsigned burst = argc > 1 ? std::stoul(argv[1]) : 20000;
+  check(burst == 20000 || burst == 40000 || burst == 100000);
+  const unsigned seed = burst == 20000 ? 80000 : 60000;
+  const unsigned total = seed + burst;
+  std::ifstream f(argc > 2 ? argv[2] : "real/data", std::ios::binary);
   FaissVectorIndex index(100);
   auto next = [&](unsigned i) {
     Node n;
@@ -24,9 +29,9 @@ int main() {
     check(bool(f.read(reinterpret_cast<char*>(n.vector.data()), n.vector.size() * sizeof(float))));
     return n;
   };
-  for (unsigned i = 0; i < 80000; ++i) check(bool(index.add(i, next(i).vector)));
-  std::vector<std::vector<Node>> batches(200);
-  for (unsigned i = 0; i < 20000; ++i) batches[i / 100].push_back(next(80000 + i));
+  for (unsigned i = 0; i < seed; ++i) check(bool(index.add(i, next(i).vector)));
+  std::vector<std::vector<Node>> batches(burst / 100);
+  for (unsigned i = 0; i < burst; ++i) batches[i / 100].push_back(next(seed + i));
   auto q = batches.front()[0].vector;
   omp_set_num_threads(4);
   check(index.search(q, 10).size() == 10);
@@ -38,7 +43,7 @@ int main() {
       auto hits = index.search(q, 10);
       check(hits.size() == 10);
       std::unordered_set<unsigned> seen;
-      for (auto& r : hits) check(r.node_id < 100000 && seen.insert(r.node_id).second);
+      for (auto& r : hits) check(r.node_id < total && seen.insert(r.node_id).second);
       ++reads;
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -59,7 +64,7 @@ int main() {
     check(index.search(b.back().vector, 1).at(0).node_id == b.back().id);
   }
   auto ack = Clock::now();
-  while (index.benchmark_buffered() || index.benchmark_graph_size() != 100000) {
+  while (index.benchmark_buffered() || index.benchmark_graph_size() != total) {
     if (Clock::now() - begin > std::chrono::minutes(10)) return 2;
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -67,8 +72,9 @@ int main() {
   reader.request_stop();
   reader.join();
   std::sort(ms.begin(), ms.end());
-  std::cout << "reads=" << reads << " peak=" << peak << " p50=" << ms[99]
-            << " p95=" << ms[189] << " max=" << ms.back()
+  std::cout << "reads=" << reads << " peak=" << peak << " p50=" << ms[ms.size() / 2 - 1]
+            << " p95=" << ms[ms.size() * 95 / 100 - 1] << " max=" << ms.back()
+            << " over100ms=" << std::count_if(ms.begin(), ms.end(), [](double t) { return t > 100; })
             << " over10ms=" << std::count_if(ms.begin(), ms.end(), [](double t) { return t > 10; })
             << " ack_s=" << std::chrono::duration<double>(ack - begin).count()
             << " drain_s=" << std::chrono::duration<double>(end - ack).count() << std::endl;
