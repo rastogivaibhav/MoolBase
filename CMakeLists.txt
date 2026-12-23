@@ -8,6 +8,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
 option(GRAPHENEDB_ENABLE_COGNITION "Enable experimental native cognition" OFF)
 if(GRAPHENEDB_ENABLE_COGNITION)
+  target_sources(graphenedb PRIVATE src/ontology_induction.cpp)
   target_sources(graphenedb PRIVATE src/ontology_probe.cpp)
   target_sources(graphenedb PRIVATE src/ontology_alignment.cpp)
   target_sources(graphenedb PRIVATE src/ontology_paths.cpp)
@@ -91,6 +92,10 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
   add_test(NAME graphenedb_audit_measurements_tests COMMAND graphenedb_audit_measurements_tests
            "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_transfer.txt")
   set_tests_properties(graphenedb_audit_measurements_tests PROPERTIES LABELS "experimental;cognition;benchmark")
+  add_executable(graphenedb_induction_tests bench/ontology_induction.cpp)
+  target_link_libraries(graphenedb_induction_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_induction_tests COMMAND graphenedb_induction_tests)
+  set_tests_properties(graphenedb_induction_tests PROPERTIES LABELS "experimental;cognition;benchmark")
   add_executable(graphenedb_history_tests bench/ontology_history.cpp)
   target_link_libraries(graphenedb_history_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_history_tests COMMAND graphenedb_history_tests
