@@ -43,14 +43,22 @@ static void reference(const std::vector<Vec>& data, const Vec& query,
   const double length = norm(query);
   for (unsigned i = 0; i < data.size(); ++i) {
     double dot = 0;
-    for (unsigned j = 0; j < dim; ++j) dot += double(data[i][j]) * query[j];
+    for (size_t j = 0; j < query.size(); ++j) dot += double(data[i][j]) * query[j];
     scores.emplace_back(-dot / (norm(data[i]) * length), i);
   }
   std::partial_sort(scores.begin(), scores.begin() + k, scores.end());
   for (unsigned i = 0; i < k; ++i) ids[i] = scores[i].second;
 }
 
+#if defined(GRAPHENEDB_HNSW_SWEEP) && defined(GRAPHENEDB_QDRANT_DRIVER)
+#include "hnsw_sweep.hpp"
+#endif
+
 int main(int argc, char** argv) try {
+#if defined(GRAPHENEDB_HNSW_SWEEP) && defined(GRAPHENEDB_QDRANT_DRIVER)
+  if (argc == 7 && std::string(argv[1]) == "sweep")
+    return sweep(argv[2], argv[3], std::stoul(argv[4]), std::stoul(argv[5]), argv[6]);
+#endif
   if (argc != 6) throw std::invalid_argument("engine count queries offset db_path");
   const std::string engine = argv[1];
   const auto count = std::stoul(argv[2]), queries = std::stoul(argv[3]), offset = std::stoul(argv[4]);

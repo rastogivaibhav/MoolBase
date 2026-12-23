@@ -1,5 +1,6 @@
 """Linux exact cosine comparison against a disposable local Qdrant server."""
 
+from contextlib import contextmanager
 import argparse
 import http.client
 import json
@@ -15,11 +16,8 @@ import time
 from run_faiss_baseline import measure, run_pairs, summarize
 
 
-def compare(exe, server, spec, work, truth):
-    corpus = work / "vectors"
-    with corpus.open("wb") as output:
-        subprocess.run([exe, "export", str(spec["count"]), str(spec["queries"]),
-                        str(spec["offset"]), "-"], stdout=output, check=True)
+@contextmanager
+def local_qdrant(server, work):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -64,6 +62,24 @@ storage:
                 time.sleep(.1)
         else:
             raise TimeoutError("server startup")
+        yield call, path, proc, info
+    finally:
+        conn.close()
+        if proc.poll() is None:
+            proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def compare(exe, server, spec, work, truth):
+    corpus = work / "vectors"
+    with corpus.open("wb") as output:
+        subprocess.run([exe, "export", str(spec["count"]), str(spec["queries"]),
+                        str(spec["offset"]), "-"], stdout=output, check=True)
+    with local_qdrant(server, work) as (call, path, proc, info):
         call("PUT", path, json.dumps(dict(vectors=dict(size=384, distance="Cosine"),
              shard_number=1, hnsw_config=dict(m=0),
              optimizers_config=dict(default_segment_number=1, indexing_threshold=0))))
@@ -88,15 +104,6 @@ storage:
         status = Path(f"/proc/{proc.pid}/status").read_text()
         peak = int(status.split("VmHWM:")[1].split()[0])
         return info["version"], summarize(internal, peak, truth), summarize(client, peak, truth)
-    finally:
-        conn.close()
-        if proc.poll() is None:
-            proc.terminate()
-        try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
 
 
 def main():
