@@ -96,6 +96,9 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
   target_link_libraries(graphenedb_table_driver PRIVATE graphenedb)
   find_package(Python3 QUIET COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
+    add_test(NAME graphenedb_comparison_tests COMMAND ${Python3_EXECUTABLE} -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_comparison.py" $<TARGET_FILE:graphenedb_table_driver> --offline)
+    set_tests_properties(graphenedb_comparison_tests PROPERTIES LABELS "experimental;cognition;benchmark")
     add_test(NAME graphenedb_table_tests COMMAND ${Python3_EXECUTABLE} -B
              "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_tables.py" $<TARGET_FILE:graphenedb_table_driver>)
     set_tests_properties(graphenedb_table_tests PROPERTIES LABELS "experimental;cognition;benchmark")
