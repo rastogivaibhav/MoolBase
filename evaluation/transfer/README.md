@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `5a82e1b4a8c46610d6283821189e973321672067` is a research candidate based on master `c14b935`. Since the previous pin `bc4f234be2c7178b3e6f60d049040ed35330b44d`, O10 adds bounded conditional paths and cognition-only forecast validation. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `3d9edb92644c8038050d0ec3fce4d0efc954571a` is a research candidate based on master `c14b935`. Since the previous pin `5a82e1b4a8c46610d6283821189e973321672067`, O11 adds structural alignment hypotheses and cognition-only ambiguity controls. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 

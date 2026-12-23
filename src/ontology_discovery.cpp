@@ -4,7 +4,7 @@
 
 namespace graphene {
 DiscoveryState detail::read_evidence(const GrapheneDB& db, const DiscoveryRequest& request,
-    uint64_t snap, Evidence& out) {
+    uint64_t snap, Evidence& out, bool reject_self) {
   Rfc3339Instant time;
   if (!request.max_slots || request.max_slots > 65536 || request.as_of.size() > 64 ||
       !parse_rfc3339(request.as_of,&time)) return DiscoveryState::Invalid;
@@ -21,6 +21,7 @@ DiscoveryState detail::read_evidence(const GrapheneDB& db, const DiscoveryReques
     if (!valid_at(interval,time)) continue;
     if (out.active.size() == 256) return DiscoveryState::Exhausted;
     const auto& predicate = edge->metadata["relation_id"];
+    if (edge->from == edge->to && reject_self) return DiscoveryState::Invalid;
     if (edge->from == edge->to) continue;
     auto witness = SemanticDeduction::prove(db,request.scope,request.revision,request.as_of,
                                            {i},edge->from,predicate,edge->to);
