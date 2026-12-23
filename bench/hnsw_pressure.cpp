@@ -36,15 +36,22 @@ int main(int argc, char** argv) {
   omp_set_num_threads(4);
   check(index.search(q, 10).size() == 10);
   omp_set_num_threads(1);
-  std::atomic<int> reads{0};
+  // Owned exclusively by the reader until join. Include the final drain.
+  std::vector<double> reads, merges;
+  reads.reserve(16384);
+  merges.reserve(16384);
   std::jthread reader([&](std::stop_token stop) {
     omp_set_num_threads(1);
     while (!stop.stop_requested()) {
+      const auto start = Clock::now();
       auto hits = index.search(q, 10);
+      reads.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+      auto& trace = benchmark_trace;
+      if (trace.buffered >= 12000 && trace.merged > trace.scanned)
+        merges.push_back(std::chrono::duration<double, std::milli>(trace.merged - trace.scanned).count());
       check(hits.size() == 10);
       std::unordered_set<unsigned> seen;
       for (auto& r : hits) check(r.node_id < total && seen.insert(r.node_id).second);
-      ++reads;
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
   });
@@ -72,7 +79,16 @@ int main(int argc, char** argv) {
   reader.request_stop();
   reader.join();
   std::sort(ms.begin(), ms.end());
-  std::cout << "reads=" << reads << " peak=" << peak << " p50=" << ms[ms.size() / 2 - 1]
+  auto report = [](const char* label, std::vector<double>& samples) {
+    std::sort(samples.begin(), samples.end());
+    if (samples.empty()) return;
+    const size_t last = samples.size() - 1;
+    std::cout << label << "_samples=" << samples.size() << " p50=" << samples[last / 2]
+              << " p95=" << samples[last * 95 / 100] << " max=" << samples.back() << '\n';
+  };
+  report("read_ms", reads);
+  report("merge_ms_12k_plus", merges);
+  std::cout << "reads=" << reads.size() << " peak=" << peak << " p50=" << ms[ms.size() / 2 - 1]
             << " p95=" << ms[ms.size() * 95 / 100 - 1] << " max=" << ms.back()
             << " over100ms=" << std::count_if(ms.begin(), ms.end(), [](double t) { return t > 100; })
             << " over10ms=" << std::count_if(ms.begin(), ms.end(), [](double t) { return t > 10; })

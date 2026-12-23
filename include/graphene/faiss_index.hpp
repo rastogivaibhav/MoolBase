@@ -145,10 +145,13 @@ public:
     auto q = unit(query);
     k = std::min(k, raw_.size());
     std::vector<SearchResult> out;
-    out.reserve(k + pending_rows());
+    out.reserve(k);
     std::vector<float> distances(k);
     std::vector<faiss::idx_t> labels(k);
     const size_t graph_count = graphs_.size() + (prefix_ ? 1 : 0);
+    // A single graph already returns ordered results. For multiple sources,
+    // keep the worst retained hit at the heap root throughout the scan.
+    const bool merge = graph_count > 1 || !pending_.empty();
     for (size_t i_graph = 0; i_graph < graph_count; ++i_graph) {
       const auto& graph = i_graph == graphs_.size() ? prefix_ : graphs_[i_graph];
       const size_t take = std::min(k, graph->live_size());
@@ -182,18 +185,17 @@ public:
       for (size_t i = 0; i < take; ++i) {
         if (!graph->is_member(labels[i])) return exact(q, k);
         auto id = graph->index->id_map[static_cast<size_t>(labels[i])];
-        out.push_back({static_cast<uint32_t>(id), static_cast<double>(distances[i])});
+        SearchResult hit{static_cast<uint32_t>(id), static_cast<double>(distances[i])};
+        if (merge) retain(out, k, hit);
+        else out.push_back(hit);
       }
     }
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.scanned = SearchTrace::Clock::now();
 #endif
-    for (const auto& segment : pending_) segment.scan(q, out);
+    for (const auto& segment : pending_) segment.scan(q, k, out);
     if (out.size() < k) return exact(q, k);
-    if (graph_count > 1 || pending_rows()) {
-      std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
-      out.resize(k);
-    }
+    if (merge) std::sort_heap(out.begin(), out.end(), better);
 #ifdef GRAPHENEDB_HNSW_SWEEP
     benchmark_trace.merged = SearchTrace::Clock::now();
 #endif
@@ -290,7 +292,7 @@ private:
       values.resize(values.size() - width);
     }
 
-    void scan(const std::vector<float>& q, std::vector<SearchResult>& out) const {
+    void scan(const std::vector<float>& q, size_t k, std::vector<SearchResult>& out) const {
       for (size_t i = 0; i < size(); ++i) {
         double score = 0;
         const size_t offset = i * q.size();
@@ -299,7 +301,7 @@ private:
 #endif
         for (size_t j = 0; j < q.size(); ++j)
           score += values[offset + j] * q[j];
-        out.push_back({ids[i], score});
+        retain(out, k, {ids[i], score});
       }
     }
   };
@@ -356,6 +358,17 @@ private:
 
   static bool better(const SearchResult& a, const SearchResult& b) {
     return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
+  }
+
+  static void retain(std::vector<SearchResult>& out, size_t k, SearchResult hit) {
+    if (out.size() < k) {
+      out.push_back(hit);
+    } else {
+      if (!better(hit, out.front())) return;
+      std::pop_heap(out.begin(), out.end(), better);
+      out.back() = hit;
+    }
+    std::push_heap(out.begin(), out.end(), better);
   }
 
   std::vector<float> unit(const std::vector<float>& v) const {
