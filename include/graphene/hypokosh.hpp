@@ -8,6 +8,8 @@
 #include <vector>
 
 namespace graphene {
+struct DiscoveryBatch;
+struct DiscoveryRequest;
 
 struct HypothesisProposal {
   uint32_t root_node{0};
@@ -33,6 +35,7 @@ class HypoKoshEngine {
   explicit HypoKoshEngine(const GrapheneDB& db);
 
 #ifdef GRAPHENEDB_ENABLE_COGNITION
+  DiscoveryBatch discover_semantics(const DiscoveryRequest&) const;
   CognitiveProposalBatch propose_compositions(const std::vector<CognitiveRule>& rules,
       size_t max_pair_checks, size_t max_candidates, size_t max_factors) const;
 
