@@ -496,16 +496,18 @@ private:
 #ifdef GRAPHENEDB_HNSW_SWEEP
     auto start = SearchTrace::Clock::now();
 #endif
-    // Start pacing above half capacity and reach the observed drain rate
-    // at 75%. Bound the voluntary delay separately from the hard limit.
+    // Let the background worker reach its largest CPU budget (2/3 full)
+    // before delaying writers. Ramp from zero at 75% to the measured
+    // drain interval at 87.5%. Keep the independent hard limit below.
     const auto used = pending_rows();
-    const auto half = capacity() / 2;
-    if (used > half && count <= kMaxBuffered) {
-      const double load = static_cast<double>(used - half) / half;
+    const auto reserve = capacity() / 4;
+    const auto start_pacing = capacity() - reserve;
+    if (used > start_pacing && count <= kMaxBuffered) {
+      const double load = static_cast<double>(used - start_pacing) / reserve;
       const double us = std::min(70000.0, 2 * load * row_us_ * count);
       if (us >= 1) {
         drained_.wait_for(lock, std::chrono::microseconds(static_cast<int64_t>(us)),
-                          [&] { return pending_rows() <= half; });
+                          [&] { return pending_rows() <= start_pacing; });
       }
     }
     drained_.wait(lock, [&] {
