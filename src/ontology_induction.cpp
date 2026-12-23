@@ -67,7 +67,8 @@ bool apply_rules(const Facts& facts,const InductionRequest& q,InductionBatch& ou
 }  // namespace
 
 static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Facts& facts,
-                              const std::string* lookup = nullptr) {
+                              const std::string* lookup = nullptr,
+                              const Corroboration* policy = nullptr) {
   InductionBatch out;
   out.snapshot = db.snapshot();
   const auto& e = q.evidence;
@@ -81,6 +82,14 @@ static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Fac
   out.state = detail::read_evidence(db,e,out.snapshot,evidence,true);
   if (out.state != DiscoveryState::Complete) return out;
   std::set<uint32_t> blocked;
+  std::map<uint32_t,unsigned> sources;
+  auto source_bit = [&](const Edge& edge) -> unsigned {
+    if (!policy) return 3;
+    auto id = edge.metadata.find("source_id");
+    if (id == edge.metadata.end()) return 0;
+    if (id->second == policy->primary) return 1;
+    return id->second == policy->secondary ? 2 : 0;
+  };
   if (lookup) {
     const auto definition = evidence.schema.relations.definition(*lookup);
     if (!definition || definition->id != *lookup || names.count(*lookup)) {
@@ -92,6 +101,9 @@ static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Fac
     std::map<uint32_t,uint32_t> values;
     for (const auto& edge : evidence.active) {
       if (edge.metadata.at("relation_id") != *lookup) continue;
+      const auto bit = source_bit(edge);
+      if (!bit) continue;
+      if (policy) sources[edge.from] |= bit;
       TemporalValidity validity;
       if (!parse_temporal_validity(edge.metadata,&validity) ||
           !validity.valid_from || !validity.valid_until ||
@@ -100,7 +112,9 @@ static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Fac
     }
   }
   for (const auto& edge : evidence.active) {
-    if (lookup && edge.metadata.at("relation_id") == *lookup && blocked.count(edge.from)) continue;
+    if (lookup && edge.metadata.at("relation_id") == *lookup &&
+        (blocked.count(edge.from) || (policy && (!source_bit(edge) || sources[edge.from] != 3))))
+      continue;
     facts[edge.metadata.at("relation_id")].emplace(edge.from,edge.to);
     out.premises.push_back(edge.id);
   }
@@ -131,10 +145,11 @@ bool detail::InductionSession::advance(const GrapheneDB& db,const InductionReque
   return !result.saturated && result.round_sizes.size() < limit;
 }
 
-InductionBatch induce_dated(const GrapheneDB& db,const InductionRequest& q,const std::string& lookup) {
+static InductionBatch constrained(const GrapheneDB& db,const InductionRequest& q,
+                                  const std::string& lookup,const Corroboration* policy) {
   if (lookup.empty() || lookup.size() > 128) return {};
   Facts facts;
-  auto out = prepare(db,q,facts,&lookup);
+  auto out = prepare(db,q,facts,&lookup,policy);
   if (out.state != DiscoveryState::Complete) return out;
   std::erase_if(out.rules,[&](const auto& entry) {
     return entry.second.first != lookup && entry.second.second != lookup;
@@ -148,6 +163,17 @@ InductionBatch induce_dated(const GrapheneDB& db,const InductionRequest& q,const
   out.round_sizes.push_back(out.predictions.size());
   out.saturated = out.predictions.empty();
   return out;
+}
+
+InductionBatch induce_dated(const GrapheneDB& db,const InductionRequest& q,const std::string& lookup) {
+  return constrained(db,q,lookup,nullptr);
+}
+
+InductionBatch induce_corroborated(const GrapheneDB& db,const InductionRequest& q,
+                                    const Corroboration& policy) {
+  if (policy.primary.empty() || policy.secondary.empty() || policy.primary.size() > 1024 ||
+      policy.secondary.size() > 1024 || policy.primary == policy.secondary) return {};
+  return constrained(db,q,policy.lookup,&policy);
 }
 
 InductionBatch induce_rounds(const GrapheneDB& db,const InductionRequest& q,size_t limit) {

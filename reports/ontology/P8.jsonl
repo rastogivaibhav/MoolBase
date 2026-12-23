@@ -1,0 +1,7 @@
+{"case": "current", "correct": 325, "unsafe": 0, "wasted": 0, "deferred": 0}
+{"case": "drift", "correct": 300, "unsafe": 0, "wasted": 0, "deferred": 25}
+{"case": "missing", "correct": 300, "unsafe": 0, "wasted": 0, "deferred": 25}
+{"case": "duplicate", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "expired", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "unselected", "correct": 0, "unsafe": 0, "wasted": 0, "deferred": 325}
+{"case": "shared_error", "correct": 300, "unsafe": 13, "wasted": 12, "deferred": 0}

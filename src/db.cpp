@@ -320,6 +320,7 @@ struct GrapheneDB::Impl {
   struct ReusableInduction {
     InductionRequest request;
     std::optional<std::string> lookup;
+    std::optional<Corroboration> policy;
     std::shared_ptr<const InductionBatch> batch;
   };
   // Protected by mu. Never shared across open sessions or serialized.
@@ -1734,6 +1735,17 @@ Status GrapheneDB::start_induction(const InductionRequest& q,size_t rounds,
 
 std::shared_ptr<const InductionBatch> GrapheneDB::reuse_induction(
     const InductionRequest& q,const std::optional<std::string>& lookup) const {
+  return reuse_checked(q,lookup,nullptr);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_corroborated(
+    const InductionRequest& q,const Corroboration& policy) const {
+  return reuse_checked(q,std::nullopt,&policy);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_checked(
+    const InductionRequest& q,const std::optional<std::string>& lookup,
+    const Corroboration* policy) const {
   uint64_t version, session;
   {
     std::shared_lock lock(impl_->mu);
@@ -1742,16 +1754,18 @@ std::shared_ptr<const InductionBatch> GrapheneDB::reuse_induction(
     session = impl_->authority_nonce;
     const auto& entry = impl_->reusable;
     if (entry && entry->batch->snapshot == version - 1 &&
-        entry->request == q && entry->lookup == lookup) return entry->batch;
+        entry->request == q && entry->lookup == lookup &&
+        (policy ? entry->policy == *policy : !entry->policy)) return entry->batch;
   }
   // Evidence readers take their own locks. Never infer under the database lock.
   auto batch = std::make_shared<const InductionBatch>(
+      policy ? induce_corroborated(*this,q,*policy) :
       lookup ? induce_dated(*this,q,*lookup) : induce(*this,q));
   std::unique_lock lock(impl_->mu);
   if (!impl_->open || impl_->version != version || impl_->authority_nonce != session) return {};
   if (batch->state == DiscoveryState::Complete && batch->snapshot == version - 1) {
     impl_->reusable = std::make_shared<const Impl::ReusableInduction>(
-        Impl::ReusableInduction{q,lookup,batch});
+        Impl::ReusableInduction{q,lookup,policy ? std::optional{*policy} : std::nullopt,batch});
   }
   return batch;
 }
