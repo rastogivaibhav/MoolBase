@@ -317,6 +317,13 @@ struct GrapheneDB::Impl {
   CognitiveBackgroundReport cognitive_report;
   std::shared_ptr<const OntologyResult> ontology_result;
   std::shared_ptr<const InductionBatch> induction_result;
+  struct ReusableInduction {
+    InductionRequest request;
+    std::optional<std::string> lookup;
+    std::shared_ptr<const InductionBatch> batch;
+  };
+  // Protected by mu. Never shared across open sessions or serialized.
+  std::shared_ptr<const ReusableInduction> reusable;
   std::shared_ptr<const ProbeResult> probe_result;
   std::shared_ptr<const AuditResult> audit_result;
 #endif
@@ -1529,6 +1536,9 @@ Status GrapheneDB::close() {
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::ok();
   auto st = impl_->write_manifest();
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  impl_->reusable.reset();
+#endif
   impl_->close_wal_fd_unlocked();
   impl_->open = false;
   impl_->release_lock();
@@ -1679,6 +1689,30 @@ Status GrapheneDB::start_induction(const InductionRequest& q,size_t rounds,
   options.poll_ms = poll_ms;
   return start_worker(options,nullptr,nullptr,ProbeMode::Labels,
                       std::make_shared<const InductionRequest>(q),rounds);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_induction(
+    const InductionRequest& q,const std::optional<std::string>& lookup) const {
+  uint64_t version, session;
+  {
+    std::shared_lock lock(impl_->mu);
+    if (!impl_->open) return {};
+    version = impl_->version;
+    session = impl_->authority_nonce;
+    const auto& entry = impl_->reusable;
+    if (entry && entry->batch->snapshot == version - 1 &&
+        entry->request == q && entry->lookup == lookup) return entry->batch;
+  }
+  // Evidence readers take their own locks. Never infer under the database lock.
+  auto batch = std::make_shared<const InductionBatch>(
+      lookup ? induce_dated(*this,q,*lookup) : induce(*this,q));
+  std::unique_lock lock(impl_->mu);
+  if (!impl_->open || impl_->version != version || impl_->authority_nonce != session) return {};
+  if (batch->state == DiscoveryState::Complete && batch->snapshot == version - 1) {
+    impl_->reusable = std::make_shared<const Impl::ReusableInduction>(
+        Impl::ReusableInduction{q,lookup,batch});
+  }
+  return batch;
 }
 
 std::shared_ptr<const InductionBatch> GrapheneDB::induction_result() const {

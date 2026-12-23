@@ -5,6 +5,7 @@
 #endif
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <shared_mutex>
 
 namespace graphene {
@@ -44,6 +45,10 @@ public:
   Status start_induction(const InductionRequest&, size_t rounds = 8,
                          uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   std::shared_ptr<const InductionBatch> induction_result() const;
+  // One-round, single-entry reuse. null on close or a racing snapshot change.
+  // Supply a canonical lookup to require dated evidence. Advance as_of explicitly.
+  std::shared_ptr<const InductionBatch> reuse_induction(
+      const InductionRequest&, const std::optional<std::string>& lookup = std::nullopt) const;
   std::shared_ptr<const OntologyResult> ontology_result() const;
   Status start_probes(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   Status start_measurements(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);

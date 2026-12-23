@@ -33,7 +33,12 @@ struct Fixture {
     for (int i = 0; i < 3; ++i) {
       auto id = [i](int j) { return "n"+std::to_string(10*i+j); };
       auto add = [&](int x,int r,int y) {
-        rows.push_back({{id(x),name(r),id(y),"item","item","fixture"},id(x),id(y)});
+        GenericRelationRecord row{id(x),name(r),id(y),"item","item","fixture"};
+        if (control == "dated" && r == 1) {
+          row.valid_from = "2025-01-01T00:00:00Z";
+          row.valid_until = "2026-01-01T00:00:00Z";
+        }
+        rows.push_back({row,id(x),id(y)});
       };
       for (int j = 0; j < depth; ++j) add(j,j,j+1);
       if (control == "tie") add(0,10,1);
