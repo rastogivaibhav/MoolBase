@@ -81,6 +81,11 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
   add_test(NAME graphenedb_adaptive_tests COMMAND graphenedb_adaptive_tests
            "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_transfer.txt")
   set_tests_properties(graphenedb_adaptive_tests PROPERTIES LABELS "experimental;cognition;benchmark")
+  add_executable(graphenedb_measurements_tests bench/ontology_measurements.cpp)
+  target_link_libraries(graphenedb_measurements_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_measurements_tests COMMAND graphenedb_measurements_tests
+           "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_transfer.txt")
+  set_tests_properties(graphenedb_measurements_tests PROPERTIES LABELS "experimental;cognition;benchmark")
   add_executable(graphenedb_history_tests bench/ontology_history.cpp)
   target_link_libraries(graphenedb_history_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_history_tests COMMAND graphenedb_history_tests
