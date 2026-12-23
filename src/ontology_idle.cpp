@@ -13,7 +13,7 @@ bool bounded(const DiscoveryRequest& q) {
 }  // namespace
 
 bool OntologyJob::valid() const {
-  if (auto q = std::get_if<DiscoveryRequest>(&request)) return bounded(*q);
+  if (auto q = std::get_if<DiscoveryRequest>(&request)) return !retain_supported && bounded(*q);
   auto q = std::get_if<ChallengeRequest>(&request);
   if (!q || q->negatives.empty() || q->negatives.size() > 32) return false;
   for (const auto& [name,no] : q->negatives)
@@ -23,7 +23,7 @@ bool OntologyJob::valid() const {
   return true;
 }
 
-std::shared_ptr<const OntologyResult> OntologyJob::run(const GrapheneDB& db, uint64_t snap) const {
+std::shared_ptr<OntologyResult> OntologyJob::run(const GrapheneDB& db, uint64_t snap) const {
   auto result = std::make_shared<OntologyResult>();
   result->snapshot = snap;
   if (auto q = std::get_if<DiscoveryRequest>(&request))
