@@ -8,6 +8,7 @@
 #include <faiss/IndexHNSW.h>
 #include <faiss/IndexIDMap.h>
 
+#include <chrono>
 #include <condition_variable>
 #include <cmath>
 #include <cstdint>
@@ -34,24 +35,37 @@ public:
   explicit FaissVectorIndex(uint32_t dim) : dim_(dim) {}
 
   Status add(uint32_t id, const std::vector<float>& vec) override {
-    if (vec.size() != dim_) {
+    if (vec.size() != dim_)
       return Status::error(ErrorCode::DimensionMismatch, "FaissVectorIndex dimension mismatch");
-    }
     auto row = std::make_shared<const std::vector<float>>(vec);
     std::unique_lock lock(mu_);
+    wait_for_room(lock, 1);
     raw_[id] = row;
-    update(id, row);
+    if (!graphs_.empty()) {
+      try {
+        retire(id);
+        buffer_[id] = unit(vec);
+        schedule();
+      } catch (const std::exception&) {
+        invalidate();
+      }
+    }
     return Status::ok();
   }
 
   Status remove(uint32_t id) override {
     std::unique_lock lock(mu_);
-    if (raw_.erase(id)) update(id, nullptr);
+    if (raw_.erase(id) && !graphs_.empty()) {
+      try {
+        retire(id);
+        schedule();
+      } catch (const std::exception&) {
+        invalidate();
+      }
+    }
     return Status::ok();
   }
 
-  // The DB assigns distinct IDs before committing the batch. Validate all
-  // inputs first so an invalid direct call cannot publish a partial batch.
   Status add_batch(const std::vector<Node>& nodes) {
     if (nodes.empty()) return Status::ok();
     std::unordered_set<uint32_t> ids;
@@ -65,18 +79,20 @@ public:
       rows.emplace_back(n.id, std::make_shared<const std::vector<float>>(n.vector));
     }
     std::unique_lock lock(mu_);
-    for (const auto& [id, row] : rows) {
-      raw_[id] = row;
-      record_change(id, row);
-    }
-    if (graph_) {
-      try {
-        apply_batch(*graph_, rows);
-      } catch (const std::exception&) {
-        graph_.reset();  // Rebuild from all committed rows on the next search.
-        return Status::ok();
+    wait_for_room(lock, rows.size());
+    for (const auto& [id, row] : rows) raw_[id] = row;
+    if (graphs_.empty()) return Status::ok();  // Bulk load and replay remain lazy.
+    try {
+      for (const auto& [id, row] : rows) retire(id);
+      if (rows.size() > kMaxBuffered) {
+        // A single oversized commit must not be split across visibility boundaries.
+        graphs_.push_back(build(Rows(rows.begin(), rows.end())));
+      } else {
+        for (const auto& [id, row] : rows) buffer_[id] = unit(*row);
       }
-      schedule_compaction();
+      schedule();
+    } catch (const std::exception&) {
+      invalidate();
     }
     return Status::ok();
   }
@@ -84,36 +100,43 @@ public:
   std::vector<SearchResult> search(const std::vector<float>& query, size_t k) const override {
     if (query.size() != dim_ || k == 0) return {};
     std::shared_lock lock(mu_);
-    while (!graph_) {
+    while (graphs_.empty()) {
       if (raw_.empty()) return {};
       lock.unlock();
       {
         std::unique_lock init(mu_);
-        if (!graph_ && !raw_.empty()) graph_ = build(raw_);
+        if (graphs_.empty() && !raw_.empty()) graphs_.push_back(build(raw_));
       }
       lock.lock();
     }
     if (raw_.empty()) return {};
-
     auto q = unit(query);
     k = std::min(k, raw_.size());
-    std::vector<float> distances(k, 0.0f);
-    std::vector<faiss::idx_t> labels(k, -1);
-    faiss::SearchParametersHNSW params;
-    params.efSearch = kEfSearch;
-#ifdef GRAPHENEDB_HNSW_SWEEP
-    params.efSearch = benchmark_ef_search;
-#endif
-    if (!graph_->live.latest.empty()) params.sel = &graph_->live;
-    graph_->index->search(1, q.data(), static_cast<faiss::idx_t>(k), distances.data(), labels.data(),
-                          params.sel || params.efSearch != kEfSearch ? &params : nullptr);
-
     std::vector<SearchResult> out;
-    out.reserve(k);
-    for (size_t i = 0; i < k; ++i) {
-      // Heavy deletion can exhaust the traversal before k live hits.
-      if (labels[i] < 0 || !graph_->live.is_member(labels[i])) return exact(q, k);
-      out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
+    std::vector<float> distances(k);
+    std::vector<faiss::idx_t> labels(k);
+    for (const auto& graph : graphs_) {
+      const size_t take = std::min(k, graph->live_size());
+      if (!take) continue;
+      faiss::SearchParametersHNSW params;
+      params.efSearch = kEfSearch;
+#ifdef GRAPHENEDB_HNSW_SWEEP
+      params.efSearch = benchmark_ef_search;
+#endif
+      if (!graph->retired.empty()) params.sel = graph.get();
+      graph->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(), labels.data(),
+                           params.sel || params.efSearch != kEfSearch ? &params : nullptr);
+      for (size_t i = 0; i < take; ++i) {
+        if (labels[i] < 0 || !graph->is_member(labels[i])) return exact(q, k);
+        out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
+      }
+    }
+    for (const auto& [id, v] : buffer_)
+      out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+    if (out.size() < k) return exact(q, k);
+    if (graphs_.size() > 1 || !buffer_.empty()) {
+      std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
+      out.resize(k);
     }
     return out;
   }
@@ -123,7 +146,14 @@ public:
 #ifdef GRAPHENEDB_HNSW_SWEEP
   size_t benchmark_graph_size() const {
     std::shared_lock lock(mu_);
-    return graph_ ? static_cast<size_t>(graph_->index->ntotal) : 0;
+    size_t slots = 0;
+    for (const auto& g : graphs_) slots += g->index->ntotal;
+    return slots;
+  }
+
+  size_t benchmark_buffered() const {
+    std::shared_lock lock(mu_);
+    return buffer_.size();
   }
 #endif
 
@@ -131,28 +161,22 @@ private:
   static constexpr int kHnswM = 32;
   static constexpr int kEfConstruction = 128;
   static constexpr int kEfSearch = 192;
+  static constexpr size_t kMaxBuffered = 4096;
+  static constexpr size_t kMaxGraphs = 8;
 
-  // FAISS can traverse retired vertices, but cannot return them. IDMap
-  // translates the selector to external labels. Reusing a logical ID
-  // must never make its old vector visible again.
-  struct LiveLabels final : faiss::IDSelector {
-    std::unordered_map<uint32_t, faiss::idx_t> latest;
-
-    bool is_member(faiss::idx_t label) const override {
-      auto it = latest.find(static_cast<uint32_t>(label));
-      return it == latest.end() || it->second == label;
-    }
-
-    faiss::idx_t new_label(uint32_t id, faiss::idx_t slot) {
-      auto it = latest.find(id);
-      if (it == latest.end()) return id;
-      // HNSW storage slots are signed 32-bit. The low 32 bits remain the ID.
-      return it->second = (slot << 32) | id;
-    }
-  };
-  struct Graph {
+  // An ID occurs at most once within each immutable graph. Only its latest
+  // generation is visible across the graphs and the exact buffer.
+  struct Graph final : faiss::IDSelector {
     std::unique_ptr<faiss::IndexIDMap2> index;
-    LiveLabels live;
+    std::unordered_set<uint32_t> retired;
+
+    bool is_member(faiss::idx_t id) const override {
+      return !retired.count(static_cast<uint32_t>(id));
+    }
+    size_t live_size() const { return index->id_map.size() - retired.size(); }
+    void retire(uint32_t id) {
+      if (index->rev_map.count(id)) retired.insert(id);
+    }
   };
 
   using Row = std::shared_ptr<const std::vector<float>>;
@@ -160,13 +184,16 @@ private:
   const uint32_t dim_;
   mutable std::shared_mutex mu_;
   Rows raw_;
-  mutable std::unique_ptr<Graph> graph_;
-  // One coalesced request per index, with a bounded last-write-per-ID log.
-  static constexpr size_t kMaxPending = 4096;
-  Rows pending_;
+  mutable std::vector<std::unique_ptr<Graph>> graphs_;
+  std::unordered_map<uint32_t, std::vector<float>> buffer_;
+  std::unordered_set<uint32_t> changed_;
   bool requested_ = false, building_ = false, overflow_ = false;
-  std::condition_variable_any wake_;
-  std::jthread worker_;  // Destroy first: request stop and join before freeing state.
+  std::condition_variable_any wake_, drained_;
+  std::jthread worker_;  // Destroy first so cancellation and join precede state teardown.
+
+  static bool better(const SearchResult& a, const SearchResult& b) {
+    return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
+  }
 
   std::vector<float> unit(const std::vector<float>& v) const {
     double norm = 0.0;
@@ -261,113 +288,119 @@ private:
     return result;
   }
 
-  void apply(Graph& graph, uint32_t id, const Row& row) const {
-    if (graph.index->rev_map.count(id)) graph.live.latest[id] = -1;
-    if (!row) return;
-    auto v = unit(*row);
-    const auto label = graph.live.new_label(id, graph.index->ntotal);
-    graph.index->add_with_ids(1, v.data(), &label);
-  }
-
-  template<class Changes>
-  void apply_batch(Graph& graph, const Changes& changes) const {
-    std::vector<float> vectors;
-    std::vector<faiss::idx_t> labels;
-    vectors.reserve(changes.size() * dim_);
-    labels.reserve(changes.size());
-    for (const auto& [id, row] : changes) {
-      if (graph.index->rev_map.count(id)) graph.live.latest[id] = -1;
-      if (!row) continue;
-      auto v = unit(*row);
-      vectors.insert(vectors.end(), v.begin(), v.end());
-      labels.push_back(graph.live.new_label(id, graph.index->ntotal + labels.size()));
-    }
-    if (!labels.empty())
-      graph.index->add_with_ids(labels.size(), vectors.data(), labels.data());
+  bool too_many_retired() const {
+    size_t retired = 0;
+    for (const auto& g : graphs_) retired += g->retired.size();
+    return retired >= std::max<size_t>(256, raw_.size() / 8);
   }
 
   bool needs_compaction() const {
-    return graph_ && static_cast<size_t>(graph_->index->ntotal) - raw_.size() >=
-                         std::max<size_t>(256, raw_.size() / 8);
+    return graphs_.size() >= kMaxGraphs || too_many_retired();
   }
 
-  void record_change(uint32_t id, const Row& row) {
-    // Never publish a snapshot missing a committed change.
+  void wait_for_room(std::unique_lock<std::shared_mutex>& lock, size_t count) {
+    // Wait before publishing any part of the batch. The worker never needs
+    // the database lock and the condition wait releases the index lock.
+    drained_.wait(lock, [&] {
+      if (graphs_.empty()) return true;
+      if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
+      return buffer_.size() <= kMaxBuffered - count;
+    });
+  }
+
+  void retire(uint32_t id) {
+    for (auto& g : graphs_) g->retire(id);
+    buffer_.erase(id);
     if (building_ && !overflow_) {
-      try {
-        if (pending_.size() >= kMaxPending && !pending_.count(id)) overflow_ = true;
-        else pending_[id] = row;
-      } catch (const std::exception&) {
-        overflow_ = true;
+      if (changed_.size() >= kMaxBuffered && !changed_.count(id)) overflow_ = true;
+      else changed_.insert(id);
+    }
+  }
+
+  void invalidate() {
+    // Derived state only. A failed allocation or worker startup cannot
+    // discard committed rows or let an old candidate supersede them.
+    if (building_) overflow_ = true;
+    graphs_.clear();
+    buffer_.clear();
+    requested_ = false;
+    drained_.notify_all();
+  }
+
+  void schedule() {
+    if (building_ || (buffer_.empty() && !needs_compaction())) return;
+    if (!worker_.joinable())
+      worker_ = std::jthread([this](std::stop_token stop) { integrate(stop); });
+    requested_ = true;
+    wake_.notify_one();
+  }
+
+  // Maintain size tiers: merge the newest smaller graphs into this flush.
+  // At the tier limit merge at least two, even without buffered writes.
+  size_t capture(Rows& snapshot) const {
+    if (too_many_retired()) {
+      snapshot = raw_;
+      return 0;
+    }
+    for (const auto& [id, v] : buffer_) snapshot.emplace(id, raw_.at(id));
+    size_t keep = graphs_.size();
+    while (keep && ((graphs_.size() >= kMaxGraphs && keep > kMaxGraphs - 2) ||
+                    graphs_[keep - 1]->live_size() <= snapshot.size())) {
+      const auto& g = graphs_[--keep];
+      for (auto label : g->index->id_map) {
+        auto id = static_cast<uint32_t>(label);
+        if (g->is_member(id)) snapshot.emplace(id, raw_.at(id));
       }
     }
+    return keep;
   }
 
-  void update(uint32_t id, const Row& row) {
-    record_change(id, row);
-    if (!graph_) return;  // Initial ingest and WAL replay stay lazy.
-    try {
-      apply(*graph_, id, row);
-    } catch (const std::exception&) {
-      graph_.reset();  // Discard a partially updated graph, retain committed rows.
-      return;
-    }
-    schedule_compaction();
-  }
-
-  void schedule_compaction() {
-    if (!building_ && !requested_ && needs_compaction()) {
-      if (!worker_.joinable()) {
-        try {
-          worker_ = std::jthread([this](std::stop_token stop) { compact(stop); });
-        } catch (const std::system_error&) {
-          return;  // Keep serving the live graph and retry on a later write.
-        }
-      }
-      requested_ = true;
-      wake_.notify_one();
-    }
-  }
-
-  void compact(std::stop_token stop) {
+  void integrate(std::stop_token stop) {
 #ifdef _OPENMP
     omp_set_num_threads(1);
 #endif
     std::unique_lock lock(mu_);
     while (wake_.wait(lock, stop, [this] { return requested_; })) {
       if (stop.stop_requested()) return;
+      // Coalesce bursts without delaying commit or search visibility.
+      wake_.wait_for(lock, stop, std::chrono::milliseconds(5), [this] {
+        return buffer_.size() >= 256 || needs_compaction();
+      });
+      if (stop.stop_requested()) return;
       requested_ = false;
-      if (!needs_compaction()) continue;
-      building_ = true;
-      overflow_ = false;
+      if (buffer_.empty() && !needs_compaction()) continue;
       try {
-        Rows snapshot = raw_;  // Immutable vector payloads are shared.
+        Rows snapshot;
+        const size_t keep = capture(snapshot);
+        building_ = true;
+        overflow_ = false;
+        changed_.clear();
         lock.unlock();
         auto next = build(snapshot, stop);
-        snapshot.clear();
         lock.lock();
-        while (!stop.stop_requested() && !overflow_ && !pending_.empty()) {
-          Rows changes;
-          changes.swap(pending_);
-          lock.unlock();
-          for (const auto& [id, row] : changes) {
-            if (stop.stop_requested()) return;
-            apply(*next, id, row);
-          }
-          lock.lock();
-        }
         if (stop.stop_requested()) return;
-        if (!overflow_) graph_.swap(next);
         building_ = false;
-        pending_.clear();
-        requested_ = needs_compaction();
+        if (!overflow_) {
+          // Writes racing the build stay in the exact buffer. Suppress
+          // their snapshot versions and publish all tiers in one lock.
+          for (auto id : changed_) next->retire(id);
+          for (auto it = buffer_.begin(); it != buffer_.end();) {
+            if (!changed_.count(it->first)) it = buffer_.erase(it);
+            else ++it;
+          }
+          graphs_.resize(keep);
+          graphs_.push_back(std::move(next));
+        }
+        requested_ = !buffer_.empty() || needs_compaction();
+        drained_.notify_all();
         lock.unlock();
-        next.reset();  // Release the previous graph outside the publication lock.
+        snapshot.clear();
+        next.reset();
         lock.lock();
       } catch (const std::exception&) {
         if (!lock.owns_lock()) lock.lock();
         building_ = false;
-        pending_.clear();  // Live graph is unaffected. Retry on the next mutation.
+        invalidate();
       }
     }
   }
