@@ -1,0 +1,5 @@
+# O10 and O11 frozen evaluation
+
+Reuse the pinned O8 and O9 fixtures and splits without changing labels. Compare O8 two-hop coverage (32/123) and retained O9 coverage (15/53) with bounded traversal up to eleven edges. Score only missing distinct ordered pairs, never direct or self links. Require exact equality with the hidden sets, deterministic shortest direct-edge witnesses, no writes, and refusal on explicit counterevidence, invalidated premises or exhausted budgets. Keep legacy paths unchanged.
+
+Rotate Git, Python and LoCoMo as targets with distinct opaque local names, reordered distractors, and no cross-world dictionary. Training and replication each require a unique fully witnessed strict order candidate. The unlabeled target must have a unique compatible directed acyclic candidate with a nontrivial chain. Reject ties, cycles, denied paths, reused sources and incomplete training. Include a deliberately non-transitive target with the same visible chain and no denial. Count its false predictions separately and report pooled precision. This control tests the limit of purely structural inference. No automatic semantic equivalence, observed facts or skills.
