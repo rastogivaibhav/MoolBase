@@ -46,6 +46,11 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
+  add_executable(graphenedb_history_tests bench/ontology_history.cpp)
+  target_link_libraries(graphenedb_history_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_history_tests COMMAND graphenedb_history_tests
+           "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_history.txt")
+  set_tests_properties(graphenedb_history_tests PROPERTIES LABELS "experimental;cognition;benchmark")
   add_executable(graphenedb_idle_ontology_tests tests/test_idle_ontology.cpp)
   target_link_libraries(graphenedb_idle_ontology_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_idle_ontology_tests COMMAND graphenedb_idle_ontology_tests)
