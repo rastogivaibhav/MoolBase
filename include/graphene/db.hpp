@@ -10,6 +10,8 @@
 namespace graphene {
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 struct OntologyJob;
+struct InductionRequest;
+struct InductionBatch;
 struct OntologyResult;
 struct AdaptiveRequest;
 struct ProbeResult;
@@ -39,6 +41,9 @@ public:
   Status start_cognition(const CognitiveBackgroundOptions& options = {});
   // Mutually exclusive with product learning. Uses the same stop and status APIs.
   Status start_ontology(const OntologyJob&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  Status start_induction(const InductionRequest&, size_t rounds = 8,
+                         uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  std::shared_ptr<const InductionBatch> induction_result() const;
   std::shared_ptr<const OntologyResult> ontology_result() const;
   Status start_probes(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   Status start_measurements(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
@@ -102,7 +107,8 @@ private:
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
   enum class ProbeMode { Labels, Measurements, Audit };
   Status start_worker(const CognitiveBackgroundOptions&, std::shared_ptr<const OntologyJob>,
-                      std::shared_ptr<const AdaptiveRequest> = {}, ProbeMode = ProbeMode::Labels);
+                      std::shared_ptr<const AdaptiveRequest> = {}, ProbeMode = ProbeMode::Labels,
+                      std::shared_ptr<const InductionRequest> = {}, size_t rounds = 0);
   Status start_probe_worker(const AdaptiveRequest&,uint32_t,uint32_t,ProbeMode);
   void stop_cognition_unlocked(); // lifecycle mutex held
 #endif
