@@ -70,8 +70,27 @@ static void exercise(uint32_t dim) {
   add(5, Vec(dim, 1e-30f));
   verify(q, 100);
   for (int i = 0; i < 30; ++i) verify(generate(), 10);
+  // Fill the heap before inserting near-duplicates. Include cancellation,
+  // negative cutoffs, very small and very large scales, and odd tails.
+  for (unsigned id = 100; id < 132; ++id) {
+    Vec v = q;
+    v[id % dim] += (int(id) - 116) * 1e-6f;
+    add(id, v);
+  }
+  for (float scale : {1.0f, -1.0f, 1e-30f, 1e30f, 1e-11f, 1e10f}) {
+    Vec v = q;
+    for (auto& x : v) x *= scale;
+    verify(v, 1);
+    verify(v, 10);
+    verify(v, 80);
+  }
+  Vec alternating(dim);
+  for (unsigned i = 0; i < dim; ++i) alternating[i] = (i % 2 ? -1.f : 1.f);
+  add(150, Vec(dim, 1));
+  add(151, alternating);
+  verify(alternating, 8);
 }
 
 int main() {
-  for (unsigned dim : {1, 7, 16, 31, 32, 33, 127, 384, 769}) exercise(dim);
+  for (unsigned dim : {1, 7, 16, 31, 32, 33, 63, 100, 127, 384, 769, 1536}) exercise(dim);
 }
