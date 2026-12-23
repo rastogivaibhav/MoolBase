@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `9dc2deb14e22fe00616514398f99b97d4cf25bf8` is a research candidate based on master `c14b935`. Since the previous pin `bf6ce7db57e841145fabcf6252792031a7981aca`, O2 adds versioned schemas, protected metadata and atomic version-bound ingestion. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `d38760c6372ec73df29cd5053e648273a159ad4a` is a research candidate based on master `c14b935`. Since the previous pin `9dc2deb14e22fe00616514398f99b97d4cf25bf8`, O3 adds cognition-only semantic proof tests, bounded inference and dimensional checks. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
