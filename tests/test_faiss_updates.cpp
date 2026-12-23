@@ -1,0 +1,148 @@
+#include "graphene/faiss_index.hpp"
+#include "graphene/db.hpp"
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+#include <random>
+#include <stdexcept>
+#include <unordered_set>
+
+using namespace graphene;
+using Vec = std::vector<float>;
+
+static void check(bool ok) {
+  if (!ok) throw std::runtime_error("FAISS update invariant failed");
+}
+
+static void check_restart() {
+  namespace fs = std::filesystem;
+  auto path = fs::temp_directory_path() / ("graphenedb-faiss-" +
+              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  check(fs::create_directory(path));
+  DBOptions opt;
+  opt.dimension = 32;
+  opt.fsync_on_commit = true;
+  opt.vector_index_kind = VectorIndexKind::Faiss;
+  NodeInput old;
+  old.content = "before";
+  old.vector = Vec(32, 0);
+  old.vector[0] = 1;
+  NodeInput fresh = old;
+  fresh.content = "after";
+  fresh.vector[1] = 1;
+  GrapheneDB db;
+  check(bool(db.open(path, opt)));
+  check(bool(db.put_node(old)));
+  auto snapshot = db.snapshot();
+  check(db.vector_search(old.vector, 1).at(0).node_id == 0);
+  BatchInput batch;
+  batch.delete_node_ids.push_back(0);
+  batch.nodes.push_back(fresh);
+  BatchResult result;
+  check(bool(db.put_batch(batch, &result)));
+  check(db.vector_search(old.vector, 1, snapshot).at(0).node_id == 0);
+  check(db.vector_search(old.vector, 1).at(0).node_id == 1);
+  check(bool(db.close()));
+  for (auto kind : {VectorIndexKind::Flat, VectorIndexKind::Faiss}) {
+    opt.vector_index_kind = kind;
+    GrapheneDB reopened;
+    check(bool(reopened.open(path, opt)));
+    check(bool(reopened.validate()));
+    check(!reopened.get_node(0) && reopened.node_count() == 1);
+    auto hits = reopened.vector_search(fresh.vector, 2);
+    check(hits.size() == 1 && hits.front().node_id == 1);
+    check(bool(reopened.close()));
+  }
+  fs::remove_all(path);
+}
+
+int main() {
+  check_restart();
+  std::mt19937 rng(123);
+  std::normal_distribution<float> dist;
+  auto generate = [&] {
+    Vec v(32);
+    for (float& x : v) x = dist(rng);
+    return v;
+  };
+  // Exercise graph destruction as well as replacement under LeakSanitizer.
+  for (int pass = 0; pass < 5; ++pass) {
+    FaissVectorIndex index(32);
+    for (unsigned id = 0; id < 256; ++id) check(bool(index.add(id, generate())));
+    check(index.search(generate(), 10).size() == 10);
+    check(!index.add(300, Vec(33)));
+    for (unsigned id = 256; id < 300; ++id) {
+      auto v = generate();
+      check(bool(index.add(id, v)));
+      auto hits = index.search(v, 10);
+      check(hits.size() == 10 && hits.front().node_id == id);
+    }
+    for (unsigned i = 0; i < 5; ++i) {
+      auto v = generate();
+      check(bool(index.add(i, v)));
+      auto hits = index.search(v, 10);
+      check(hits.size() == 10 && hits.front().node_id == i && hits.front().score > .999);
+    }
+    auto old = generate();
+    auto replacement = old;
+    for (auto& x : replacement) x = -x;
+    check(bool(index.add(42, old)));
+    check(index.search(old, 1).at(0).node_id == 42);
+    check(bool(index.remove(42)));
+    check(bool(index.remove(42)));
+    check(index.search(old, 1).at(0).node_id != 42);
+    check(bool(index.add(42, replacement)));
+    check(index.search(old, 1).at(0).node_id != 42);
+    check(index.search(replacement, 1).at(0).node_id == 42);
+    for (unsigned id = 0; id < 295; ++id) check(bool(index.remove(id)));
+    auto hits = index.search(old, 20);
+    std::unordered_set<uint32_t> seen;
+    for (auto h : hits) check(h.node_id >= 295 && seen.insert(h.node_id).second);
+    check(seen.size() == 5);
+    for (unsigned id = 295; id < 300; ++id) check(bool(index.remove(id)));
+    check(index.search(old, 2).empty());
+    check(bool(index.add(42, old)));
+    check(index.search(old, 1).at(0).node_id == 42);
+  }
+
+  // Trigger a compaction, then race snapshot construction with further
+  // deletes, overwrites, appends and readers. Only live IDs may survive.
+  FaissVectorIndex index(32);
+  for (unsigned i = 0; i < 2048; ++i) check(bool(index.add(i, generate())));
+  const auto query = generate();
+  check(index.search(query, 10).size() == 10);
+  for (unsigned i = 0; i < 256; ++i) check(bool(index.remove(i)));
+  std::atomic<bool> valid{true};
+  std::jthread reader([&](std::stop_token stop) {
+    while (!stop.stop_requested()) {
+      auto hits = index.search(query, 10);
+      if (hits.size() != 10) valid = false;
+      for (auto hit : hits) if (hit.node_id < 256) valid = false;
+      std::this_thread::yield();
+    }
+  });
+  std::vector<Vec> probes;
+  for (unsigned i = 0; i < 64; ++i) {
+    probes.push_back(generate());
+    check(bool(index.remove(256 + i)));
+    check(bool(index.add(512 + i, probes.back())));
+    check(bool(index.add(2048 + i, generate())));
+  }
+  reader.request_stop();
+  reader.join();
+  check(valid);
+#ifdef GRAPHENEDB_HNSW_SWEEP
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (index.benchmark_graph_size() >= 2048 && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  check(index.benchmark_graph_size() >= 1792 && index.benchmark_graph_size() < 2048);
+#endif
+  for (unsigned i = 0; i < probes.size(); ++i) {
+    auto hits = index.search(probes[i], 10);
+    check(hits.size() == 10 && hits.front().node_id == 512 + i);
+    for (auto h : hits) check(h.node_id >= 320);
+  }
+  // Destruction while another rebuild is eligible must cancel and join.
+  for (unsigned i = 320; i < 640; ++i) check(bool(index.remove(i)));
+}

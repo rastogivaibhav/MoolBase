@@ -3,6 +3,65 @@
 #include <fstream>
 #include <omp.h>
 #include <sys/resource.h>
+#include <thread>
+
+// Exercise actual compaction separately from the 100-row update comparison.
+// Using the index API lets us observe publication without a database API change.
+template <class Read>
+static int churn(Read& read, unsigned d, unsigned n) {
+  using namespace std::chrono;
+  FaissVectorIndex graph(d);
+  FlatVectorIndex exact(d);
+  const unsigned removed = std::max(300u, n / 8);
+  for (unsigned i = 0; i < n; ++i) {
+    auto v = read();
+    check(graph.add(i, v));
+    if (i >= removed) check(exact.add(i, v));
+  }
+  std::vector<Vec> added, queries;
+  for (int i = 0; i < 100; ++i) added.push_back(read());
+  for (int i = 0; i < 5; ++i) read();
+  for (int i = 0; i < 200; ++i) queries.push_back(read());
+  omp_set_num_threads(4);
+  graph.search(queries.front(), k);
+  omp_set_num_threads(1);
+  auto start = Clock::now();
+  for (unsigned i = 0; i < removed; ++i) check(graph.remove(i));
+  for (unsigned i = 0; i < added.size(); ++i) {
+    check(graph.add(n + i, added[i]));
+    check(exact.add(n + i, added[i]));
+  }
+  auto updated = Clock::now();
+  auto visible = [&](const Vec& q) {
+    auto hits = graph.search(q, k);
+    if (hits.size() != k) throw std::runtime_error("short compaction search");
+    for (auto hit : hits)
+      if (hit.node_id < removed || hit.node_id >= n + 100) throw std::runtime_error("stale ID");
+    return hits;
+  };
+  unsigned probes = 0;
+  while (graph.benchmark_graph_size() >= n) {
+    if (Clock::now() - start > minutes(45)) throw std::runtime_error("compaction timeout");
+    visible(queries[probes++ % queries.size()]);
+    std::this_thread::sleep_for(milliseconds(20));
+  }
+  auto published = Clock::now();
+  size_t overlap = 0, found = 0;
+  for (const auto& q : queries) {
+    auto truth = exact.search(q, k);
+    for (auto hit : visible(q))
+      overlap += std::any_of(truth.begin(), truth.end(), [&](auto r) { return r.node_id == hit.node_id; });
+  }
+  for (unsigned i = 0; i < added.size(); ++i)
+    found += visible(added[i]).front().node_id == n + i;
+  std::cout << "removed " << removed << "\nadded 100\nupdate_ms "
+            << duration<double, std::milli>(updated - start).count()
+            << "\npublished_ms " << duration<double, std::milli>(published - start).count()
+            << "\nconcurrent_probes " << probes << "\nslots " << graph.benchmark_graph_size()
+            << "\nrecall_at_10 " << double(overlap) / (queries.size() * k)
+            << "\nadded_top1 " << found << '\n';
+  return 0;
+}
 
 // Same layout for both engines: corpus, 100 replacements, 5 warmups, 1000 queries.
 static int sweep(std::string engine, const char* file, unsigned d, unsigned n, const char* path) {
@@ -28,6 +87,7 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
     in.read(reinterpret_cast<char*>(v.data()), d * sizeof(float));
     return v;
   };
+  if (engine == "churn") return churn(read, d, n);
   const int queries = n == 1000 ? 10 : 1000;
   if (engine == "truth") {
     std::vector<Vec> data;
@@ -121,6 +181,27 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
   }
   if (db.node_count() != n) throw std::runtime_error("wrong live count");
   std::cout << "found " << found << std::endl;
+  for (int q = 0; q < queries; ++q) {
+    auto hits = db.vector_search(probes[q + 5], k);
+    if (hits.size() != k) throw std::runtime_error("short updated search");
+    std::cout << "after";
+    for (auto hit : hits) std::cout << ' ' << hit.node_id;
+    std::cout << '\n';
+  }
+  // Probe a pure insertion separately, after all fixed-size measurements.
+  NodeInput added;
+  added.content = "append probe";
+  added.vector = random_vec(d, 314159);
+  uint32_t appended = 0;
+  start = Clock::now();
+  check(db.put_node(added, &appended));
+  std::cout << "append " << elapsed(start) << '\n';
+  start = Clock::now();
+  auto nearest = db.vector_search(added.vector, k);
+  auto lookup_ns = elapsed(start);
+  if (nearest.empty() || nearest.front().node_id != appended)
+    throw std::runtime_error("missing append probe");
+  std::cout << "lookup " << lookup_ns << '\n';
   check(db.close());
   return 0;
 }

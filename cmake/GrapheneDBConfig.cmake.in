@@ -2,6 +2,9 @@
 
 include(CMakeFindDependencyMacro)
 find_dependency(Threads)
+if("@GRAPHENEDB_FAISS_OPENMP@" STREQUAL "ON")
+  find_dependency(OpenMP COMPONENTS CXX)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/GrapheneDBTargets.cmake")
 

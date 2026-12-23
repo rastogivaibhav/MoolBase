@@ -131,13 +131,18 @@ def report(root, n, d, exe, server):
                   server_sha256=digest(server))
     for engine in ("flat", "hnsw", "qdrant"):
         groups, phases = {}, {}
+        updated = []
         for line in (root / engine).read_text().splitlines():
             key, *fields = line.split()
             if key == "version":
                 output["qdrant_version"] = fields[0]
                 continue
             values = list(map(int, fields))
-            if key in ("query", "http"):
+            if key == "after":
+                if len(values) != 10 or len(set(values)) != 10 or min(values) < 100 or max(values) >= n + 100:
+                    raise ValueError("invalid updated result")
+                updated.append(set(values))
+            elif key in ("query", "http"):
                 ef, ns, *ids = values
                 if len(ids) != 10 or len(set(ids)) != 10 or min(ids) < 0 or max(ids) >= n:
                     raise ValueError("invalid IDs")
@@ -150,6 +155,14 @@ def report(root, n, d, exe, server):
                        build_peak_kib=phases["build"][1], update_ms=phases["update"][0] / 1e6,
                        first_after_ms=phases["refresh"][0] / 1e6, refresh_peak_kib=phases["refresh"][1],
                        first_id=phases["refresh"][2], replacements_top1=phases["found"][0])
+        if engine == "flat":
+            updated_truth = updated
+        if engine != "qdrant":
+            if len(updated) != queries:
+                raise ValueError("missing updated probes")
+            metrics["updated_recall_at_10"] = sum(len(a & b) for a, b in zip(updated, updated_truth)) / (10 * queries)
+            if "append" in phases:
+                metrics.update(append_ms=phases["append"][0] / 1e6, lookup_ms=phases["lookup"][0] / 1e6)
         if engine == "qdrant":
             metrics.update(initial_indexed=phases["build"][2], final_indexed=phases["green"][1],
                            green_ms=phases["green"][0] / 1e6, first_http_ms=phases["first_http"][0] / 1e6)
