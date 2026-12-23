@@ -1,5 +1,6 @@
 #include "graphene/ontology_induction.hpp"
 #include "ontology_evidence.hpp"
+#include "induction_session.hpp"
 
 namespace graphene {
 namespace {
@@ -51,6 +52,10 @@ bool apply_rules(const Facts& facts,const InductionRequest& q,InductionBatch& ou
       for (auto it = ys.lower_bound({y,0}); it != ys.end() && it->first == y; ++it) {
         auto z = it->second;
         if (x == z || facts.at(target).count({x,z})) continue;
+        if (facts.at(q.targets.at(target)).count({x,z})) {
+          out.state = DiscoveryState::Invalid;
+          return false;
+        }
         out.predictions.emplace(target,x,z);
         if (out.predictions.size() > q.evidence.max_results) return false;
       }
@@ -60,7 +65,7 @@ bool apply_rules(const Facts& facts,const InductionRequest& q,InductionBatch& ou
 }
 }  // namespace
 
-InductionBatch induce(const GrapheneDB& db,const InductionRequest& q) {
+static InductionBatch prepare(const GrapheneDB& db,const InductionRequest& q,Facts& facts) {
   InductionBatch out;
   out.snapshot = db.snapshot();
   const auto& e = q.evidence;
@@ -73,16 +78,44 @@ InductionBatch induce(const GrapheneDB& db,const InductionRequest& q) {
   detail::Evidence evidence;
   out.state = detail::read_evidence(db,e,out.snapshot,evidence,true);
   if (out.state != DiscoveryState::Complete) return out;
-  Facts facts;
   for (const auto& edge : evidence.active) {
     facts[edge.metadata.at("relation_id")].emplace(edge.from,edge.to);
     out.premises.push_back(edge.id);
   }
-  if (!fit(facts,q,out) || !apply_rules(facts,q,out)) {
+  if (!fit(facts,q,out)) {
     out.rules.clear();
     out.predictions.clear();
     out.state = DiscoveryState::Exhausted;
   }
   return out;
+}
+
+bool detail::InductionSession::advance(const GrapheneDB& db,const InductionRequest& q,size_t limit) {
+  if (!limit || limit > 8) return false;
+  if (result.round_sizes.empty()) result = prepare(db,q,facts);
+  if (result.state != DiscoveryState::Complete) return false;
+  const auto before = result.predictions.size();
+  if (!apply_rules(facts,q,result)) {
+    if (result.state == DiscoveryState::Complete) result.state = DiscoveryState::Exhausted;
+    result.rules.clear();
+    result.predictions.clear();
+    result.round_sizes.clear();
+    return false;
+  }
+  // Synchronous barrier: no target sees a sibling's output from this round.
+  for (const auto& [target,x,y] : result.predictions) facts[target].emplace(x,y);
+  result.round_sizes.push_back(result.predictions.size());
+  result.saturated = before == result.predictions.size();
+  return !result.saturated && result.round_sizes.size() < limit;
+}
+
+InductionBatch induce_rounds(const GrapheneDB& db,const InductionRequest& q,size_t limit) {
+  detail::InductionSession session;
+  while (session.advance(db,q,limit)) {}
+  return std::move(session.result);
+}
+
+InductionBatch induce(const GrapheneDB& db,const InductionRequest& q) {
+  return induce_rounds(db,q,1);
 }
 }  // namespace graphene

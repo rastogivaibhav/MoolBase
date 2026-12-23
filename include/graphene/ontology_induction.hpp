@@ -14,10 +14,13 @@ struct InductionBatch {
   DiscoveryState state{DiscoveryState::Invalid};
   uint64_t snapshot{};
   size_t checks{};
+  std::vector<size_t> round_sizes;
+  bool saturated{};
   std::vector<uint32_t> premises;
   std::map<std::string,std::pair<std::string,std::string>> rules;
   std::set<ConditionalLink> predictions;
 };
 InductionBatch induce(const GrapheneDB&,const InductionRequest&);
+InductionBatch induce_rounds(const GrapheneDB&,const InductionRequest&,size_t limit);
 }  // namespace graphene
 #endif

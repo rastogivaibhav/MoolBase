@@ -3,6 +3,7 @@
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
 #include "graphene/ontology_idle.hpp"
+#include "induction_session.hpp"
 #include "graphene/ontology_probe.hpp"
 #include "graphene/ontology_memory.hpp"
 #include <condition_variable>
@@ -315,6 +316,7 @@ struct GrapheneDB::Impl {
   bool cognitive_stop{false};
   CognitiveBackgroundReport cognitive_report;
   std::shared_ptr<const OntologyResult> ontology_result;
+  std::shared_ptr<const InductionBatch> induction_result;
   std::shared_ptr<const ProbeResult> probe_result;
   std::shared_ptr<const AuditResult> audit_result;
 #endif
@@ -1549,6 +1551,7 @@ void GrapheneDB::stop_cognition_unlocked() {
   std::lock_guard lock(impl_->cognitive_mu);
   impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
   impl_->ontology_result.reset();
+  impl_->induction_result.reset();
   impl_->probe_result.reset();
   impl_->audit_result.reset();
 }
@@ -1663,9 +1666,34 @@ std::shared_ptr<const ProbeResult> GrapheneDB::probe_result() const {
   return result;
 }
 
+Status GrapheneDB::start_induction(const InductionRequest& q,size_t rounds,
+                                  uint32_t idle_ms,uint32_t poll_ms) {
+  if (!rounds || rounds > 8 || q.targets.empty() || q.targets.size() > 8 ||
+      q.evidence.scope.size() > 128 || q.evidence.as_of.size() > 64)
+    return Status::error(ErrorCode::InvalidInput,"invalid induction limits");
+  for (const auto& [name,no] : q.targets)
+    if (name.size() > 128 || no.size() > 128)
+      return Status::error(ErrorCode::InvalidInput,"oversized predicate");
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,nullptr,nullptr,ProbeMode::Labels,
+                      std::make_shared<const InductionRequest>(q),rounds);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::induction_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->induction_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
 Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
                                std::shared_ptr<const OntologyJob> job,
-                               std::shared_ptr<const AdaptiveRequest> probes,ProbeMode mode) {
+                               std::shared_ptr<const AdaptiveRequest> probes,ProbeMode mode,
+                               std::shared_ptr<const InductionRequest> induction,size_t rounds) {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   if (auto status = check_cognition_mode(); !status) return status;
   if(impl_->cognitive_thread.joinable())
@@ -1685,12 +1713,13 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
     impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
   }
   try {
-    impl_->cognitive_thread=std::thread([this,options,job,probes,mode] {
+    impl_->cognitive_thread=std::thread([this,options,job,probes,mode,induction,rounds] {
       try {
         using Clock=std::chrono::steady_clock;
         auto changed=Clock::now();
         auto seen=snapshot();
         std::optional<uint64_t> settled;
+        detail::InductionSession session;
         auto slice=options.slice;
         slice.max_epochs=1;
         slice.max_new_rules=std::min<size_t>(4,slice.max_new_rules);
@@ -1704,6 +1733,7 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
           const auto now=Clock::now();
           if(current!=seen){
             seen=current;changed=now;settled.reset();
+            session = {};
             std::lock_guard lock(impl_->cognitive_mu);
             impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
             continue;
@@ -1713,6 +1743,35 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
             std::lock_guard lock(impl_->cognitive_mu);
             if(impl_->cognitive_stop)break;
             impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          if (induction) {
+            bool more = session.advance(*this,*induction,rounds);
+            const auto latest = snapshot();
+            changed = Clock::now();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (latest != current || session.result.snapshot != current) {
+              session = {};
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            if (session.result.state == DiscoveryState::Invalid) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid induction evidence");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            if (more) {
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            settled = current;
+            report.state = session.result.saturated ? CognitiveBackgroundState::Quiescent :
+                CognitiveBackgroundState::BudgetLimited;
+            impl_->induction_result = std::make_shared<InductionBatch>(std::move(session.result));
+            continue;
           }
           if (probes) {
             std::shared_ptr<const AuditResult> audit;
