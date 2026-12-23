@@ -155,6 +155,10 @@ def report(root, n, d, exe, server):
                        build_peak_kib=phases["build"][1], update_ms=phases["update"][0] / 1e6,
                        first_after_ms=phases["refresh"][0] / 1e6, refresh_peak_kib=phases["refresh"][1],
                        first_id=phases["refresh"][2], replacements_top1=phases["found"][0])
+        if "trace" in phases:
+            lock, graph, merge, rows = phases["trace"]
+            metrics.update(lock_ms=lock / 1e6, graph_ms=graph / 1e6, buffer_merge_ms=merge / 1e6,
+                           buffered_rows=rows)
         if engine == "flat":
             updated_truth = updated
         if engine != "qdrant":

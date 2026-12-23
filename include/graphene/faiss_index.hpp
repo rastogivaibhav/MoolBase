@@ -8,6 +8,7 @@
 #include <faiss/IndexHNSW.h>
 #include <faiss/IndexIDMap.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cmath>
@@ -28,11 +29,25 @@ namespace graphene {
 
 #ifdef GRAPHENEDB_HNSW_SWEEP
 inline thread_local int benchmark_ef_search = 192;
+struct SearchTrace {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point start, acquired, scanned, merged;
+  size_t buffered = 0;
+};
+inline thread_local SearchTrace benchmark_trace;
+inline thread_local std::chrono::nanoseconds benchmark_wait{};
 #endif
 
 class FaissVectorIndex final : public VectorIndex {
 public:
   explicit FaissVectorIndex(uint32_t dim) : dim_(dim) {}
+
+  ~FaissVectorIndex() override {
+    std::unique_lock lock(mu_);
+    closing_ = true;
+    worker_.request_stop();
+    compactor_.request_stop();
+  }
 
   Status add(uint32_t id, const std::vector<float>& vec) override {
     if (vec.size() != dim_)
@@ -44,7 +59,7 @@ public:
     if (!graphs_.empty()) {
       try {
         retire(id);
-        buffer_[id] = unit(vec);
+        buffer_.append(id, unit(vec));
         schedule();
       } catch (const std::exception&) {
         invalidate();
@@ -88,7 +103,7 @@ public:
         // A single oversized commit must not be split across visibility boundaries.
         graphs_.push_back(build(Rows(rows.begin(), rows.end())));
       } else {
-        for (const auto& [id, row] : rows) buffer_[id] = unit(*row);
+        for (const auto& [id, row] : rows) buffer_.append(id, unit(*row));
       }
       schedule();
     } catch (const std::exception&) {
@@ -99,6 +114,10 @@ public:
 
   std::vector<SearchResult> search(const std::vector<float>& query, size_t k) const override {
     if (query.size() != dim_ || k == 0) return {};
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace = {};
+    benchmark_trace.start = SearchTrace::Clock::now();
+#endif
     std::shared_lock lock(mu_);
     while (graphs_.empty()) {
       if (raw_.empty()) return {};
@@ -110,9 +129,14 @@ public:
       lock.lock();
     }
     if (raw_.empty()) return {};
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.acquired = SearchTrace::Clock::now();
+    benchmark_trace.buffered = buffer_.size() + frozen_.size();
+#endif
     auto q = unit(query);
     k = std::min(k, raw_.size());
     std::vector<SearchResult> out;
+    out.reserve(k + buffer_.size() + frozen_.size());
     std::vector<float> distances(k);
     std::vector<faiss::idx_t> labels(k);
     for (const auto& graph : graphs_) {
@@ -131,13 +155,19 @@ public:
         out.push_back({static_cast<uint32_t>(labels[i]), static_cast<double>(distances[i])});
       }
     }
-    for (const auto& [id, v] : buffer_)
-      out.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.scanned = SearchTrace::Clock::now();
+#endif
+    buffer_.scan(q, out);
+    frozen_.scan(q, out);
     if (out.size() < k) return exact(q, k);
-    if (graphs_.size() > 1 || !buffer_.empty()) {
+    if (graphs_.size() > 1 || !buffer_.empty() || !frozen_.empty()) {
       std::partial_sort(out.begin(), out.begin() + k, out.end(), better);
       out.resize(k);
     }
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_trace.merged = SearchTrace::Clock::now();
+#endif
     return out;
   }
 
@@ -153,7 +183,7 @@ public:
 
   size_t benchmark_buffered() const {
     std::shared_lock lock(mu_);
-    return buffer_.size();
+    return buffer_.size() + frozen_.size();
   }
 #endif
 
@@ -185,11 +215,61 @@ private:
   mutable std::shared_mutex mu_;
   Rows raw_;
   mutable std::vector<std::unique_ptr<Graph>> graphs_;
-  std::unordered_map<uint32_t, std::vector<float>> buffer_;
-  std::unordered_set<uint32_t> changed_;
-  bool requested_ = false, building_ = false, overflow_ = false;
+  // Both blocks are searchable. Writers fill only the active block and
+  // erase superseded IDs from either one. Each holds at most kMaxBuffered.
+  struct Block {
+    std::vector<float> values;
+    std::vector<uint32_t> ids;
+    std::unordered_map<uint32_t, size_t> positions;
+
+    size_t size() const { return ids.size(); }
+    bool empty() const { return ids.empty(); }
+    void clear() {
+      values.clear();
+      ids.clear();
+      positions.clear();
+    }
+
+    // retire() removes the previous version before every append.
+    void append(uint32_t id, const std::vector<float>& unit_row) {
+      positions.emplace(id, size());
+      ids.push_back(id);
+      values.insert(values.end(), unit_row.begin(), unit_row.end());
+    }
+
+    void erase(uint32_t id) {
+      auto it = positions.find(id);
+      if (it == positions.end()) return;
+      const size_t width = values.size() / size();
+      const size_t slot = it->second;
+      if (slot != size() - 1) {
+        std::copy_n(values.end() - width, width, values.begin() + slot * width);
+        ids[slot] = ids.back();
+        positions.at(ids[slot]) = slot;
+      }
+      positions.erase(it);
+      ids.pop_back();
+      values.resize(values.size() - width);
+    }
+
+    void scan(const std::vector<float>& q, std::vector<SearchResult>& out) const {
+      for (size_t i = 0; i < size(); ++i) {
+        double score = 0;
+        const size_t offset = i * q.size();
+#ifdef _OPENMP
+#pragma omp simd reduction(+:score)
+#endif
+        for (size_t j = 0; j < q.size(); ++j)
+          score += values[offset + j] * q[j];
+        out.push_back({ids[i], score});
+      }
+    }
+  };
+  Block buffer_, frozen_;
+  size_t generation_ = 0;
+  bool building_ = false, closing_ = false;
   std::condition_variable_any wake_, drained_;
-  std::jthread worker_;  // Destroy first so cancellation and join precede state teardown.
+  std::jthread worker_, compactor_;  // Join before shared state is destroyed.
 
   static bool better(const SearchResult& a, const SearchResult& b) {
     return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
@@ -295,103 +375,120 @@ private:
   }
 
   bool needs_compaction() const {
-    return graphs_.size() >= kMaxGraphs || too_many_retired();
+    return graphs_.size() >= kMaxGraphs - 2 || too_many_retired();
   }
 
   void wait_for_room(std::unique_lock<std::shared_mutex>& lock, size_t count) {
     // Wait before publishing any part of the batch. The worker never needs
     // the database lock and the condition wait releases the index lock.
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    auto start = SearchTrace::Clock::now();
+#endif
     drained_.wait(lock, [&] {
       if (graphs_.empty()) return true;
       if (count > kMaxBuffered) return !building_ && graphs_.size() < kMaxGraphs;
       return buffer_.size() <= kMaxBuffered - count;
     });
+#ifdef GRAPHENEDB_HNSW_SWEEP
+    benchmark_wait = std::chrono::duration_cast<std::chrono::nanoseconds>(SearchTrace::Clock::now() - start);
+#endif
   }
 
   void retire(uint32_t id) {
     for (auto& g : graphs_) g->retire(id);
     buffer_.erase(id);
-    if (building_ && !overflow_) {
-      if (changed_.size() >= kMaxBuffered && !changed_.count(id)) overflow_ = true;
-      else changed_.insert(id);
-    }
+    frozen_.erase(id);
   }
 
   void invalidate() {
     // Derived state only. A failed allocation or worker startup cannot
     // discard committed rows or let an old candidate supersede them.
-    if (building_) overflow_ = true;
+    ++generation_;
     graphs_.clear();
     buffer_.clear();
-    requested_ = false;
+    frozen_.clear();
     drained_.notify_all();
   }
 
+  // A flush only indexes pending rows. Compaction owns a disjoint range
+  // of already published graphs. The flush worker may append while it runs.
   void schedule() {
-    if (building_ || (buffer_.empty() && !needs_compaction())) return;
-    if (!worker_.joinable())
-      worker_ = std::jthread([this](std::stop_token stop) { integrate(stop); });
-    requested_ = true;
-    wake_.notify_one();
+    if (closing_) return;
+    if (!buffer_.empty() && !worker_.joinable())
+      worker_ = std::jthread([this](std::stop_token stop) { integrate(stop, false); });
+    if (needs_compaction() && !compactor_.joinable())
+      compactor_ = std::jthread([this](std::stop_token stop) { integrate(stop, true); });
+    wake_.notify_all();
   }
 
-  // Maintain size tiers: merge the newest smaller graphs into this flush.
-  // At the tier limit merge at least two, even without buffered writes.
-  size_t capture(Rows& snapshot) const {
-    if (too_many_retired()) {
-      snapshot = raw_;
-      return 0;
-    }
-    for (const auto& [id, v] : buffer_) snapshot.emplace(id, raw_.at(id));
-    size_t keep = graphs_.size();
-    while (keep && ((graphs_.size() >= kMaxGraphs && keep > kMaxGraphs - 2) ||
-                    graphs_[keep - 1]->live_size() <= snapshot.size())) {
-      const auto& g = graphs_[--keep];
-      for (auto label : g->index->id_map) {
-        auto id = static_cast<uint32_t>(label);
-        if (g->is_member(id)) snapshot.emplace(id, raw_.at(id));
-      }
-    }
-    return keep;
-  }
-
-  void integrate(std::stop_token stop) {
+  void integrate(std::stop_token stop, bool compact) {
 #ifdef _OPENMP
     omp_set_num_threads(1);
 #endif
     std::unique_lock lock(mu_);
-    while (wake_.wait(lock, stop, [this] { return requested_; })) {
-      if (stop.stop_requested()) return;
-      // Coalesce bursts without delaying commit or search visibility.
-      wake_.wait_for(lock, stop, std::chrono::milliseconds(5), [this] {
-        return buffer_.size() >= 256 || needs_compaction();
-      });
-      if (stop.stop_requested()) return;
-      requested_ = false;
-      if (buffer_.empty() && !needs_compaction()) continue;
+    auto ready = [&] {
+      if (compact) return needs_compaction();
+      return !buffer_.empty() && graphs_.size() < kMaxGraphs;
+    };
+    while (wake_.wait(lock, stop, ready)) {
+      if (stop.stop_requested() || closing_) return;
+      if (!compact) {
+        wake_.wait_for(lock, stop, std::chrono::milliseconds(5), [this] {
+          return buffer_.size() >= 256;
+        });
+        if (stop.stop_requested() || closing_) return;
+        if (!ready()) continue;
+      }
       try {
         Rows snapshot;
-        const size_t keep = capture(snapshot);
-        building_ = true;
-        overflow_ = false;
-        changed_.clear();
+        const auto generation = generation_;
+        size_t count = 0;
+        if (compact) {
+          // Reclaim one stale segment or merge just the two smallest.
+          // Re-evaluate debt between jobs instead of rebuilding the corpus.
+          if (too_many_retired()) {
+            auto worst = std::max_element(graphs_.begin(), graphs_.end(), [](auto& a, auto& b) {
+              return a->retired.size() < b->retired.size();
+            });
+            std::iter_swap(graphs_.begin(), worst);
+            count = 1;
+          } else {
+            count = 2;
+            std::partial_sort(graphs_.begin(), graphs_.begin() + count, graphs_.end(),
+                              [](auto& a, auto& b) { return a->live_size() < b->live_size(); });
+          }
+          for (size_t i = 0; i < count; ++i) {
+            const auto& g = graphs_[i];
+            for (auto label : g->index->id_map) {
+              auto id = static_cast<uint32_t>(label);
+              if (g->is_member(id)) snapshot.emplace(id, raw_.at(id));
+            }
+          }
+        } else {
+          std::swap(frozen_, buffer_);
+          for (auto id : frozen_.ids) snapshot.emplace(id, raw_.at(id));
+          building_ = true;
+          drained_.notify_all();
+        }
         lock.unlock();
         auto next = build(snapshot, stop);
         lock.lock();
-        if (stop.stop_requested()) return;
-        building_ = false;
-        if (!overflow_) {
-          // Writes racing the build stay in the exact buffer. Suppress
-          // their snapshot versions and publish all tiers in one lock.
-          for (auto id : changed_) next->retire(id);
-          for (auto it = buffer_.begin(); it != buffer_.end();) {
-            if (!changed_.count(it->first)) it = buffer_.erase(it);
-            else ++it;
+        if (stop.stop_requested() || closing_) return;
+        if (!compact) building_ = false;
+        if (generation == generation_) {
+          // Row ownership identifies a particular version, even after ID reuse.
+          for (const auto& [id, row] : snapshot) {
+            auto it = raw_.find(id);
+            if (it == raw_.end() || it->second != row) next->retire(id);
           }
-          graphs_.resize(keep);
+          if (compact) {
+            graphs_.erase(graphs_.begin(), graphs_.begin() + count);
+          } else {
+            frozen_.clear();
+          }
           graphs_.push_back(std::move(next));
+          schedule();
         }
-        requested_ = !buffer_.empty() || needs_compaction();
         drained_.notify_all();
         lock.unlock();
         snapshot.clear();
@@ -399,7 +496,7 @@ private:
         lock.lock();
       } catch (const std::exception&) {
         if (!lock.owns_lock()) lock.lock();
-        building_ = false;
+        if (!compact) building_ = false;
         invalidate();
       }
     }
