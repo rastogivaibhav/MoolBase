@@ -92,6 +92,8 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
   add_test(NAME graphenedb_audit_measurements_tests COMMAND graphenedb_audit_measurements_tests
            "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_transfer.txt")
   set_tests_properties(graphenedb_audit_measurements_tests PROPERTIES LABELS "experimental;cognition;benchmark")
+  add_executable(graphenedb_mixed_driver bench/induction_mixed.cpp)
+  target_link_libraries(graphenedb_mixed_driver PRIVATE graphenedb)
   add_executable(graphenedb_scale_driver bench/induction_scale.cpp)
   add_executable(graphenedb_reuse_tests bench/induction_reuse.cpp)
   target_link_libraries(graphenedb_reuse_tests PRIVATE graphenedb)
@@ -114,6 +116,9 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
     add_test(NAME graphenedb_corroboration_tests COMMAND ${Python3_EXECUTABLE} -B
              "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_corroboration.py" $<TARGET_FILE:graphenedb_table_driver>)
     set_tests_properties(graphenedb_corroboration_tests PROPERTIES LABELS "experimental;cognition;benchmark")
+    add_test(NAME graphenedb_mixed_tests COMMAND ${Python3_EXECUTABLE} -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_mixed.py" $<TARGET_FILE:graphenedb_mixed_driver>)
+    set_tests_properties(graphenedb_mixed_tests PROPERTIES LABELS "experimental;cognition;benchmark")
     add_test(NAME graphenedb_comparison_tests COMMAND ${Python3_EXECUTABLE} -B
              "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_comparison.py" $<TARGET_FILE:graphenedb_table_driver> --offline)
     set_tests_properties(graphenedb_comparison_tests PROPERTIES LABELS "experimental;cognition;benchmark")
