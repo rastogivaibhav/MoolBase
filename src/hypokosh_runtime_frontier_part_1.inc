@@ -101,6 +101,7 @@ struct ExpansionOpportunity {
 };
 
 bool runtime_search_edge_allowed(const Edge& edge, QueryMode mode) {
+  if (has_relation_defect(edge)) return false;
   const auto state_it = edge.metadata.find("evidence_state");
   const auto graphene_state_it =
       edge.metadata.find("graphene_evidence_state");

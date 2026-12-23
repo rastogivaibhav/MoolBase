@@ -11,6 +11,11 @@
 
 namespace graphene {
 
+// Negative evidence only. Absence of this marker is never proof of validity.
+inline bool has_relation_defect(const Edge& edge) {
+  return edge.metadata.count("ontology.invalid.v1") != 0;
+}
+
 struct EvidenceRef {
   EvidenceRef() = default;
   EvidenceRef(std::string source,

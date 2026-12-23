@@ -1,4 +1,5 @@
 #include "graphene/db.hpp"
+#include "graphene/epistemic.hpp"
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
 #include <condition_variable>
@@ -193,6 +194,7 @@ bool visible_edge(const Edge& e, const std::vector<Node>& nodes, uint64_t snap) 
 int popcount64(uint64_t x) { return static_cast<int>(std::popcount(x)); }
 
 bool edge_allowed_for_mode(const Edge& edge, QueryMode mode) {
+  if (has_relation_defect(edge)) return false;
   if (mode == QueryMode::Empirical) {
     return (edge.origin == EdgeOrigin::Observed || edge.origin == EdgeOrigin::Discovered) &&
            edge.role != EdgeRole::Analogical;
@@ -1870,6 +1872,31 @@ Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
 
 Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   std::unique_lock lock(impl_->mu);
+  return put_batch_locked(raw_input, out);
+}
+
+Status GrapheneDB::put_relation_batch(BatchInput& batch,
+    const std::vector<std::pair<bool,bool>>& local, uint64_t expected, BatchResult* out) {
+  std::unique_lock lock(impl_->mu);
+  if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+  if (impl_->version - 1 != expected)
+    return Status::error(ErrorCode::LockBusy, "relation snapshot changed; retry batch");
+  if (local.size() != batch.edges.size() ||
+      batch.nodes.size() > UINT32_MAX - impl_->next_node_id ||
+      batch.edges.size() > UINT32_MAX - impl_->next_edge_id)
+    return Status::error(ErrorCode::InvalidInput, "invalid relation batch size");
+  for (size_t i = 0; i < local.size(); ++i) {
+    auto& edge = batch.edges[i];
+    const auto [from, to] = local[i];
+    if ((from && edge.from >= batch.nodes.size()) || (to && edge.to >= batch.nodes.size()))
+      return Status::error(ErrorCode::InvalidInput, "invalid local relation endpoint");
+    if (from) edge.from += impl_->next_node_id;
+    if (to) edge.to += impl_->next_node_id;
+  }
+  return put_batch_locked(batch, out);
+}
+
+Status GrapheneDB::put_batch_locked(const BatchInput& raw_input, BatchResult* out) {
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   for (const auto& node : raw_input.nodes)
     if (reserved_cognitive_metadata(node.metadata)) return Status::error(ErrorCode::InvalidInput, "reserved cognitive metadata");

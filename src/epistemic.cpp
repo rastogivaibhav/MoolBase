@@ -208,6 +208,15 @@ bool valid_at(const TemporalValidity& validity,
 
 EdgeProvenance assess_edge_provenance(const Edge& edge) {
   EdgeProvenance result;
+  if (has_relation_defect(edge)) {
+    const auto& flags = edge.metadata.at("ontology.invalid.v1");
+    if (flags == "domain" || flags == "both")
+      result.findings.push_back({edge.id, "RELATION_DOMAIN_INVALID", "invalid subject type"});
+    if (flags == "range" || flags == "both")
+      result.findings.push_back({edge.id, "RELATION_RANGE_INVALID", "invalid object type"});
+    if (result.findings.empty())
+      result.findings.push_back({edge.id, "RELATION_TYPE_INVALID", "invalid relation"});
+  }
   EvidenceRef evidence;
   // Preserve the original document/system ancestry before falling back to a
   // per-edge evidence identifier. Otherwise multiple facts extracted from one
