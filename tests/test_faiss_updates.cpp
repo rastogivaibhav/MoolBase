@@ -39,6 +39,10 @@ static void check_restart() {
   BatchInput batch;
   batch.delete_node_ids.push_back(0);
   batch.nodes.push_back(fresh);
+  NodeInput other = fresh;
+  other.content = "other";
+  other.vector[0] = -1;
+  batch.nodes.push_back(other);
   BatchResult result;
   check(bool(db.put_batch(batch, &result)));
   check(db.vector_search(old.vector, 1, snapshot).at(0).node_id == 0);
@@ -49,9 +53,9 @@ static void check_restart() {
     GrapheneDB reopened;
     check(bool(reopened.open(path, opt)));
     check(bool(reopened.validate()));
-    check(!reopened.get_node(0) && reopened.node_count() == 1);
+    check(!reopened.get_node(0) && reopened.node_count() == 2);
     auto hits = reopened.vector_search(fresh.vector, 2);
-    check(hits.size() == 1 && hits.front().node_id == 1);
+    check(hits.size() == 2 && hits.front().node_id == 1 && hits.back().node_id == 2);
     check(bool(reopened.close()));
   }
   fs::remove_all(path);
@@ -66,6 +70,32 @@ int main() {
     for (float& x : v) x = dist(rng);
     return v;
   };
+  {
+    FaissVectorIndex batched(32);
+    std::vector<Node> nodes(128);
+    for (unsigned i = 0; i < nodes.size(); ++i) {
+      nodes[i].id = 2 * i;
+      nodes[i].vector = generate();
+    }
+    auto bad = nodes;
+    bad.back().vector.pop_back();
+    check(!batched.add_batch(bad));
+    check(batched.search(nodes.front().vector, 1).empty());
+    check(bool(batched.add_batch(nodes)));
+    check(batched.search(nodes.front().vector, 1).at(0).node_id == 0);
+    for (auto& node : nodes) node.vector = generate();
+    bad = nodes;
+    bad.back().id = bad.front().id;
+    check(!batched.add_batch(bad));
+    check(bool(batched.remove(0)));
+    check(bool(batched.add_batch(nodes)));
+    for (const auto& node : nodes) {
+      auto hits = batched.search(node.vector, 10);
+      check(hits.size() == 10 && hits.front().node_id == node.id);
+      std::unordered_set<uint32_t> ids;
+      for (auto hit : hits) check(ids.insert(hit.node_id).second);
+    }
+  }
   // Exercise graph destruction as well as replacement under LeakSanitizer.
   for (int pass = 0; pass < 5; ++pass) {
     FaissVectorIndex index(32);
@@ -126,8 +156,12 @@ int main() {
   for (unsigned i = 0; i < 64; ++i) {
     probes.push_back(generate());
     check(bool(index.remove(256 + i)));
-    check(bool(index.add(512 + i, probes.back())));
-    check(bool(index.add(2048 + i, generate())));
+    std::vector<Node> changes(2);
+    changes[0].id = 512 + i;
+    changes[0].vector = probes.back();
+    changes[1].id = 2048 + i;
+    changes[1].vector = generate();
+    check(bool(index.add_batch(changes)));
   }
   reader.request_stop();
   reader.join();

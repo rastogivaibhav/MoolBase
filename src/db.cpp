@@ -448,15 +448,29 @@ struct GrapheneDB::Impl {
     }
   }
 
-  void apply_committed_node(const Node& n) {
+  void apply_committed_node(const Node& n, bool index_vector = true) {
     ensure_node_slot(n.id);
     nodes[n.id] = n;
     planes[n.signature].push_back(n.id);
     index_node_metadata(n);
     if (n.lattice) lattice_nodes[*n.lattice] = n.id;
     ++live_node_count;
-    if (vector_index) (void)vector_index->add(n.id, n.vector);
+    if (index_vector && vector_index) (void)vector_index->add(n.id, n.vector);
     add_dense_lattice_node_unlocked(n, version ? version - 1 : 0);
+  }
+
+  void apply_committed_nodes(const std::vector<Node>& batch) {
+#ifdef GRAPHENEDB_HAS_FAISS
+    if (batch.size() > 1) {
+      if (auto* graph = dynamic_cast<FaissVectorIndex*>(vector_index.get())) {
+        if (graph->add_batch(batch)) {
+          for (const auto& n : batch) apply_committed_node(n, false);
+          return;
+        }
+      }
+    }
+#endif
+    for (const auto& n : batch) apply_committed_node(n);
   }
 
   void apply_committed_delete(uint32_t id, uint64_t deleted_version) {
@@ -1959,7 +1973,7 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   impl_->next_edge_id = next_edge;
   impl_->version = next_version;
   for (const auto& [id, version] : deletions) impl_->apply_committed_delete(id, version);
-  for (const auto& n : new_nodes) impl_->apply_committed_node(n);
+  impl_->apply_committed_nodes(new_nodes);
   for (const auto& e : new_edges) impl_->apply_committed_edge(e);
   if (out) {
     out->node_ids.clear();
@@ -2301,7 +2315,7 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
   impl_->next_node_id = next_node;
   impl_->next_edge_id += static_cast<uint32_t>(new_edges.size());
   impl_->version = next_version;
-  for (const auto& n : new_nodes) impl_->apply_committed_node(n);
+  impl_->apply_committed_nodes(new_nodes);
   for (const auto& e : new_edges) impl_->apply_committed_edge(e);
   if (out) {
     out->external_to_node_id = std::move(external_to_node_id);
