@@ -93,6 +93,13 @@ struct CognitiveBinding {
 // A skill is compiled from an active abstraction and a locally proven rule.
 // Names are scoped and exact; no caller-supplied executable program is accepted.
 using CognitiveInputs = std::map<std::string,int64_t>;
+// A conditional answer for this snapshot only. No grant or skill handle.
+struct CognitiveDeduction {
+  uint64_t snapshot{0};
+  std::optional<uint32_t> derived_rule;
+  std::vector<uint32_t> seed_ancestors;
+  std::vector<int64_t> values;
+};
 struct CognitiveSkillRequest {
   uint32_t abstraction_id{0};
   uint32_t rule_id{0};

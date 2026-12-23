@@ -542,13 +542,87 @@ Status FiberBundleBuilder::select_cognitive_skill(const GrapheneDB& db,
   *out=std::move(selection);return Status::ok();
 }
 
+static Status evaluate_product(const CognitiveBinding& binding,
+    const std::vector<CognitiveInputs>& rows,CognitiveSkillResult& result);
+
+Status FiberBundleBuilder::deduce_cognitive_product(const GrapheneDB& db,
+    const std::string& scope,const std::string& output,const std::vector<CognitiveInputs>& rows,
+    size_t max_records,CognitiveDeduction* out) const {
+  if(!out)return invalid("deduction output required");
+  *out={};
+  if(!token(scope)||!token(output)||rows.empty()||rows.size()>4096||
+      rows.front().empty()||rows.front().size()>hard_factors)
+    return invalid("invalid deduction request");
+  std::set<std::string> names;
+  for(const auto& field:rows.front()){
+    if(!token(field.first)||field.first==output)return invalid("invalid deduction input");
+    names.insert(field.first);
+  }
+  for(const auto& row:rows){
+    if(row.size()!=names.size())return invalid("deduction input arity mismatch");
+    for(const auto& field:row)
+      if(!names.count(field.first))return invalid("inconsistent deduction inputs");
+  }
+  if(auto mode=db.check_cognition_mode();!mode)return mode;
+  CognitiveDeduction answer;
+  answer.snapshot=db.snapshot();
+  std::vector<CognitiveRule> active;
+  size_t bad=0;
+  auto status=cognitive_rules(db,answer.snapshot,max_records,&active,&bad);
+  if(!status)return status;
+  // Replay also counts orphaned derivations after retirement. Those are
+  // harmless, but a filtered conflicting primitive must never become a leaf.
+  if(bad){
+    std::set<uint32_t> seeds;
+    for(const auto& r:active)if(r.primitive)seeds.insert(r.id);
+    for(auto id:db.cognitive_record_ids(schema,version,answer.snapshot,max_records)){
+      auto node=db.get_node(id,answer.snapshot);
+      CognitiveRule r;
+      if(!node||!parse(*node,r))return invalid("malformed cognitive record");
+      if(r.primitive&&r.spec.scope==scope&&!seeds.count(id))
+        return invalid("ambiguous scoped seed");
+    }
+  }
+  // Only accept expansions to leaves. An intermediate supplied by the caller
+  // could contradict its own definition even if the composed rule is valid.
+  bool leaves=true;
+  for(const auto& r:active)
+    if(r.primitive&&r.spec.scope==scope&&names.count(r.spec.output))leaves=false;
+  const CognitiveRule* match=nullptr;
+  if(leaves)for(const auto& r:active){
+    if(r.primitive||r.teacher||r.spec.scope!=scope||r.spec.output!=output)continue;
+    if(std::set<std::string>(r.spec.factors.begin(),r.spec.factors.end())!=names)continue;
+    if(match&&match->spec.factors!=r.spec.factors)return invalid("ambiguous deduction");
+    if(!match||r.id<match->id)match=&r;
+  }
+  if(match){
+    const auto trial=DialecticEngine(db).self_play(active,match->spec,1000000);
+    if(trial.budget_exhausted||trial.verdict!=CognitiveVerdict::Equivalent||
+       match->seed_ancestors.empty())return invalid("deduction proof failed");
+    CognitiveBinding binding;
+    for(const auto& [power,symbol]:slots(match->spec)){
+      binding.symbols.push_back(symbol);
+      binding.exponents.push_back(power);
+    }
+    CognitiveSkillResult batch;
+    status=evaluate_product(binding,rows,batch);
+    if(!status)return status;
+    answer.derived_rule=match->id;
+    answer.seed_ancestors=match->seed_ancestors;
+    answer.values=std::move(batch.values);
+  }
+  if(!db.is_open()||db.snapshot()!=answer.snapshot)
+    return Status::error(ErrorCode::LockBusy,"deduction snapshot changed; retry");
+  *out=std::move(answer);
+  return Status::ok();
+}
+
 Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
     const CognitiveSkillRequest& request,const std::vector<CognitiveInputs>& rows,
     CognitiveSkillResult* out) const {
   if(!out)return invalid("skill result required");
   *out={};
   constexpr size_t max_rows=4096;
-  constexpr uint64_t magnitude_limit=uint64_t{1}<<63;
   if(rows.empty()||rows.size()>max_rows||!token(request.scope)||!token(request.output))
     return invalid("invalid skill request or batch size");
   if(auto mode=db.check_cognition_mode();!mode)return mode;
@@ -561,6 +635,17 @@ Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
   const auto& binding=result.binding;
   if(binding.scope!=request.scope||binding.output!=request.output)
     return invalid("skill scope or output mismatch");
+  status=evaluate_product(binding,rows,result);
+  if(!status)return status;
+  if(!db.is_open()||db.snapshot()!=snap)
+    return Status::error(ErrorCode::LockBusy,"skill snapshot changed; retry");
+  *out=std::move(result);
+  return Status::ok();
+}
+
+static Status evaluate_product(const CognitiveBinding& binding,
+    const std::vector<CognitiveInputs>& rows,CognitiveSkillResult& result){
+  constexpr uint64_t magnitude_limit=uint64_t{1}<<63;
   const size_t n=binding.symbols.size();
   if(!n||n!=binding.exponents.size()||n>hard_factors)
     return invalid("invalid skill binding");
@@ -628,12 +713,6 @@ Status FiberBundleBuilder::execute_cognitive_skill(const GrapheneDB& db,
       result.values.push_back(negative?-value:value);
     }
   }
-  // No durable executable handle: each batch revalidates the current
-  // witnesses. A concurrent write invalidates this attempt conservatively.
-  // The returned snapshot is the basis of the result, not a future lease.
-  if(!db.is_open()||db.snapshot()!=snap)
-    return Status::error(ErrorCode::LockBusy,"skill snapshot changed; retry");
-  *out=std::move(result);
   return Status::ok();
 }
 
