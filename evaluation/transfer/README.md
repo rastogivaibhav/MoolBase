@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `ae36440bc78bab808b4f974585c3444ffd46508c` is a research candidate based on master `c14b935`. Since the previous pin `8b2f6b48c3cb6cda83c742bf57542c9593b32bb2`, O7 adds a frozen Git oracle and cognition-only background history benchmark. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `c37637980bfbdb34f36f05288b8c0ed97f8de3d7` is a research candidate based on master `c14b935`. Since the previous pin `ae36440bc78bab808b4f974585c3444ffd46508c`, O8 adds a rotating cross-domain cognition benchmark. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
