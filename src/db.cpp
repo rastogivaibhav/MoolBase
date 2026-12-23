@@ -3,6 +3,7 @@
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
 #include "graphene/ontology_idle.hpp"
+#include "graphene/ontology_probe.hpp"
 #include "graphene/ontology_memory.hpp"
 #include <condition_variable>
 #include <thread>
@@ -314,6 +315,7 @@ struct GrapheneDB::Impl {
   bool cognitive_stop{false};
   CognitiveBackgroundReport cognitive_report;
   std::shared_ptr<const OntologyResult> ontology_result;
+  std::shared_ptr<const ProbeResult> probe_result;
 #endif
   bool open{false};
   std::string maintenance_warning;
@@ -1546,6 +1548,7 @@ void GrapheneDB::stop_cognition_unlocked() {
   std::lock_guard lock(impl_->cognitive_mu);
   impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
   impl_->ontology_result.reset();
+  impl_->probe_result.reset();
 }
 
 Status GrapheneDB::stop_cognition() {
@@ -1609,8 +1612,36 @@ std::shared_ptr<const OntologyResult> GrapheneDB::ontology_result() const {
   return result;
 }
 
+Status GrapheneDB::start_probes(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
+  auto invalid = [] { return Status::error(ErrorCode::InvalidOption,"invalid adaptive limits"); };
+  auto bounded = [](const DiscoveryRequest& w) {
+    return w.scope.size() <= 128 && w.as_of.size() <= 64 && OntologyJob{w}.valid();
+  };
+  if (!q.max_questions || q.max_questions > 32 || !bounded(q.input.answers))
+    return invalid();
+  for (const auto& w : q.input.alignment.worlds) {
+    if (w.negatives.size() > 32 || !bounded(w.request)) return invalid();
+    for (const auto& [name,no] : w.negatives)
+      if (name.size() > 128 || no.size() > 128) return invalid();
+  }
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,nullptr,std::make_shared<const AdaptiveRequest>(q));
+}
+
+std::shared_ptr<const ProbeResult> GrapheneDB::probe_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->probe_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
 Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
-                               std::shared_ptr<const OntologyJob> job) {
+                               std::shared_ptr<const OntologyJob> job,
+                               std::shared_ptr<const AdaptiveRequest> probes) {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   if (auto status = check_cognition_mode(); !status) return status;
   if(impl_->cognitive_thread.joinable())
@@ -1630,7 +1661,7 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
     impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
   }
   try {
-    impl_->cognitive_thread=std::thread([this,options,job] {
+    impl_->cognitive_thread=std::thread([this,options,job,probes] {
       try {
         using Clock=std::chrono::steady_clock;
         auto changed=Clock::now();
@@ -1658,6 +1689,29 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
             std::lock_guard lock(impl_->cognitive_mu);
             if(impl_->cognitive_stop)break;
             impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          if (probes) {
+            auto result = std::make_shared<ProbeResult>(AdaptiveProbe::evaluate(*this,*probes));
+            const auto latest = snapshot();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (latest != current) {
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            if (result->state == ProbeState::Invalid || result->snapshot != current) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid probe evidence");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            settled = current;
+            report.state = result->state == ProbeState::Exhausted ?
+                CognitiveBackgroundState::BudgetLimited : CognitiveBackgroundState::Quiescent;
+            impl_->probe_result = std::move(result);
+            continue;
           }
           if (job) {
             auto batch = job->run(*this,current);

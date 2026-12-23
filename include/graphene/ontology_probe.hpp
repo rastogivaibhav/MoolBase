@@ -19,6 +19,17 @@ struct ProbeResult {
   std::vector<Trial> positive, negative;
   bool operator==(const ProbeResult&) const = default;
 };
+struct AdaptiveRequest {
+  ProbeRequest input;
+  size_t max_questions{4};
+};
+
+class AdaptiveProbe {
+ public:
+  static ProbeResult evaluate(const GrapheneDB&,const AdaptiveRequest&);
+  static bool replay(const GrapheneDB&,const AdaptiveRequest&,const ProbeResult&);
+};
+
 class SemanticProbe {
  public:
   static std::string endpoint(uint32_t schema,uint32_t node);
