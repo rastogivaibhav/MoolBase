@@ -44,6 +44,26 @@ bool evaluate(Property property, const Pairs& facts, const Pairs& negatives,
 }
 }  // namespace
 
+bool detail::apply_supported(const ChallengeRequest& q,const ChallengeBatch& replay,
+    const Evidence& target,size_t checks,size_t results,std::vector<Candidate>& out) {
+  Facts facts;
+  for (const auto& e : target.active)
+    facts[e.metadata.at("relation_id")].emplace(std::make_pair(e.from,e.to),e.id);
+  for (const auto& rule : replay.candidates) {
+    if (rule.verdict != Verdict::Supported) continue;
+    Candidate c;
+    c.property = rule.property;
+    c.predicate = rule.predicate;
+    auto& trials = c.trials.back();
+    if (!evaluate(c.property,facts[c.predicate],facts[q.negatives.at(c.predicate)],checks,trials)
+        || trials.size() > results) return false;
+    results -= trials.size();
+    c.verdict = judge(trials);
+    out.push_back(std::move(c));
+  }
+  return true;
+}
+
 ChallengeBatch DialecticEngine::challenge_properties(const ChallengeRequest& q) const {
   if (q.negatives.empty() || q.negatives.size() > 32) return {};
   std::set<std::string> denied;

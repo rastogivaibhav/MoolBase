@@ -3,6 +3,7 @@
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
 #include "graphene/ontology_idle.hpp"
+#include "graphene/ontology_memory.hpp"
 #include <condition_variable>
 #include <thread>
 #include <exception>
@@ -1660,12 +1661,25 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
           }
           if (job) {
             auto batch = job->run(*this,current);
+            auto status = Status::ok();
+            if (job->retain_supported && batch->state == DiscoveryState::Complete) {
+              {
+                std::lock_guard lock(impl_->cognitive_mu);
+                if (impl_->cognitive_stop) break;
+              }
+              status = OntologyMemory::retain(*this,std::get<ChallengeRequest>(job->request),*batch);
+            }
             const auto latest = snapshot();
             std::lock_guard lock(impl_->cognitive_mu);
             if (impl_->cognitive_stop) break;
             auto& report = impl_->cognitive_report;
             ++report.cycles;
-            if (latest != current) {
+            if (!status && status.code != ErrorCode::LockBusy) {
+              report.last_status = status;
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            if (!status || latest != current) {
               ++report.contention_retries;
               report.state = CognitiveBackgroundState::Waiting;
               continue;

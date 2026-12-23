@@ -8,6 +8,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/GrapheneDBBase.cmake)
 
 option(GRAPHENEDB_ENABLE_COGNITION "Enable experimental native cognition" OFF)
 if(GRAPHENEDB_ENABLE_COGNITION)
+  target_sources(graphenedb PRIVATE src/ontology_memory.cpp)
   target_sources(graphenedb PRIVATE src/ontology_idle.cpp)
   target_sources(graphenedb PRIVATE src/ontology_challenge.cpp)
   target_sources(graphenedb PRIVATE src/ontology_discovery.cpp)
@@ -46,6 +47,12 @@ if(NOT GRAPHENEDB_BUILD_FUZZERS)
 endif()
 
 if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
+  add_executable(graphenedb_memory_ontology_tests bench/ontology_memory.cpp)
+  target_link_libraries(graphenedb_memory_ontology_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_memory_ontology_tests COMMAND graphenedb_memory_ontology_tests
+           "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_transfer.txt"
+           "${CMAKE_CURRENT_SOURCE_DIR}/bench/ontology_history.txt")
+  set_tests_properties(graphenedb_memory_ontology_tests PROPERTIES LABELS "experimental;cognition;benchmark")
   add_executable(graphenedb_transfer_tests bench/ontology_transfer.cpp)
   target_link_libraries(graphenedb_transfer_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_transfer_tests COMMAND graphenedb_transfer_tests
