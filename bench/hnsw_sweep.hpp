@@ -206,6 +206,27 @@ static int sweep(std::string engine, const char* file, unsigned d, unsigned n, c
     for (auto hit : hits) std::cout << ' ' << hit.node_id;
     std::cout << '\n';
   }
+  if (graph) {
+    // Rotate order to distribute warm-cache effects across all four cases.
+    std::vector<long long> timings[4];
+    for (int i = 0; i < std::min(64, static_cast<int>(queries)); ++i) {
+      for (int j = 0; j < 4; ++j) {
+        int mode = (i + j) % 4;
+        GraphProbe probe{mode < 2 ? 1 : 4, bool(mode % 2)};
+        benchmark_probe = &probe;
+        auto hits = db.vector_search(probes[i + 5], k);
+        benchmark_probe = nullptr;
+        if (hits.size() != k) throw std::runtime_error("short profile search");
+        timings[mode].push_back(probe.elapsed.count());
+      }
+    }
+    std::cout << "profile";
+    for (auto& samples : timings) {
+      std::sort(samples.begin(), samples.end());
+      std::cout << ' ' << samples[(samples.size() - 1) / 2];
+    }
+    std::cout << std::endl;
+  }
   // Probe a pure insertion separately, after all fixed-size measurements.
   NodeInput added;
   added.content = "append probe";
