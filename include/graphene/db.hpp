@@ -13,6 +13,7 @@ namespace graphene {
 struct OntologyJob;
 struct InductionRequest;
 struct InductionBatch;
+struct Corroboration;
 struct OntologyResult;
 struct AdaptiveRequest;
 struct ProbeResult;
@@ -45,6 +46,8 @@ public:
   Status start_induction(const InductionRequest&, size_t rounds = 8,
                          uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   std::shared_ptr<const InductionBatch> induction_result() const;
+  std::shared_ptr<const InductionBatch> reuse_corroborated(
+      const InductionRequest&, const Corroboration&) const;
   // One-round, single-entry reuse. null on close or a racing snapshot change.
   // Supply a canonical lookup to require dated evidence. Advance as_of explicitly.
   std::shared_ptr<const InductionBatch> reuse_induction(
@@ -111,6 +114,8 @@ private:
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
   enum class ProbeMode { Labels, Measurements, Audit };
+  std::shared_ptr<const InductionBatch> reuse_checked(
+      const InductionRequest&,const std::optional<std::string>&,const Corroboration*) const;
   Status start_worker(const CognitiveBackgroundOptions&, std::shared_ptr<const OntologyJob>,
                       std::shared_ptr<const AdaptiveRequest> = {}, ProbeMode = ProbeMode::Labels,
                       std::shared_ptr<const InductionRequest> = {}, size_t rounds = 0);

@@ -3,7 +3,8 @@
 using namespace induction_test;
 
 int main(int argc,char** argv) {
-  const bool dated = argc == 3 && std::string(argv[2]) == "--dated";
+  const bool paired = argc == 3 && std::string(argv[2]) == "--paired";
+  const bool dated = paired || (argc == 3 && std::string(argv[2]) == "--dated");
   require(argc == 2 || dated);
   std::string target,no,x,r,y;
   require(bool(std::cin >> target >> no));
@@ -15,6 +16,7 @@ int main(int argc,char** argv) {
     require(rows.size() < 256);
     names.insert(r);
     GenericRelationRecord record{x,r,y,"item","item","tables"};
+    if (paired) require(bool(std::cin >> record.source_id));
     if (dated) {
       std::string from,until;
       require(bool(std::cin >> from >> until));
@@ -39,9 +41,32 @@ int main(int argc,char** argv) {
   require(ids.size() == out.entity_nodes.size());
   InductionRequest q{{"tables",1,as_of},{{target,no}}};
   const auto snap = db.snapshot();
-  auto evaluate = [&] { return dated ? induce_dated(db,q,lookup) : induce(db,q); };
+  Corroboration policy{lookup,"teams","games"};
+  auto evaluate = [&] {
+    if (paired) return induce_corroborated(db,q,policy);
+    return dated ? induce_dated(db,q,lookup) : induce(db,q);
+  };
   auto warm = evaluate();
   require(warm.state == DiscoveryState::Complete && (dated || warm.premises.size() == rows.size()));
+  if (paired) {
+    auto dated_only = db.reuse_induction(q,lookup);
+    auto cached = db.reuse_corroborated(q,policy);
+    require(cached && cached != dated_only && cached == db.reuse_corroborated(q,policy) &&
+            cached->predictions == warm.predictions && cached->premises == warm.premises);
+    auto invalid = db.reuse_corroborated(q,{lookup,"teams","teams"});
+    require(invalid && invalid->state == DiscoveryState::Invalid);
+    auto absent = db.reuse_corroborated(q,{lookup,"teams","absent"});
+    require(absent && absent != cached && absent->predictions.empty());
+    std::map<uint32_t,std::set<std::string>> sources;
+    for (auto id : warm.premises) {
+      auto edge = db.get_edge(id,snap).value();
+      if (edge.metadata.at("relation_id") == lookup)
+        sources[edge.from].insert(edge.metadata.at("source_id"));
+    }
+    for (const auto& entry : sources)
+      require(entry.second == std::set<std::string>{"teams","games"});
+    require(warm.predictions.empty() || !sources.empty());
+  }
   std::vector<int64_t> times;
   using namespace std::chrono;
   for (int i = 0; i < 5; ++i) {
