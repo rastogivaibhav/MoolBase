@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `b51e1e9edb456fa77324f33607f752787839e5c1` is a research candidate based on master `c14b935`. Since the previous pin `50757632335ede419474f76c53ee389107f78910`, O5 adds held-out challenges and a cognition-only property test. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `8b2f6b48c3cb6cda83c742bf57542c9593b32bb2` is a research candidate based on master `c14b935`. Since the previous pin `b51e1e9edb456fa77324f33607f752787839e5c1`, O6 adds opt-in ontology scheduling and cognition-only lifecycle tests. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 
