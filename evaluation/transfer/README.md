@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `6ccc4c3e97d186e17eb5fea0ec91362df45fa56b` is a research candidate based on master `c14b935`. Since the previous pin `64e4310f65e9c5c8bddd480fffc388f2c6a5e5b8`, O13 adds adaptive probing on the idle worker and cognition-only cutoff controls. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `d14785ed7f255a077a09b75cfbda7438bd6b4e5b` is a research candidate based on master `c14b935`. Since the previous pin `6ccc4c3e97d186e17eb5fea0ec91362df45fa56b`, O14 adds read-only measurement probes and cognition-only tests. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 

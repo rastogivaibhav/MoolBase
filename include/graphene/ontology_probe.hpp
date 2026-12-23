@@ -24,6 +24,12 @@ struct AdaptiveRequest {
   size_t max_questions{4};
 };
 
+class MeasurementProbe {
+ public:
+  static ProbeResult evaluate(const GrapheneDB&,const AdaptiveRequest&);
+  static bool replay(const GrapheneDB&,const AdaptiveRequest&,const ProbeResult&);
+};
+
 class AdaptiveProbe {
  public:
   static ProbeResult evaluate(const GrapheneDB&,const AdaptiveRequest&);

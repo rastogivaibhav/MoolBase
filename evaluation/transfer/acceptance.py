@@ -10,7 +10,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 # Last reviewed source and API contract. Never infer this from the checkout.
-BASE = "6ccc4c3e97d186e17eb5fea0ec91362df45fa56b"
+BASE = "d14785ed7f255a077a09b75cfbda7438bd6b4e5b"
 EGPM = {"egpm_graph_smoke", "egpm_staged_smoke", "egpm_candidate_smoke",
         "egpm_candidate_smoke08", "egpm_qualification"}
 COGNITIVE = {"graphenedb_background_cognition_tests", "graphenedb_cognitive_sharing_tests",
@@ -26,7 +26,8 @@ COGNITIVE = {"graphenedb_background_cognition_tests", "graphenedb_cognitive_shar
              "graphenedb_paths_tests",
              "graphenedb_alignment_tests",
              "graphenedb_probe_tests",
-             "graphenedb_adaptive_tests"}
+             "graphenedb_adaptive_tests",
+             "graphenedb_measurements_tests"}
 COMMON = {"graphenedb_ontology_tests", "graphenedb_physical_lattice_primary_tests",
           "graphenedb_cognition_boundary_tests",
           "graphenedb_server_hypokosh_runtime_contract_tests", "graphenedb_openapi_surface_tests"}

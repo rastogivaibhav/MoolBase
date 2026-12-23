@@ -40,6 +40,7 @@ public:
   Status start_ontology(const OntologyJob&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   std::shared_ptr<const OntologyResult> ontology_result() const;
   Status start_probes(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  Status start_measurements(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
   std::shared_ptr<const ProbeResult> probe_result() const;
   Status stop_cognition();
   CognitiveBackgroundReport cognition_status() const;
@@ -97,7 +98,8 @@ private:
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
   Status start_worker(const CognitiveBackgroundOptions&, std::shared_ptr<const OntologyJob>,
-                      std::shared_ptr<const AdaptiveRequest> = {});
+                      std::shared_ptr<const AdaptiveRequest> = {}, bool measured = false);
+  Status start_probe_worker(const AdaptiveRequest&,uint32_t,uint32_t,bool);
   void stop_cognition_unlocked(); // lifecycle mutex held
 #endif
   struct Impl;
