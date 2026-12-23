@@ -279,6 +279,13 @@ Status GenericRelationIngestor::ingest(GrapheneDB& db,
 Status GenericRelationIngestor::ingest_strict(GrapheneDB& db,
     const std::vector<StrictRelationRecord>& records, const RelationOntology& ontology,
     const StrictRelationOptions& options, GenericIngestResult* out) const {
+  return ingest_at(db, records, ontology, options, out, db.snapshot(), std::nullopt);
+}
+
+Status GenericRelationIngestor::ingest_at(GrapheneDB& db,
+    const std::vector<StrictRelationRecord>& records, const RelationOntology& ontology,
+    const StrictRelationOptions& options, GenericIngestResult* out, uint64_t snap,
+    std::optional<uint32_t> schema) const {
   auto reject = [](const char* reason) { return Status::error(ErrorCode::InvalidInput, reason); };
   if (!out) return reject("missing result");
   *out = {};
@@ -290,7 +297,6 @@ Status GenericRelationIngestor::ingest_strict(GrapheneDB& db,
   for (const auto& type : options.known_types)
     if (!identifier(type)) return reject("invalid type identifier");
 
-  const auto snap = db.snapshot();
   const auto dimension = db.dimension();
   BatchInput batch;
   struct Endpoint {
@@ -363,6 +369,7 @@ Status GenericRelationIngestor::ingest_strict(GrapheneDB& db,
                   {"relation_ontology_contract","strict-v1"},{"source_id",f.source_id},
                   {"source_trust_contract","generic-source-v2"},{"evidence_authority","unverified_input"},
                   {"scientific_truth_verified","false"},{"authenticated_source","false"}};
+    if (schema) e.metadata["cognition.schema_node.v1"] = std::to_string(*schema);
     if (!f.valid_from.empty()) e.metadata["valid_from"] = f.valid_from;
     if (!f.valid_until.empty()) e.metadata["valid_until"] = f.valid_until;
     TemporalValidity window;

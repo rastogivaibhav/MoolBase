@@ -1830,6 +1830,8 @@ TrustedAuthority GrapheneDB::issue_authority(const std::string& key) const {
 }
 
 Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
+  if (raw_input.metadata.count("cognition.schema_node.v1"))
+    return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   EdgeInput governed_edge;
@@ -1872,6 +1874,9 @@ Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
 
 Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   std::unique_lock lock(impl_->mu);
+  for (const auto& e : raw_input.edges)
+    if (e.metadata.count("cognition.schema_node.v1"))
+      return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
   return put_batch_locked(raw_input, out);
 }
 
@@ -1938,6 +1943,8 @@ Status GrapheneDB::put_batch_locked(const BatchInput& raw_input, BatchResult* ou
       return Status::error(ErrorCode::InvalidInput, "duplicate batch deletion");
     if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], impl_->version - 1))
       return Status::error(ErrorCode::NodeNotFound, "batch deletion must reference a visible node");
+    if (impl_->nodes[id].metadata.count("cognition.ontology.v1"))
+      return Status::error(ErrorCode::InvalidInput, "immutable schema");
     deletions.emplace_back(id, next_version++);
   }
   uint32_t next_node = impl_->next_node_id;
@@ -2311,6 +2318,8 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
     ei.origin = rel.origin;
     ei.role = rel.role;
     ei.confidence = rel.confidence;
+    if (rel.metadata.count("cognition.schema_node.v1"))
+      return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
     ei.metadata = rel.metadata;
     ei.metadata["graphene_source_id"] = input.source_id;
     ei.metadata["graphene_relation_key"] = relation_key;
@@ -2392,6 +2401,8 @@ Status GrapheneDB::delete_node(uint32_t id) {
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   uint64_t snap = impl_->version - 1;
   if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], snap)) return Status::error(ErrorCode::NodeNotFound, "node not found or already deleted");
+  if (impl_->nodes[id].metadata.count("cognition.ontology.v1"))
+    return Status::error(ErrorCode::InvalidInput, "immutable schema");
   impl_->prepare_retirement(id);
   uint64_t delver = impl_->version;
   uint64_t tx = impl_->txid;

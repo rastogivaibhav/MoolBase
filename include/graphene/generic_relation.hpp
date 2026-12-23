@@ -69,6 +69,10 @@ struct StrictRelationOptions {
 };
 
 class GenericRelationIngestor {
+  friend class OntologyRegistry;
+  Status ingest_at(GrapheneDB&, const std::vector<StrictRelationRecord>&,
+                   const RelationOntology&, const StrictRelationOptions&,
+                   GenericIngestResult*, uint64_t, std::optional<uint32_t>) const;
  public:
   // One namespace per atomic batch. Result entity_nodes uses external IDs.
   // No name-based fallback, empirical authority or automatic retries.
