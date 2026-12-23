@@ -1,0 +1,264 @@
+{
+  "provenance": [
+    "local",
+    "exact-cosine",
+    "exact-cosine"
+  ],
+  "rows": [
+    {
+      "id": "pair-0",
+      "receipt": {
+        "count": 100000,
+        "cpu": 0,
+        "model": "exact-cosine",
+        "offset": 0,
+        "order": [
+          "qdrant",
+          "moolbase"
+        ],
+        "provider": "local",
+        "qdrant_version": "1.20.4",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "moolbase": {
+          "p50_ms": 7.198238,
+          "p95_ms": 8.866471,
+          "p99_ms": 13.059819,
+          "peak_kib": 336120,
+          "qps": 133.00928069462853,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant": {
+          "p50_ms": 8.929496,
+          "p95_ms": 14.01549,
+          "p99_ms": 16.427054,
+          "peak_kib": 406040,
+          "qps": 104.5278345069499,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant_http": {
+          "p50_ms": 9.449982,
+          "p95_ms": 14.931,
+          "p99_ms": 17.363075,
+          "peak_kib": 406040,
+          "qps": 98.94689577047936,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "qdrant-moolbase"
+    },
+    {
+      "id": "pair-1",
+      "receipt": {
+        "count": 100000,
+        "cpu": 0,
+        "model": "exact-cosine",
+        "offset": 200,
+        "order": [
+          "moolbase",
+          "qdrant"
+        ],
+        "provider": "local",
+        "qdrant_version": "1.20.4",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "moolbase": {
+          "p50_ms": 7.026276,
+          "p95_ms": 8.91767,
+          "p99_ms": 10.184918,
+          "peak_kib": 336120,
+          "qps": 137.04272486336544,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant": {
+          "p50_ms": 10.528447,
+          "p95_ms": 14.437904,
+          "p99_ms": 18.926609,
+          "peak_kib": 406284,
+          "qps": 90.32940711235885,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant_http": {
+          "p50_ms": 11.099527,
+          "p95_ms": 15.319166,
+          "p99_ms": 19.8057,
+          "peak_kib": 406284,
+          "qps": 85.00129244465163,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "qdrant-moolbase"
+    },
+    {
+      "id": "pair-2",
+      "receipt": {
+        "count": 100000,
+        "cpu": 0,
+        "model": "exact-cosine",
+        "offset": 400,
+        "order": [
+          "qdrant",
+          "moolbase"
+        ],
+        "provider": "local",
+        "qdrant_version": "1.20.4",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "moolbase": {
+          "p50_ms": 7.457423,
+          "p95_ms": 10.44419,
+          "p99_ms": 14.041954,
+          "peak_kib": 336124,
+          "qps": 126.25750765254486,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant": {
+          "p50_ms": 9.268727,
+          "p95_ms": 15.577656,
+          "p99_ms": 18.588788,
+          "peak_kib": 403440,
+          "qps": 97.07828155753792,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant_http": {
+          "p50_ms": 9.796849,
+          "p95_ms": 16.409988,
+          "p99_ms": 19.251982,
+          "peak_kib": 403440,
+          "qps": 92.18935834516299,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "qdrant-moolbase"
+    },
+    {
+      "id": "pair-3",
+      "receipt": {
+        "count": 100000,
+        "cpu": 0,
+        "model": "exact-cosine",
+        "offset": 600,
+        "order": [
+          "moolbase",
+          "qdrant"
+        ],
+        "provider": "local",
+        "qdrant_version": "1.20.4",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "moolbase": {
+          "p50_ms": 7.822288,
+          "p95_ms": 9.659876,
+          "p99_ms": 16.406307,
+          "peak_kib": 336124,
+          "qps": 122.00761098362244,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant": {
+          "p50_ms": 8.515398,
+          "p95_ms": 13.783354,
+          "p99_ms": 15.526074,
+          "peak_kib": 404168,
+          "qps": 109.61584231949621,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant_http": {
+          "p50_ms": 8.930725,
+          "p95_ms": 14.487963,
+          "p99_ms": 16.089247,
+          "peak_kib": 404168,
+          "qps": 104.6724611170932,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "qdrant-moolbase"
+    },
+    {
+      "id": "pair-4",
+      "receipt": {
+        "count": 100000,
+        "cpu": 0,
+        "model": "exact-cosine",
+        "offset": 800,
+        "order": [
+          "qdrant",
+          "moolbase"
+        ],
+        "provider": "local",
+        "qdrant_version": "1.20.4",
+        "queries": 200,
+        "requested_model": "exact-cosine"
+      },
+      "result": {
+        "moolbase": {
+          "p50_ms": 8.031804,
+          "p95_ms": 13.990415,
+          "p99_ms": 19.852677,
+          "peak_kib": 336124,
+          "qps": 111.8941502285423,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant": {
+          "p50_ms": 8.918293,
+          "p95_ms": 14.488899,
+          "p99_ms": 18.837801,
+          "peak_kib": 405164,
+          "qps": 100.35490738796294,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        },
+        "qdrant_http": {
+          "p50_ms": 9.409193,
+          "p95_ms": 15.309596,
+          "p99_ms": 19.400066,
+          "peak_kib": 405164,
+          "qps": 95.27143874453321,
+          "recall_at_10": 1.0,
+          "worst_recall": 1.0
+        }
+      },
+      "status": "ok",
+      "system": "qdrant-moolbase"
+    }
+  ],
+  "rows_sha256": "dbc4919717d948b86bd6bb8b97eaada06067e83172bde86862d48d9c801a829c",
+  "run": {
+    "count": 5,
+    "revision": "71004c08b2e7702e514cca725e261f08b3400d8bc0e8a2d81b5d5258dce66831",
+    "schema": 1,
+    "system": "qdrant-moolbase",
+    "tasks_sha256": "2ed795d2741c29504389b64bb0f1f9d586daf27255c31a8dabca502c454ad79e"
+  },
+  "shard_hashes": [
+    "6ae78bbbf9f4e2d5523f4e2c2755bdce664cb07024c8df23bd2e9b7e9fe12856",
+    "1dc7a4dcd6fc9fb1788895cf3e281650eaefdead748789e8eed66b3782867429",
+    "3c5ba28fc18e311f8b1fef08a49432a1a0cb9b51ffc7bf03fe9251ee27cd3e8c",
+    "049ab26bc87899e8f1a98112a739c215a092f7b0fc30c2e1ecf364708e020d3d",
+    "c6fc82ff15d1a29cefad78a63d8edcc2cfa28ee10af4da95f8f69f548ab55022"
+  ]
+}

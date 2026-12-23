@@ -294,6 +294,13 @@ if(GRAPHENEDB_BUILD_TESTS)
 endif()
 
 if(GRAPHENEDB_BUILD_BENCH)
+  option(GRAPHENEDB_BENCH_QDRANT "Build exact search and corpus exporter for Qdrant" OFF)
+  if(GRAPHENEDB_BENCH_QDRANT)
+    add_executable(graphenedb_qdrant_bench bench/bench_faiss.cpp)
+    target_compile_definitions(graphenedb_qdrant_bench PRIVATE GRAPHENEDB_QDRANT_DRIVER)
+    target_link_libraries(graphenedb_qdrant_bench PRIVATE graphenedb)
+  endif()
+
   option(GRAPHENEDB_BENCH_FAISS "Compare native flat search with standalone CPU FAISS" OFF)
   if(GRAPHENEDB_BENCH_FAISS)
     find_path(FAISS_INCLUDE_DIR faiss/IndexFlat.h REQUIRED)
