@@ -2,6 +2,7 @@
 #include "graphene/epistemic.hpp"
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
+#include "graphene/ontology_idle.hpp"
 #include <condition_variable>
 #include <thread>
 #include <exception>
@@ -311,6 +312,7 @@ struct GrapheneDB::Impl {
   std::thread cognitive_thread;
   bool cognitive_stop{false};
   CognitiveBackgroundReport cognitive_report;
+  std::shared_ptr<const OntologyResult> ontology_result;
 #endif
   bool open{false};
   std::string maintenance_warning;
@@ -1583,6 +1585,7 @@ void GrapheneDB::stop_cognition_unlocked() {
   if(impl_->cognitive_thread.joinable())impl_->cognitive_thread.join();
   std::lock_guard lock(impl_->cognitive_mu);
   impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
+  impl_->ontology_result.reset();
 }
 
 Status GrapheneDB::stop_cognition() {
@@ -1626,6 +1629,28 @@ std::vector<uint32_t> GrapheneDB::cognitive_record_ids(const std::string& key,
 }
 
 Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
+  return start_worker(options,nullptr);
+}
+
+Status GrapheneDB::start_ontology(const OntologyJob& job, uint32_t idle_ms, uint32_t poll_ms) {
+  if (!job.valid()) return Status::error(ErrorCode::InvalidOption,"invalid ontology job");
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,std::make_shared<const OntologyJob>(job));
+}
+
+std::shared_ptr<const OntologyResult> GrapheneDB::ontology_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->ontology_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
+Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
+                               std::shared_ptr<const OntologyJob> job) {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   if (auto status = check_cognition_mode(); !status) return status;
   if(impl_->cognitive_thread.joinable())
@@ -1645,7 +1670,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
     impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
   }
   try {
-    impl_->cognitive_thread=std::thread([this,options] {
+    impl_->cognitive_thread=std::thread([this,options,job] {
       try {
         using Clock=std::chrono::steady_clock;
         auto changed=Clock::now();
@@ -1673,6 +1698,29 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
             std::lock_guard lock(impl_->cognitive_mu);
             if(impl_->cognitive_stop)break;
             impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          if (job) {
+            auto batch = job->run(*this,current);
+            const auto latest = snapshot();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (latest != current) {
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            settled = current;
+            if (batch->state == DiscoveryState::Invalid) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid or stale ontology job");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            report.state = batch->state == DiscoveryState::Complete ?
+                CognitiveBackgroundState::Quiescent : CognitiveBackgroundState::BudgetLimited;
+            impl_->ontology_result = std::move(batch);
+            continue;
           }
           CognitiveReport cycle;
           auto status=ModelWorldScheduler().run_cognitive(*this,slice,&cycle);

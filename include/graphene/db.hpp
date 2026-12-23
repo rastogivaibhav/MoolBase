@@ -8,6 +8,10 @@
 #include <shared_mutex>
 
 namespace graphene {
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+struct OntologyJob;
+struct OntologyResult;
+#endif
 
 // Explicit topology; independent of the selected physical storage backend.
 enum class NeighborhoodKind : uint8_t {
@@ -30,6 +34,9 @@ public:
 #ifdef GRAPHENEDB_ENABLE_COGNITION
   // Opt-in, database-owned worker. Starts once per open session; close joins it.
   Status start_cognition(const CognitiveBackgroundOptions& options = {});
+  // Mutually exclusive with product learning. Uses the same stop and status APIs.
+  Status start_ontology(const OntologyJob&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  std::shared_ptr<const OntologyResult> ontology_result() const;
   Status stop_cognition();
   CognitiveBackgroundReport cognition_status() const;
   size_t cognitive_edge_slots() const;
@@ -84,6 +91,7 @@ private:
   friend class OntologyRegistry;
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
+  Status start_worker(const CognitiveBackgroundOptions&, std::shared_ptr<const OntologyJob>);
   void stop_cognition_unlocked(); // lifecycle mutex held
 #endif
   struct Impl;
