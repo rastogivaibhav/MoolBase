@@ -7,7 +7,9 @@ std::string SemanticProbe::endpoint(uint32_t schema,uint32_t node) {
   return "s"+std::to_string(schema)+".n"+std::to_string(node);
 }
 
-ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) {
+namespace {
+// A zero question limit selects the original binary O12 contract.
+ProbeResult evaluate_family(const GrapheneDB& db,const ProbeRequest& q,size_t limit) {
   const auto snap = db.snapshot();
   const auto& answers = q.answers;
   if (answers.scope.size() > 128 || !answers.max_slots || answers.max_slots > 4096 ||
@@ -55,9 +57,11 @@ ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) 
     longest = std::max(longest,t.premises.size());
     distances[{t.from,t.to}] = t.premises.size();
     for (auto id : {t.from,t.to})
-      identities.emplace(answers.scope+":"+endpoint(h.schemas.back(),id),id);
+      identities.emplace(answers.scope+":"+SemanticProbe::endpoint(h.schemas.back(),id),id);
   }
-  result.cutoffs = {1,longest};
+  if (limit) {
+    for (size_t k = 1; k <= longest; ++k) result.cutoffs.push_back(k);
+  } else result.cutoffs = {1,longest};
   std::set<std::pair<uint32_t,uint32_t>> answered;
   for (const auto& e : labels.active) {
     if (!checks) return exhausted();
@@ -86,8 +90,19 @@ ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) 
     result.state = ProbeState::Inconsistent;
   } else if (result.cutoffs.size() > 1) {
     result.state = ProbeState::NeedEvidence;
-    result.question = *std::min_element(h.predictions.begin(),h.predictions.end(),
-        [](const Trial& a,const Trial& b){ return a.premises.size() < b.premises.size(); });
+    if (limit) {
+      if (answered.size() >= limit) return exhausted();
+      // At this distance the two possible answers divide the surviving
+      // cutoffs into equal groups (up to one). Never inspect the oracle.
+      const auto split = result.cutoffs[result.cutoffs.size()/2];
+      auto it = std::find_if(h.predictions.begin(),h.predictions.end(),
+          [&](const Trial& t){ return t.premises.size() == split; });
+      if (it == h.predictions.end()) return {};
+      result.question = *it;
+    } else {
+      result.question = *std::min_element(h.predictions.begin(),h.predictions.end(),
+          [](const Trial& a,const Trial& b){ return a.premises.size() < b.premises.size(); });
+    }
   } else {
     result.state = ProbeState::Selected;
     for (const auto& t : h.predictions) {
@@ -99,6 +114,21 @@ ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) 
   }
   if (db.snapshot() != snap) return {};
   return result;
+}
+
+}  // namespace
+
+ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) {
+  return evaluate_family(db,q,0);
+}
+
+ProbeResult AdaptiveProbe::evaluate(const GrapheneDB& db,const AdaptiveRequest& q) {
+  if (!q.max_questions || q.max_questions > 32) return {};
+  return evaluate_family(db,q.input,q.max_questions);
+}
+
+bool AdaptiveProbe::replay(const GrapheneDB& db,const AdaptiveRequest& q,const ProbeResult& r) {
+  return r.state != ProbeState::Invalid && r.state != ProbeState::Exhausted && evaluate(db,q) == r;
 }
 
 bool SemanticProbe::replay(const GrapheneDB& db,const ProbeRequest& q,const ProbeResult& r) {
