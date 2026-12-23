@@ -24,6 +24,25 @@ struct AdaptiveRequest {
   size_t max_questions{4};
 };
 
+struct MeasurementCheck {
+  Trial path;
+  bool predicted{};
+  std::optional<bool> observed;
+  std::vector<uint32_t> edges;
+  bool operator==(const MeasurementCheck&) const = default;
+};
+struct AuditResult {
+  ProbeResult decision;
+  // Diagnostic comparisons, including misses and counterexamples.
+  std::vector<MeasurementCheck> checks;
+  bool operator==(const AuditResult&) const = default;
+};
+class MeasurementAudit {
+ public:
+  static AuditResult evaluate(const GrapheneDB&,const AdaptiveRequest&);
+  static bool replay(const GrapheneDB&,const AdaptiveRequest&,const AuditResult&);
+};
+
 class MeasurementProbe {
  public:
   static ProbeResult evaluate(const GrapheneDB&,const AdaptiveRequest&);

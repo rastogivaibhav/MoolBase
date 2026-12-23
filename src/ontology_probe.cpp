@@ -55,7 +55,7 @@ struct Measurements {
 
 // A zero question limit selects the original binary O12 contract.
 ProbeResult evaluate_family(const GrapheneDB& db,const ProbeRequest& q,size_t limit,
-                            bool measured = false) {
+                            bool measured = false,AuditResult* audit = nullptr) {
   const auto snap = db.snapshot();
   const auto& answers = q.answers;
   if (answers.scope.size() > 128 || !answers.max_slots || answers.max_slots > 4096 ||
@@ -184,6 +184,35 @@ ProbeResult evaluate_family(const GrapheneDB& db,const ProbeRequest& q,size_t li
       (t.premises.size() <= result.cutoffs.front() ? result.positive : result.negative).push_back(t);
     }
   }
+  if (audit && result.state == ProbeState::Selected) {
+    // Recheck every unqueried pair. No comparison can change the fit.
+    // Collect diagnostics locally so a failed budget cannot leak a prefix.
+    std::vector<MeasurementCheck> verified;
+    bool conflict = false;
+    for (const auto& t : h.predictions) {
+      if (answered.count({t.from,t.to})) continue;
+      if (!checks) return exhausted();
+      --checks;
+      MeasurementCheck check{t,t.premises.size() <= result.cutoffs.front(),{},{}};
+      check.observed = readings.lookup(t,check.edges);
+      if (!check.observed) {
+        if (!result.question) result.question = t;
+      } else if (*check.observed != check.predicted) conflict = true;
+      verified.push_back(std::move(check));
+    }
+    if (conflict || result.question) {
+      result.positive.clear();
+      result.negative.clear();
+      if (conflict) {
+        result.state = ProbeState::Inconsistent;
+        result.cutoffs.clear();
+        result.question.reset();
+      } else result.state = ProbeState::NeedEvidence;
+    }
+    if (db.snapshot() != snap) return {};
+    audit->checks = std::move(verified);
+    return result;
+  }
   if (db.snapshot() != snap) return {};
   return result;
 }
@@ -192,6 +221,18 @@ ProbeResult evaluate_family(const GrapheneDB& db,const ProbeRequest& q,size_t li
 
 ProbeResult SemanticProbe::evaluate(const GrapheneDB& db,const ProbeRequest& q) {
   return evaluate_family(db,q,0);
+}
+
+AuditResult MeasurementAudit::evaluate(const GrapheneDB& db,const AdaptiveRequest& q) {
+  AuditResult report;
+  if (q.max_questions && q.max_questions <= 32)
+    report.decision = evaluate_family(db,q.input,q.max_questions,true,&report);
+  return report;
+}
+
+bool MeasurementAudit::replay(const GrapheneDB& db,const AdaptiveRequest& q,const AuditResult& r) {
+  return r.decision.state != ProbeState::Invalid && r.decision.state != ProbeState::Exhausted &&
+         evaluate(db,q) == r;
 }
 
 ProbeResult MeasurementProbe::evaluate(const GrapheneDB& db,const AdaptiveRequest& q) {

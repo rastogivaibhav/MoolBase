@@ -316,6 +316,7 @@ struct GrapheneDB::Impl {
   CognitiveBackgroundReport cognitive_report;
   std::shared_ptr<const OntologyResult> ontology_result;
   std::shared_ptr<const ProbeResult> probe_result;
+  std::shared_ptr<const AuditResult> audit_result;
 #endif
   bool open{false};
   std::string maintenance_warning;
@@ -1549,6 +1550,7 @@ void GrapheneDB::stop_cognition_unlocked() {
   impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
   impl_->ontology_result.reset();
   impl_->probe_result.reset();
+  impl_->audit_result.reset();
 }
 
 Status GrapheneDB::stop_cognition() {
@@ -1613,15 +1615,28 @@ std::shared_ptr<const OntologyResult> GrapheneDB::ontology_result() const {
 }
 
 Status GrapheneDB::start_probes(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
-  return start_probe_worker(q,idle_ms,poll_ms,false);
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Labels);
 }
 
 Status GrapheneDB::start_measurements(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
-  return start_probe_worker(q,idle_ms,poll_ms,true);
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Measurements);
+}
+
+Status GrapheneDB::start_audited_measurements(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Audit);
+}
+
+std::shared_ptr<const AuditResult> GrapheneDB::audit_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->audit_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->decision.snapshot != impl_->version - 1) return {};
+  return result;
 }
 
 Status GrapheneDB::start_probe_worker(const AdaptiveRequest& q,uint32_t idle_ms,
-                                      uint32_t poll_ms,bool measured) {
+                                      uint32_t poll_ms,ProbeMode mode) {
   auto invalid = [] { return Status::error(ErrorCode::InvalidOption,"invalid adaptive limits"); };
   auto bounded = [](const DiscoveryRequest& w) {
     return w.scope.size() <= 128 && w.as_of.size() <= 64 && OntologyJob{w}.valid();
@@ -1636,7 +1651,7 @@ Status GrapheneDB::start_probe_worker(const AdaptiveRequest& q,uint32_t idle_ms,
   CognitiveBackgroundOptions options;
   options.idle_ms = idle_ms;
   options.poll_ms = poll_ms;
-  return start_worker(options,nullptr,std::make_shared<const AdaptiveRequest>(q),measured);
+  return start_worker(options,nullptr,std::make_shared<const AdaptiveRequest>(q),mode);
 }
 
 std::shared_ptr<const ProbeResult> GrapheneDB::probe_result() const {
@@ -1650,7 +1665,7 @@ std::shared_ptr<const ProbeResult> GrapheneDB::probe_result() const {
 
 Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
                                std::shared_ptr<const OntologyJob> job,
-                               std::shared_ptr<const AdaptiveRequest> probes,bool measured) {
+                               std::shared_ptr<const AdaptiveRequest> probes,ProbeMode mode) {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   if (auto status = check_cognition_mode(); !status) return status;
   if(impl_->cognitive_thread.joinable())
@@ -1670,7 +1685,7 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
     impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
   }
   try {
-    impl_->cognitive_thread=std::thread([this,options,job,probes,measured] {
+    impl_->cognitive_thread=std::thread([this,options,job,probes,mode] {
       try {
         using Clock=std::chrono::steady_clock;
         auto changed=Clock::now();
@@ -1700,8 +1715,15 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
             impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
           }
           if (probes) {
-            auto result = std::make_shared<ProbeResult>(measured ?
-                MeasurementProbe::evaluate(*this,*probes) : AdaptiveProbe::evaluate(*this,*probes));
+            std::shared_ptr<const AuditResult> audit;
+            std::shared_ptr<const ProbeResult> result;
+            if (mode == ProbeMode::Audit) {
+              audit = std::make_shared<AuditResult>(MeasurementAudit::evaluate(*this,*probes));
+              result = std::shared_ptr<const ProbeResult>(audit,&audit->decision);
+            } else {
+              result = std::make_shared<ProbeResult>(mode == ProbeMode::Measurements ?
+                  MeasurementProbe::evaluate(*this,*probes) : AdaptiveProbe::evaluate(*this,*probes));
+            }
             const auto latest = snapshot();
             std::lock_guard lock(impl_->cognitive_mu);
             if (impl_->cognitive_stop) break;
@@ -1720,7 +1742,8 @@ Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
             settled = current;
             report.state = result->state == ProbeState::Exhausted ?
                 CognitiveBackgroundState::BudgetLimited : CognitiveBackgroundState::Quiescent;
-            impl_->probe_result = std::move(result);
+            if (audit) impl_->audit_result = std::move(audit);
+            else impl_->probe_result = std::move(result);
             continue;
           }
           if (job) {
