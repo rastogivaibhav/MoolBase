@@ -1,0 +1,7 @@
+# P6 and P7 controls before measurement
+
+Build on #209. Keep the original induction and idle paths unchanged by default.
+
+P6 add an opt-in policy for one canonical, single-valued lookup relation in a two-edge rule. Require explicit validity endpoints at the request's as-of time. Exclude undated or conflicting active keys, keep the native inclusive timestamp semantics and refuse explanations bypassing the lookup. Test against P4's 325 baseball decisions with 2013 assignments, 2012 only (expired, undated and incorrectly labelled current), both seasons dated, a missing interval and an overlapping contradiction. Use source season metadata, never test labels in the database. Compare exact decisions, illegal combines, unnecessary splits and deferrals. One false-current assignment must remain visible as a limitation.
+
+P7 add opt-in database-owned single-entry reuse for one-round requests. Require an exact match of snapshot, open instance, scope, revision, timestamp, targets, budgets and policy. No persistence or reuse of invalid/exhausted results. Test retirement, reopen, writes, refresh, policy/time and budget changes and concurrent readers during writes. Repeat P5 sizes, readers, checks and cost boundaries with fresh inference, host assignment reuse and database reuse. Keep the 257-edge refusal. Measure warm reads separately from invalidation correctness. No claims for mixed-workload economics or automatic source authentication.

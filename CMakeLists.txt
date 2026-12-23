@@ -104,6 +104,9 @@ if(GRAPHENEDB_BUILD_TESTS AND GRAPHENEDB_ENABLE_COGNITION)
     add_test(NAME graphenedb_scale_tests COMMAND ${Python3_EXECUTABLE} -B
              "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_scale.py" $<TARGET_FILE:graphenedb_scale_driver>)
     set_tests_properties(graphenedb_scale_tests PROPERTIES LABELS "experimental;cognition;benchmark")
+    add_test(NAME graphenedb_dated_tests COMMAND ${Python3_EXECUTABLE} -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_dated.py" $<TARGET_FILE:graphenedb_table_driver>)
+    set_tests_properties(graphenedb_dated_tests PROPERTIES LABELS "experimental;cognition;benchmark")
     add_test(NAME graphenedb_comparison_tests COMMAND ${Python3_EXECUTABLE} -B
              "${CMAKE_CURRENT_SOURCE_DIR}/scripts/induction_comparison.py" $<TARGET_FILE:graphenedb_table_driver> --offline)
     set_tests_properties(graphenedb_comparison_tests PROPERTIES LABELS "experimental;cognition;benchmark")

@@ -3,15 +3,25 @@
 using namespace induction_test;
 
 int main(int argc,char** argv) {
-  require(argc == 2);
+  const bool dated = argc == 3 && std::string(argv[2]) == "--dated";
+  require(argc == 2 || dated);
   std::string target,no,x,r,y;
   require(bool(std::cin >> target >> no));
+  std::string lookup, as_of = "2026-01-01T00:00:00Z";
+  if (dated) require(bool(std::cin >> lookup >> as_of));
   std::vector<StrictRelationRecord> rows;
   std::set<std::string> names;
   while (std::cin >> x >> r >> y) {
     require(rows.size() < 256);
     names.insert(r);
-    rows.push_back({{x,r,y,"item","item","tables"},x,y});
+    GenericRelationRecord record{x,r,y,"item","item","tables"};
+    if (dated) {
+      std::string from,until;
+      require(bool(std::cin >> from >> until));
+      if (from != "-") record.valid_from = from;
+      if (until != "-") record.valid_until = until;
+    }
+    rows.push_back({record,x,y});
   }
   require(std::cin.eof());
   std::string schema = "class item";
@@ -27,15 +37,16 @@ int main(int argc,char** argv) {
   std::map<uint32_t,std::string> ids;
   for (const auto& [key,id] : out.entity_nodes) ids.emplace(id,key);
   require(ids.size() == out.entity_nodes.size());
-  InductionRequest q{{"tables",1,"2026-01-01T00:00:00Z"},{{target,no}}};
+  InductionRequest q{{"tables",1,as_of},{{target,no}}};
   const auto snap = db.snapshot();
-  auto warm = induce(db,q);
-  require(warm.state == DiscoveryState::Complete && warm.premises.size() == rows.size());
+  auto evaluate = [&] { return dated ? induce_dated(db,q,lookup) : induce(db,q); };
+  auto warm = evaluate();
+  require(warm.state == DiscoveryState::Complete && (dated || warm.premises.size() == rows.size()));
   std::vector<int64_t> times;
   using namespace std::chrono;
   for (int i = 0; i < 5; ++i) {
     auto start = steady_clock::now();
-    auto run = induce(db,q);
+    auto run = evaluate();
     times.push_back(duration_cast<nanoseconds>(steady_clock::now()-start).count());
     require(run.state == DiscoveryState::Complete && run.snapshot == snap &&
             run.predictions == warm.predictions && run.rules == warm.rules);
