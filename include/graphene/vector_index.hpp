@@ -4,7 +4,12 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <new>
+#include <span>
 #include <unordered_map>
+#if defined(__linux__)
+#include <sys/mman.h>
+#endif
 
 #if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER)
 #include <immintrin.h>
@@ -30,18 +35,24 @@ public:
     if (vector.size() != dimension_) return Status::error(ErrorCode::DimensionMismatch, "FlatVectorIndex dimension mismatch");
     const double length = norm(vector);
     if (auto it = slots_.find(id); it != slots_.end()) {
-      std::copy(vector.begin(), vector.end(), values_.begin() + it->second * dimension_);
+      std::copy(vector.begin(), vector.end(), data_at(it->second));
       rows_[it->second].length = length;
       return Status::ok();
     }
     const size_t slot = rows_.size();
-    values_.insert(values_.end(), vector.begin(), vector.end());
+    // Fixed-size blocks avoid copying the entire corpus during growth.
+    const bool grow = slot % block_rows_ == 0;
+    if (grow) blocks_.emplace_back();
+    auto& block = blocks_.back();
     try {
+      if (grow) block.reserve(block_rows_ * dimension_);
+      block.insert(block.end(), vector.begin(), vector.end());
       rows_.push_back({id, length});
       slots_.emplace(id, slot);
     } catch (...) {
       rows_.resize(slot);
-      values_.resize(slot * dimension_);
+      if (grow) blocks_.pop_back();
+      else block.resize((slot % block_rows_) * dimension_);
       throw;
     }
     return Status::ok();
@@ -52,13 +63,14 @@ public:
     if (it == slots_.end()) return Status::ok();
     const size_t slot = it->second, last = rows_.size() - 1;
     if (slot != last) {
-      std::copy_n(values_.begin() + last * dimension_, dimension_, values_.begin() + slot * dimension_);
+      std::copy_n(data_at(last), dimension_, data_at(slot));
       rows_[slot] = rows_.back();
       slots_.at(rows_[slot].id) = slot;
     }
     slots_.erase(it);
     rows_.pop_back();
-    values_.resize(last * dimension_);
+    if (last % block_rows_ == 0) blocks_.pop_back();
+    else blocks_.back().resize((last % block_rows_) * dimension_);
     return Status::ok();
   }
 
@@ -86,10 +98,16 @@ public:
     const bool narrow = dimension_ <= 65536 && ordinary_norm(query_norm);
     const double float_margin = 4.0 * (dimension_ / 32 + 40) * std::numeric_limits<float>::epsilon();
 #endif
+    size_t block = 0, offset = 0;
     for (size_t slot = 0; slot < rows_.size(); ++slot) {
       const auto& row = rows_[slot];
+      const float* values = blocks_[block].data() + offset;
+      offset += dimension_;
+      if (offset == blocks_[block].size()) {
+        offset = 0;
+        ++block;
+      }
       if (row.length == 0) continue;
-      const float* values = values_.data() + slot * dimension_;
       const double denominator = query_norm * row.length;
 #ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
       // Only reject clear losers. Score every contender in the original order
@@ -181,7 +199,50 @@ private:
     uint32_t id;
     double length;
   };
-  std::vector<float> values_;
+  // Reserve at most 16 MiB per block, or one row if larger.
+  size_t block_rows_ = std::clamp<size_t>(4194304 / std::max(1u, dimension_), 1, 8192);
+  // Keep SIMD loads within cache lines for dimensions divisible by 16.
+  template<class T>
+  struct CacheAligned {
+    using value_type = T;
+    CacheAligned() = default;
+    template<class U> CacheAligned(const CacheAligned<U>&) noexcept {}
+    static constexpr size_t page = 2 * 1024 * 1024;
+    static std::align_val_t alignment(size_t n) noexcept {
+#if defined(__linux__) && defined(MADV_HUGEPAGE)
+      if (n >= page / sizeof(T)) return std::align_val_t{page};
+#else
+      (void)n;
+#endif
+      return std::align_val_t{64};
+    }
+    T* allocate(size_t n) {
+      if (n > std::numeric_limits<size_t>::max() / sizeof(T)) throw std::bad_array_new_length();
+      auto* p = static_cast<T*>(::operator new(n * sizeof(T), alignment(n)));
+#if defined(__linux__) && defined(MADV_HUGEPAGE)
+      // Hint only for complete private pages. Ordinary pages remain valid
+      // when the host declines transparent huge pages.
+      const size_t bytes = n * sizeof(T) / page * page;
+      if (bytes) (void)::madvise(p, bytes, MADV_HUGEPAGE);
+#endif
+      return p;
+    }
+    void deallocate(T* p, size_t n) noexcept {
+      ::operator delete(p, alignment(n));
+    }
+    bool operator==(const CacheAligned&) const noexcept = default;
+  };
+  std::vector<std::vector<float, CacheAligned<float>>> blocks_;
+  const float* data_at(size_t slot) const {
+    return blocks_[slot / block_rows_].data() + (slot % block_rows_) * dimension_;
+  }
+  float* data_at(size_t slot) {
+    return blocks_[slot / block_rows_].data() + (slot % block_rows_) * dimension_;
+  }
+  friend class GrapheneDB;
+  std::span<const float> stored_vector(uint32_t id) const {
+    return {data_at(slots_.at(id)), dimension_};
+  }
   std::vector<Row> rows_;
   std::unordered_map<uint32_t, size_t> slots_;
 };
