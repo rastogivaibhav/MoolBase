@@ -21,6 +21,12 @@ OBSERVATIONS = [  # id, cause, stance, verified, retires
     ("retire-status-clue", 0, "audit", 0, "status-page-clue"),
 ]
 
+# Invented to show the answer changing. Neither record is in Cloudflare's report.
+WHAT_IF = [
+    ("what-if-counter-test", 1, "against", 1, None),  # A verified test contradicts the finding.
+    ("what-if-test-withdrawn", 1, "audit", 0, "what-if-counter-test"),  # That test was misconfigured.
+]
+
 
 def open_store(path=":memory:"):
     db = sqlite3.connect(path)
@@ -57,9 +63,12 @@ def answer(db):
 
 if __name__ == "__main__":
     db = open_store()
-    for row in OBSERVATIONS:
-        record(db, *row)
-        name, independent = answer(db)
-        print(f"{row[0]:<20} -> {name or 'open'} (independent sources: {independent})")
+    for title, rows, source in (("From the report", OBSERVATIONS, REPORT),
+                                ("What if (invented)", WHAT_IF, "hypothetical-test")):
+        print(f"{title}:")
+        for row in rows:
+            record(db, *row, source=source)
+            name, independent = answer(db)
+            print(f"  {row[0]:<22} -> {name or 'open'} (independent sources: {independent})")
     history = db.execute("SELECT id, retired_by FROM evidence WHERE retired_by IS NOT NULL").fetchall()
     print("Retired, still on record:", history)

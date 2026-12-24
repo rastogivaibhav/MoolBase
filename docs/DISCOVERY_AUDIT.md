@@ -31,7 +31,7 @@ Present: `robots.txt` allowing all crawlers, a 16-page sitemap, `llms.txt`, `age
 | --- | --- | --- |
 | Canonical URLs redirect | 15 of 16 sitemap URLs end in `.html`, answer 307 to the extensionless URL, and that page names the `.html` URL as canonical | Make sitemap and canonical use the URL that answers 200, or stop redirecting |
 | Thin metadata | No description on 10 of 16 sitemap pages; `og:title` on 2; structured data on none | Add a distinct description per page and `SoftwareSourceCode` data on the home page |
-| Real incident page is hard to find | `REAL_INCIDENT` is not in the sitemap | Add it, and link it from the home page |
+| The incident write-up is hard to find | The home page links the replay in the Evidence Lab, but the explanatory `REAL_INCIDENT` page is neither in the sitemap nor linked there | Add it to the sitemap and link it beside the replay |
 | No comparison or problem page | Developer, agent, explore and learn pages mention neither SQLite nor Graphiti | Publish the corrected-evidence guide under a problem-worded title |
 | `AGENTS.md` returns 404 | Only lowercase `agents.md` resolves | Add the uppercase path as an alias |
 

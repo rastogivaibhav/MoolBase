@@ -25,7 +25,7 @@ Keep four things per observation: which answer it concerns, whether it is for or
 python3 examples/recipes/revisable_answer.py
 ```
 
-It ends on the configuration failure with **one** independent source and lists both withdrawn suspicions. For an application with one clear rule for choosing an answer, this may be all you need. SQLite gives you transactions and constraints, and the rule is yours to read.
+Replaying the report ends on the configuration failure with **one** independent source. The two withdrawn suspicions never counted, because they were unverified. Two further records, invented for this example and marked as such, show the answer changing: a verified counter-test reopens the question, and withdrawing that test restores the answer. Every retired record is still listed. For an application with one clear rule for choosing an answer, this may be all you need. SQLite gives you transactions and constraints, and the rule is yours to read.
 
 ## When to evaluate MoolBase instead
 
