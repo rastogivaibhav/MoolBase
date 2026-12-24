@@ -1,0 +1,85 @@
+moolbase-0.6.0-audit.3-linux-x86_64-db.zip: OK
+moolbase-0.6.0-audit.3-examples-only.zip: OK
+Archive:  moolbase-0.6.0-audit.3-linux-x86_64-db.zip
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/BUILD_PROVENANCE.json  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/INSTALL.md  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/bin/graphenedb_cli  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/bin/graphenedb_healthcheck  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/bin/graphenedb_server  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/c_api.h  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/db.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/dialectic.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/entity_resolution.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/epistemic.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/epistemic_control.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/epistemic_receipt.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/escape.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/faiss_index.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/fiber_bundle.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/generic_relation.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/hyperedge.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/hypokosh.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/hypokosh_runtime.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/kdtree_index.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/kosh_adapter.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/lattice_placement.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/learning.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/model_world.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/path_verifier.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/platform.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/relation_ontology.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/self_healing.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/stability_critic.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/types.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/include/graphene/vector_index.hpp  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/lib/cmake/GrapheneDB/GrapheneDBConfig.cmake  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/lib/cmake/GrapheneDB/GrapheneDBConfigVersion.cmake  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/lib/cmake/GrapheneDB/GrapheneDBTargets-release.cmake  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/lib/cmake/GrapheneDB/GrapheneDBTargets.cmake  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/lib/libgraphenedb.a  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/share/doc/GrapheneDB/IP_AND_LICENSE_PROVENANCE.md  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/share/doc/GrapheneDB/LICENSE  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/share/doc/GrapheneDB/NOTICE  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/share/doc/GrapheneDB/STORAGE_FORMAT.md  
+  inflating: moolbase-0.6.0-audit.3-linux-x86_64/share/doc/GrapheneDB/THIRD_PARTY_NOTICES.md  
+Archive:  moolbase-0.6.0-audit.3-examples-only.zip
+  inflating: moolbase-0.6.0-audit.3-examples/CMakeLists.txt  
+  inflating: moolbase-0.6.0-audit.3-examples/DCO-1.1.txt  
+  inflating: moolbase-0.6.0-audit.3-examples/LICENSE  
+  inflating: moolbase-0.6.0-audit.3-examples/NOTICE  
+  inflating: moolbase-0.6.0-audit.3-examples/README.md  
+  inflating: moolbase-0.6.0-audit.3-examples/THIRD_PARTY_NOTICES.md  
+  inflating: moolbase-0.6.0-audit.3-examples/clients/python/README.md  
+  inflating: moolbase-0.6.0-audit.3-examples/clients/python/__init__.py  
+  inflating: moolbase-0.6.0-audit.3-examples/clients/python/graphenedb_client.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/engine.cpp  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/python_http.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/python_memory.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/run.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/scenarios.json  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/verify.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/verify_cli.py  
+  inflating: moolbase-0.6.0-audit.3-examples/examples/customer_showcase/web/scenarios.json  
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Configuring done (5.7s)
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/tmpw2m3i1qi/moolbase-0.6.0-audit.3-examples/build-showcase
+[ 50%] Building CXX object CMakeFiles/moolbase_customer_showcase.dir/examples/customer_showcase/engine.cpp.o
+[100%] Linking CXX executable moolbase_customer_showcase
+[100%] Built target moolbase_customer_showcase
+Before correction: resolved | Use EU fulfilment for this account
+After supersession: resolved | Use EU fulfilment for this account
+After independent corroboration and retiring stale copies: resolved | Use US fulfilment for this account
+After file reopen: resolved | Use US fulfilment for this account
+Receipt: reports/customer-showcase/python-memory.json
+HTTP ingestion and retry-safe replay: PASS; native server process restart: PASS
+Decision status: provisionally_resolved; inspect status and uncertainty before acting.
+Receipt: reports/customer-showcase/python-http.json

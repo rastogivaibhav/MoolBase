@@ -1,0 +1,1324 @@
+{
+  "scenario": "memory",
+  "persistence": "temporary native files; prior reasoning state stays in this adapter process",
+  "states": [
+    {
+      "ok": true,
+      "status": "evidence_required",
+      "answer": 0,
+      "bundleHash": "10287628124771143230",
+      "snapshot": 3,
+      "visitedStates": 3,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": false,
+        "priorBundleHash": "0"
+      },
+      "capacity": {
+        "active": 0,
+        "events": 0,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        }
+      ],
+      "evidence": [],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "initial governed convergence emitted no answer"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 0,
+          "reason": "no_answer_missing_evidence"
+        }
+      ],
+      "uncertainty": [
+        "critical-path completeness remains weak",
+        "empirical provenance is below the preferred threshold",
+        "no independent support candidate is available",
+        "no support-eligible FiberBundle path exists",
+        "no support-eligible evidence groups remain",
+        "semantic correctness of the selected target has not been externally verified",
+        "the selected target has fewer than two independent evidence families"
+      ],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "no_answer_missing_evidence"
+      }
+    },
+    {
+      "ok": true,
+      "status": "provisionally_resolved",
+      "answer": 1,
+      "bundleHash": "17056104233141397907",
+      "snapshot": 5,
+      "visitedStates": 5,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "10287628124771143230"
+      },
+      "capacity": {
+        "active": 1,
+        "events": 1,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 1,
+          "support": 0.9,
+          "opposition": 0,
+          "belief": 0.9
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        }
+      ],
+      "evidence": [
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "corroboration_search",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "Which new evidence family could independently corroborate the selected answer?"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 1,
+          "reason": "resolution_conditions_not_fully_earned"
+        }
+      ],
+      "uncertainty": [
+        "Lyapunov energy remains outside the practical stability set",
+        "reasoning dynamics have not reached the practical stability set",
+        "relevant independent route diversity is low",
+        "the bundle shows premature pattern lock",
+        "the selected target has fewer than two independent evidence families"
+      ],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "resolution_conditions_not_fully_earned"
+      }
+    },
+    {
+      "ok": true,
+      "status": "provisionally_resolved",
+      "answer": 1,
+      "bundleHash": "17357671115615605974",
+      "snapshot": 7,
+      "visitedStates": 7,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "17056104233141397907"
+      },
+      "capacity": {
+        "active": 2,
+        "events": 2,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        }
+      ],
+      "evidence": [
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 1,
+          "reason": "practical_stability_not_observed"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "practical_stability_not_observed"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 1,
+      "bundleHash": "8680425782190608841",
+      "snapshot": 9,
+      "visitedStates": 9,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "17357671115615605974"
+      },
+      "capacity": {
+        "active": 3,
+        "events": 3,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "resolution",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "persistent evidence updates satisfied governed resolution and stability requirements"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 1,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 1,
+      "bundleHash": "13788240704571343000",
+      "snapshot": 14,
+      "visitedStates": 11,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "8680425782190608841"
+      },
+      "capacity": {
+        "active": 3,
+        "events": 4,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 1,
+          "support": 0.9,
+          "opposition": 0,
+          "belief": 0.9
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 1,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 1,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    },
+    {
+      "ok": true,
+      "status": "open",
+      "answer": 0,
+      "bundleHash": "5771803943039077065",
+      "snapshot": 16,
+      "visitedStates": 13,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "13788240704571343000"
+      },
+      "capacity": {
+        "active": 4,
+        "events": 5,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "user-call",
+          "content": "April 2 \u2014 A separate recorded user call confirms the US move.",
+          "family": "family:move-confirmation",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "initial governed convergence emitted no answer"
+        },
+        {
+          "type": "revision",
+          "source": "hypokosh",
+          "from": 1,
+          "to": 0,
+          "reason": "new persistent evidence changed the previously governed operative hypothesis"
+        },
+        {
+          "type": "decommitment",
+          "source": "hypokosh",
+          "from": 1,
+          "to": 0,
+          "reason": "new persistent evidence withdrew the previous governed commitment"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 0,
+          "reason": "unresolved_semantic_tie"
+        }
+      ],
+      "uncertainty": [
+        "critical-path completeness remains weak",
+        "empirical provenance is below the preferred threshold",
+        "no independent support candidate is available",
+        "no target earned an operative selection",
+        "semantic correctness of the selected target has not been externally verified",
+        "the selected target has fewer than two independent evidence families"
+      ],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "unresolved_semantic_tie"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 2,
+      "bundleHash": "10561681668614871144",
+      "snapshot": 18,
+      "visitedStates": 15,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "5771803943039077065"
+      },
+      "capacity": {
+        "active": 5,
+        "events": 6,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 2,
+          "support": 0.99,
+          "opposition": 0,
+          "belief": 0.99
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 3,
+          "support": 0.999,
+          "opposition": 0,
+          "belief": 0.999
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "order-record",
+          "content": "April 3 \u2014 A verified order is successfully shipped from the US warehouse.",
+          "family": "family:order-system",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "user-call",
+          "content": "April 2 \u2014 A separate recorded user call confirms the US move.",
+          "family": "family:move-confirmation",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 2,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "recommitment",
+          "source": "hypokosh",
+          "from": 1,
+          "to": 2,
+          "reason": "new persistent evidence earned a governed commitment after a previous commitment"
+        },
+        {
+          "type": "resolution",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 2,
+          "reason": "persistent evidence updates satisfied governed resolution and stability requirements"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 2,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 2,
+      "bundleHash": "1087187748565220527",
+      "snapshot": 23,
+      "visitedStates": 17,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "10561681668614871144"
+      },
+      "capacity": {
+        "active": 4,
+        "events": 7,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 1,
+          "support": 0.9,
+          "opposition": 0,
+          "belief": 0.9
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 3,
+          "support": 0.999,
+          "opposition": 0,
+          "belief": 0.999
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "revoked",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "order-record",
+          "content": "April 3 \u2014 A verified order is successfully shipped from the US warehouse.",
+          "family": "family:order-system",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "stale-call-retired",
+          "content": "April 4 \u2014 The account manager retires the March call as outdated.",
+          "family": "family:call-audit",
+          "target": 1,
+          "kind": "revoke",
+          "state": "audit_only",
+          "verified": true
+        },
+        {
+          "id": "user-call",
+          "content": "April 2 \u2014 A separate recorded user call confirms the US move.",
+          "family": "family:move-confirmation",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 2,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 2,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 2,
+      "bundleHash": "5765142561994777532",
+      "snapshot": 28,
+      "visitedStates": 19,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "1087187748565220527"
+      },
+      "capacity": {
+        "active": 3,
+        "events": 8,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 3,
+          "support": 0.999,
+          "opposition": 0,
+          "belief": 0.999
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "revoked",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "revoked",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "order-record",
+          "content": "April 3 \u2014 A verified order is successfully shipped from the US warehouse.",
+          "family": "family:order-system",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "stale-call-retired",
+          "content": "April 4 \u2014 The account manager retires the March call as outdated.",
+          "family": "family:call-audit",
+          "target": 1,
+          "kind": "revoke",
+          "state": "audit_only",
+          "verified": true
+        },
+        {
+          "id": "stale-copy-retired",
+          "content": "April 4 \u2014 The derived CRM cache is also retired explicitly.",
+          "family": "family:cache-audit",
+          "target": 1,
+          "kind": "revoke",
+          "state": "audit_only",
+          "verified": true
+        },
+        {
+          "id": "user-call",
+          "content": "April 2 \u2014 A separate recorded user call confirms the US move.",
+          "family": "family:move-confirmation",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 2,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 2,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    },
+    {
+      "ok": true,
+      "status": "resolved",
+      "answer": 2,
+      "bundleHash": "5765142561994777532",
+      "snapshot": 28,
+      "visitedStates": 19,
+      "truncated": false,
+      "runtimeContract": {
+        "schema": "moolbase-showcase-contract-v1",
+        "hypokoshEnabled": true,
+        "dwmEnabled": true,
+        "oppositionResearchEnabled": true,
+        "modelWorldUpdatesEnabled": false,
+        "maxRecursiveCycles": 2,
+        "maxHops": 2,
+        "maxPaths": 1024,
+        "maxPathsPerRoot": 512,
+        "maxVisitedStates": 32768,
+        "semanticCandidates": 1024,
+        "minimumConfidence": 0.1,
+        "verifier": "customer-fixture-certificate-v1",
+        "verificationSource": "caller-supplied synthetic certificates",
+        "sourceFamilies": "caller-supplied; not authenticated by adapter",
+        "textSemantics": "adapter does not infer target or role from prose",
+        "receiptPersistence": "application responsibility",
+        "priorStateAvailable": true,
+        "priorBundleHash": "5765142561994777532"
+      },
+      "capacity": {
+        "active": 3,
+        "events": 8,
+        "maxActive": 100,
+        "maxEvents": 200
+      },
+      "targets": [
+        {
+          "id": 1,
+          "content": "Use EU fulfilment for this account",
+          "families": 0,
+          "support": 0,
+          "opposition": 0,
+          "belief": 0
+        },
+        {
+          "id": 2,
+          "content": "Use US fulfilment for this account",
+          "families": 3,
+          "support": 0.999,
+          "opposition": 0,
+          "belief": 0.999
+        }
+      ],
+      "evidence": [
+        {
+          "id": "cached-copy",
+          "content": "March 3 \u2014 A copied CRM summary repeats the old account profile.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "revoked",
+          "verified": true
+        },
+        {
+          "id": "crm-note",
+          "content": "March 2 \u2014 Separate account-manager call confirms the EU preference.",
+          "family": "family:account-call",
+          "target": 1,
+          "kind": "support",
+          "state": "revoked",
+          "verified": true
+        },
+        {
+          "id": "old-profile",
+          "content": "March 1 \u2014 Authenticated account profile requests EU fulfilment.",
+          "family": "family:profile-v1",
+          "target": 1,
+          "kind": "support",
+          "state": "superseded",
+          "verified": true
+        },
+        {
+          "id": "order-record",
+          "content": "April 3 \u2014 A verified order is successfully shipped from the US warehouse.",
+          "family": "family:order-system",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "profile-update",
+          "content": "April 1 \u2014 Authenticated user changes fulfilment to the US.",
+          "family": "family:profile-v2",
+          "target": 2,
+          "kind": "supersede",
+          "state": "active",
+          "verified": true
+        },
+        {
+          "id": "stale-call-retired",
+          "content": "April 4 \u2014 The account manager retires the March call as outdated.",
+          "family": "family:call-audit",
+          "target": 1,
+          "kind": "revoke",
+          "state": "audit_only",
+          "verified": true
+        },
+        {
+          "id": "stale-copy-retired",
+          "content": "April 4 \u2014 The derived CRM cache is also retired explicitly.",
+          "family": "family:cache-audit",
+          "target": 1,
+          "kind": "revoke",
+          "state": "audit_only",
+          "verified": true
+        },
+        {
+          "id": "user-call",
+          "content": "April 2 \u2014 A separate recorded user call confirms the US move.",
+          "family": "family:move-confirmation",
+          "target": 2,
+          "kind": "support",
+          "state": "active",
+          "verified": true
+        }
+      ],
+      "events": [
+        {
+          "type": "hypothesis_set",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 0,
+          "reason": "runtime-observed target fibers available for governed competition"
+        },
+        {
+          "type": "decision",
+          "source": "hypokosh",
+          "from": 0,
+          "to": 2,
+          "reason": "initial governed convergence selected a hypothesis"
+        },
+        {
+          "type": "terminal",
+          "source": "graphene_core",
+          "from": 0,
+          "to": 2,
+          "reason": "earned_resolution"
+        }
+      ],
+      "uncertainty": [],
+      "receipt": {
+        "coreExecuted": true,
+        "convergenceExecuted": true,
+        "noSilentPromotion": true,
+        "terminalCause": "earned_resolution"
+      }
+    }
+  ]
+}
