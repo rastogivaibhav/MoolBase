@@ -1,20 +1,35 @@
-> **Latest evaluation build: 0.6.0-audit.3.** Use the [installation guide](https://moolbase.rasvai.com/INSTALL.html). PR #114 corrects opposition scoping: rejecting an alternative no longer incorrectly contests the selected answer. Original alpha.2 and audit.2 artifacts remain unchanged.
-
 # MoolBase by RASVAI
 
+**An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
+
+[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.3 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+
+## What happens when a user corrects a preference?
+
+In the [runnable memory example](examples/customer_showcase/python_memory.py), replacing the original EU preference leaves other records supporting EU. The decision then changes as new evidence arrives.
+
+| Evidence | Answer | Status |
+| --- | --- | --- |
+| Original record replaced, older copies still active | EU | Resolved |
+| Equal support for EU and US | No selection | Open |
+| Independent order confirms the change | US | Resolved |
+| Stale records retired and files reopened | US | Resolved |
+
+The example uses synthetic data. Resolved means the configured evidence policy was satisfied.
+
+## Which database fits?
+
+Use [SQLite for a local change log](docs/CORRECTED_EVIDENCE.md) if a simple update rule is enough. Evaluate MoolBase when a decision can become contested and the application needs to show why. [Compare SQLite, Graphiti and MoolBase on the same corrections](benchmarks/comparison/README.md) or [choose by workload](docs/CHOOSING_A_DATABASE.md).
+
+## Evaluation builds
+
+> **Latest evaluation build: 0.6.0-audit.3.** Use the [installation guide](https://moolbase.rasvai.com/INSTALL.html). PR #114 corrects opposition scoping: rejecting an alternative no longer incorrectly contests the selected answer. Original alpha.2 and audit.2 artifacts remain unchanged.
+
 > **Experimental cognitive research:** The L00–L14 C++ research programme is documented in [Native cognitive cycle](docs/NATIVE_COGNITIVE_CYCLE.md) and [L15 closure and limitations](docs/COGNITIVE_RESEARCH_CLOSURE.md). These source capabilities are not included in the previously published audit.3 binaries. No new public release or GA claim is made here.
-
-**Evidence-aware memory for agents whose answers must change when the evidence changes.**
-
-MoolBase keeps observations, competing explanations and an inspectable record of why a decision changed. Its embedded C++20 database stores nodes with content, vectors and provenance metadata, connected by typed relationships. Optional reasoning layers expose alternatives, opposition and decision receipts. Try a customer-memory correction before exploring the architecture.
 
 **Recommended for new evaluations:** [0.6.0-audit.3 corrected build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), with runtime built from `f78640d11bc204a8571c1c31e58b6a0f4464880a` and [source including corrected examples](docs/DEVELOPER_QUICKSTART.md) at `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
-
-[How to keep an agent's answer correct when its evidence changes](docs/CORRECTED_EVIDENCE.md), with a runnable SQLite recipe.
-
-[Choosing between MoolBase, SQLite and PostgreSQL with pgvector](docs/CHOOSING_A_DATABASE.md) for agent memory, incident investigation and conflicting reports.
 
 **Start:** [Five-minute path](https://moolbase.rasvai.com/INSTALL.html) · [Interactive tutorial](https://moolbase.rasvai.com/learn.html) · [Observation/receipt exchange](https://moolbase.rasvai.com/API_EXAMPLE.html) · [Capabilities and maturity](https://moolbase.rasvai.com/CAPABILITIES.html) · [Integration guide](docs/AGENT_INTEGRATION.md).
 
