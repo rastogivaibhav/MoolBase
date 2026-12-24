@@ -1,0 +1,5 @@
+# Frozen O8 and O9 controls
+
+Take O7 Git block zero, the twelve Python exception classes in the generator and the first twelve session timestamps from LoCoMo conversation zero. Do not ingest dialogue. Compare declared closure with Git reachability, issubclass and timestamp order on all 396 distinct ordered pairs. Report direct coverage, incremental proofs and false positives. Rotate the three roles so each domain is held out once. Use a common direct property with explicit negative mapping. Only the other two scopes supply complete labels. Score distinct missing two-hop predictions against withheld truth before any reveal. An explicit denial must refute the candidate. Never equate absence with refutation.
+
+O9 requires opt-in durable retention only for a supported three-scope challenge. Check replay after clean and WAL-only reopen, unchanged parent read, duplicate suppression, budgets, revocation by retirement, expiry, contradiction or new revision, and conditional forecasts on an isolated fourth scope. Use O7 block two as the fresh test. No edits to facts, schemas, skill gates or default worker behavior.

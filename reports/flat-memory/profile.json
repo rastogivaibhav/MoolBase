@@ -1,0 +1,32 @@
+{
+  "parent": {
+    "first_query_kib": {
+      "VmHWM": 339688,
+      "VmRSS": 339688
+    },
+    "query_100_kib": {
+      "VmHWM": 339688,
+      "VmRSS": 339688
+    }
+  },
+  "candidate": {
+    "first_query_kib": {
+      "VmHWM": 189456,
+      "VmRSS": 189456
+    },
+    "query_100_kib": {
+      "VmHWM": 189456,
+      "VmRSS": 189456
+    }
+  },
+  "faiss": {
+    "first_query_kib": {
+      "VmHWM": 204072,
+      "VmRSS": 157656
+    },
+    "query_100_kib": {
+      "VmHWM": 204072,
+      "VmRSS": 157656
+    }
+  }
+}

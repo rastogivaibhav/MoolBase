@@ -1,0 +1,12 @@
+real cycle2 p50_ms=3.13296 p95_ms=5.23544
+real cycle3 p50_ms=2.34952 p95_ms=3.7201
+real cycle3 p50_ms=2.40171 p95_ms=3.4363
+real cycle2 p50_ms=3.30472 p95_ms=5.08337
+0563038f639010a9e99c7c22fb85e2104271c78ccfe9e1058621dbdfa036e4d9  real-2.bin
+0563038f639010a9e99c7c22fb85e2104271c78ccfe9e1058621dbdfa036e4d9  real-3.bin
+syn cycle2 p50_ms=8.76006 p95_ms=14.0107
+syn cycle3 p50_ms=8.4226 p95_ms=11.6632
+syn cycle3 p50_ms=8.99141 p95_ms=12.9974
+syn cycle2 p50_ms=11.2401 p95_ms=15.372
+cb9dff29ce9b3e9afe029428d54f95f61e699f9b9e3c50efef665f7e2eaef4a6  syn-2.bin
+cb9dff29ce9b3e9afe029428d54f95f61e699f9b9e3c50efef665f7e2eaef4a6  syn-3.bin

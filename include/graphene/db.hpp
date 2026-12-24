@@ -5,9 +5,20 @@
 #endif
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <shared_mutex>
 
 namespace graphene {
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+struct OntologyJob;
+struct InductionRequest;
+struct InductionBatch;
+struct Corroboration;
+struct OntologyResult;
+struct AdaptiveRequest;
+struct ProbeResult;
+struct AuditResult;
+#endif
 
 // Explicit topology; independent of the selected physical storage backend.
 enum class NeighborhoodKind : uint8_t {
@@ -30,8 +41,26 @@ public:
 #ifdef GRAPHENEDB_ENABLE_COGNITION
   // Opt-in, database-owned worker. Starts once per open session; close joins it.
   Status start_cognition(const CognitiveBackgroundOptions& options = {});
+  // Mutually exclusive with product learning. Uses the same stop and status APIs.
+  Status start_ontology(const OntologyJob&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  Status start_induction(const InductionRequest&, size_t rounds = 8,
+                         uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  std::shared_ptr<const InductionBatch> induction_result() const;
+  std::shared_ptr<const InductionBatch> reuse_corroborated(
+      const InductionRequest&, const Corroboration&) const;
+  // One-round, single-entry reuse. null on close or a racing snapshot change.
+  // Supply a canonical lookup to require dated evidence. Advance as_of explicitly.
+  std::shared_ptr<const InductionBatch> reuse_induction(
+      const InductionRequest&, const std::optional<std::string>& lookup = std::nullopt) const;
+  std::shared_ptr<const OntologyResult> ontology_result() const;
+  Status start_probes(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  Status start_measurements(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  Status start_audited_measurements(const AdaptiveRequest&, uint32_t idle_ms = 100, uint32_t poll_ms = 25);
+  std::shared_ptr<const AuditResult> audit_result() const;
+  std::shared_ptr<const ProbeResult> probe_result() const;
   Status stop_cognition();
   CognitiveBackgroundReport cognition_status() const;
+  size_t cognitive_edge_slots() const;
   Status check_cognition_mode() const;
   // One extra ID signals a record budget overflow to the caller.
   std::vector<uint32_t> cognitive_record_ids(const std::string& key, const std::string& value,
@@ -73,9 +102,24 @@ public:
   Status validate(std::string* out_report = nullptr) const;
 
 private:
+  friend class GenericRelationIngestor;
+  // Entity lookups must still describe the current snapshot when new node
+  // offsets become database IDs. Only the relation adapter uses local offsets.
+  Status put_relation_batch(BatchInput&, const std::vector<std::pair<bool,bool>>&,
+                            uint64_t expected, BatchResult*);
+  Status put_batch_locked(const BatchInput&, BatchResult*);
 #ifdef GRAPHENEDB_ENABLE_COGNITION
+  friend class OntologyMemory;
+  friend class OntologyRegistry;
   friend class ModelWorldScheduler;
   Status put_node_at_snapshot(const NodeInput&, std::optional<uint64_t>, uint32_t*);
+  enum class ProbeMode { Labels, Measurements, Audit };
+  std::shared_ptr<const InductionBatch> reuse_checked(
+      const InductionRequest&,const std::optional<std::string>&,const Corroboration*) const;
+  Status start_worker(const CognitiveBackgroundOptions&, std::shared_ptr<const OntologyJob>,
+                      std::shared_ptr<const AdaptiveRequest> = {}, ProbeMode = ProbeMode::Labels,
+                      std::shared_ptr<const InductionRequest> = {}, size_t rounds = 0);
+  Status start_probe_worker(const AdaptiveRequest&,uint32_t,uint32_t,ProbeMode);
   void stop_cognition_unlocked(); // lifecycle mutex held
 #endif
   struct Impl;

@@ -1,6 +1,11 @@
 #include "graphene/db.hpp"
+#include "graphene/epistemic.hpp"
 #ifdef GRAPHENEDB_ENABLE_COGNITION
 #include "graphene/model_world.hpp"
+#include "graphene/ontology_idle.hpp"
+#include "induction_session.hpp"
+#include "graphene/ontology_probe.hpp"
+#include "graphene/ontology_memory.hpp"
 #include <condition_variable>
 #include <thread>
 #include <exception>
@@ -81,7 +86,7 @@ bool hex_decode(const std::string& input, std::string* out) {
   return true;
 }
 
-std::string serialize_vector(const std::vector<float>& v) {
+std::string serialize_vector(std::span<const float> v) {
   std::ostringstream os;
   os << std::setprecision(9);
   for (size_t i = 0; i < v.size(); ++i) {
@@ -193,6 +198,7 @@ bool visible_edge(const Edge& e, const std::vector<Node>& nodes, uint64_t snap) 
 int popcount64(uint64_t x) { return static_cast<int>(std::popcount(x)); }
 
 bool edge_allowed_for_mode(const Edge& edge, QueryMode mode) {
+  if (has_relation_defect(edge)) return false;
   if (mode == QueryMode::Empirical) {
     return (edge.origin == EdgeOrigin::Observed || edge.origin == EdgeOrigin::Discovered) &&
            edge.role != EdgeRole::Analogical;
@@ -201,7 +207,7 @@ bool edge_allowed_for_mode(const Edge& edge, QueryMode mode) {
   return true;
 }
 
-double cosine(const std::vector<float>& a, const std::vector<float>& b) {
+double cosine(const std::vector<float>& a, std::span<const float> b) {
   if (a.size() != b.size() || a.empty()) return -1.0;
   double dot = 0.0, na = 0.0, nb = 0.0;
   for (size_t i = 0; i < a.size(); ++i) {
@@ -309,6 +315,18 @@ struct GrapheneDB::Impl {
   std::thread cognitive_thread;
   bool cognitive_stop{false};
   CognitiveBackgroundReport cognitive_report;
+  std::shared_ptr<const OntologyResult> ontology_result;
+  std::shared_ptr<const InductionBatch> induction_result;
+  struct ReusableInduction {
+    InductionRequest request;
+    std::optional<std::string> lookup;
+    std::optional<Corroboration> policy;
+    std::shared_ptr<const InductionBatch> batch;
+  };
+  // Protected by mu. Never shared across open sessions or serialized.
+  std::shared_ptr<const ReusableInduction> reusable;
+  std::shared_ptr<const ProbeResult> probe_result;
+  std::shared_ptr<const AuditResult> audit_result;
 #endif
   bool open{false};
   std::string maintenance_warning;
@@ -448,15 +466,51 @@ struct GrapheneDB::Impl {
     }
   }
 
-  void apply_committed_node(const Node& n) {
+  // Under mu, live flat nodes use the index as their sole vector owner.
+  // Staged, recovered and retired nodes retain their own data. Views never
+  // escape the lock or survive changes to the index.
+  std::span<const float> vector_of(const Node& n) const {
+    if (n.vector.empty() && opt.dimension != 0) {
+      if (auto* flat = dynamic_cast<const FlatVectorIndex*>(vector_index.get()))
+        return flat->stored_vector(n.id);
+    }
+    return n.vector;
+  }
+
+  void index_node_vector(Node& n) {
+    if (vector_index && vector_index->add(n.id, n.vector) &&
+        dynamic_cast<FlatVectorIndex*>(vector_index.get()))
+      std::vector<float>().swap(n.vector);
+  }
+
+  void apply_committed_node(const Node& n, bool index_vector = true) {
     ensure_node_slot(n.id);
     nodes[n.id] = n;
     planes[n.signature].push_back(n.id);
     index_node_metadata(n);
     if (n.lattice) lattice_nodes[*n.lattice] = n.id;
     ++live_node_count;
-    if (vector_index) (void)vector_index->add(n.id, n.vector);
+    if (index_vector) index_node_vector(nodes[n.id]);
     add_dense_lattice_node_unlocked(n, version ? version - 1 : 0);
+  }
+
+  void apply_committed_nodes(const std::vector<Node>& batch) {
+#ifdef GRAPHENEDB_HAS_FAISS
+    if (batch.size() > 1) {
+      if (auto* graph = dynamic_cast<FaissVectorIndex*>(vector_index.get())) {
+        if (graph->add_batch(batch)) {
+          for (const auto& n : batch) apply_committed_node(n, false);
+          return;
+        }
+      }
+    }
+#endif
+    for (const auto& n : batch) apply_committed_node(n);
+  }
+
+  void prepare_retirement(uint32_t id) {
+    // Allocate the historical copy before committing the delete to the WAL.
+    if (nodes[id].vector.empty()) nodes[id].vector.reserve(opt.dimension);
   }
 
   void apply_committed_delete(uint32_t id, uint64_t deleted_version) {
@@ -468,6 +522,11 @@ struct GrapheneDB::Impl {
     size_t hidden = 0;
     for (uint32_t eid : affected)
       if (eid < edges.size() && visible_edge(edges[eid], nodes, deleted_version - 1)) ++hidden;
+    // Historical snapshots must still see the row after swap-removal.
+    if (nodes[id].vector.empty()) {
+      auto v = vector_of(nodes[id]);
+      nodes[id].vector.assign(v.begin(), v.end());
+    }
     nodes[id].deleted_version = deleted_version;
     if (nodes[id].lattice) lattice_nodes.erase(*nodes[id].lattice);
     if (live_node_count) --live_node_count;
@@ -596,7 +655,7 @@ struct GrapheneDB::Impl {
     rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
     for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
     if (c.node_id < nodes.size() && visible_node(nodes[c.node_id], version ? version - 1 : 0)) {
-      rec.vector_dim = nodes[c.node_id].vector.size();
+      rec.vector_dim = vector_of(nodes[c.node_id]).size();
       rec.content_bytes = nodes[c.node_id].content.size();
     }
     rec.flags = 1u; rec.checksum = 0; rec.checksum = fnv32_cell(rec);
@@ -737,7 +796,7 @@ struct GrapheneDB::Impl {
       rec.q = c.coord.q; rec.r = c.coord.r; rec.layer = c.coord.layer; rec.node_id = c.node_id;
       for (size_t i = 0; i < 6; ++i) rec.neighbor_nodes[i] = c.neighbor_nodes[i];
       if (c.node_id < nodes.size() && visible_node(nodes[c.node_id], version ? version - 1 : 0)) {
-        rec.vector_dim = nodes[c.node_id].vector.size();
+        rec.vector_dim = vector_of(nodes[c.node_id]).size();
         rec.content_bytes = nodes[c.node_id].content.size();
       }
       rec.flags = 1u;
@@ -941,7 +1000,7 @@ struct GrapheneDB::Impl {
       if (n.lattice && visible_node(n, current_snap)) lattice_nodes[*n.lattice] = n.id;
       if (visible_node(n, current_snap)) {
         ++live_node_count;
-        if (vector_index) (void)vector_index->add(n.id, n.vector);
+        index_node_vector(n);
       }
     }
     for (auto& e : edges) {
@@ -989,7 +1048,7 @@ struct GrapheneDB::Impl {
     return op + "\t" + std::to_string(n.id) + "\t" + std::to_string(n.created_version) + "\t" +
            std::to_string(n.deleted_version) + "\t" + std::to_string(n.signature) + "\t" +
            std::to_string(n.incident) + "\t" + bool_s(n.root) + "\t" + bool_s(n.symptom) + "\t" +
-           bool_s(n.impact) + "\t" + hex_encode(n.content) + "\t" + serialize_vector(n.vector) + "\t" +
+           bool_s(n.impact) + "\t" + hex_encode(n.content) + "\t" + serialize_vector(vector_of(n)) + "\t" +
            serialize_lattice(n.lattice) + "\t" + std::to_string(static_cast<int>(n.defect_type)) + "\t" +
            serialize_metadata(n.metadata);
   }
@@ -1519,6 +1578,9 @@ Status GrapheneDB::close() {
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::ok();
   auto st = impl_->write_manifest();
+#ifdef GRAPHENEDB_ENABLE_COGNITION
+  impl_->reusable.reset();
+#endif
   impl_->close_wal_fd_unlocked();
   impl_->open = false;
   impl_->release_lock();
@@ -1540,12 +1602,21 @@ void GrapheneDB::stop_cognition_unlocked() {
   if(impl_->cognitive_thread.joinable())impl_->cognitive_thread.join();
   std::lock_guard lock(impl_->cognitive_mu);
   impl_->cognitive_report.state=CognitiveBackgroundState::Stopped;
+  impl_->ontology_result.reset();
+  impl_->induction_result.reset();
+  impl_->probe_result.reset();
+  impl_->audit_result.reset();
 }
 
 Status GrapheneDB::stop_cognition() {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   stop_cognition_unlocked();
   return Status::ok();
+}
+
+size_t GrapheneDB::cognitive_edge_slots() const {
+  std::shared_lock lock(impl_->mu);
+  return impl_->edges.size();
 }
 
 Status GrapheneDB::check_cognition_mode() const {
@@ -1578,6 +1649,140 @@ std::vector<uint32_t> GrapheneDB::cognitive_record_ids(const std::string& key,
 }
 
 Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
+  return start_worker(options,nullptr);
+}
+
+Status GrapheneDB::start_ontology(const OntologyJob& job, uint32_t idle_ms, uint32_t poll_ms) {
+  if (!job.valid()) return Status::error(ErrorCode::InvalidOption,"invalid ontology job");
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,std::make_shared<const OntologyJob>(job));
+}
+
+std::shared_ptr<const OntologyResult> GrapheneDB::ontology_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->ontology_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
+Status GrapheneDB::start_probes(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Labels);
+}
+
+Status GrapheneDB::start_measurements(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Measurements);
+}
+
+Status GrapheneDB::start_audited_measurements(const AdaptiveRequest& q,uint32_t idle_ms,uint32_t poll_ms) {
+  return start_probe_worker(q,idle_ms,poll_ms,ProbeMode::Audit);
+}
+
+std::shared_ptr<const AuditResult> GrapheneDB::audit_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->audit_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->decision.snapshot != impl_->version - 1) return {};
+  return result;
+}
+
+Status GrapheneDB::start_probe_worker(const AdaptiveRequest& q,uint32_t idle_ms,
+                                      uint32_t poll_ms,ProbeMode mode) {
+  auto invalid = [] { return Status::error(ErrorCode::InvalidOption,"invalid adaptive limits"); };
+  auto bounded = [](const DiscoveryRequest& w) {
+    return w.scope.size() <= 128 && w.as_of.size() <= 64 && OntologyJob{w}.valid();
+  };
+  if (!q.max_questions || q.max_questions > 32 || !bounded(q.input.answers))
+    return invalid();
+  for (const auto& w : q.input.alignment.worlds) {
+    if (w.negatives.size() > 32 || !bounded(w.request)) return invalid();
+    for (const auto& [name,no] : w.negatives)
+      if (name.size() > 128 || no.size() > 128) return invalid();
+  }
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,nullptr,std::make_shared<const AdaptiveRequest>(q),mode);
+}
+
+std::shared_ptr<const ProbeResult> GrapheneDB::probe_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->probe_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
+Status GrapheneDB::start_induction(const InductionRequest& q,size_t rounds,
+                                  uint32_t idle_ms,uint32_t poll_ms) {
+  if (!rounds || rounds > 8 || q.targets.empty() || q.targets.size() > 8 ||
+      q.evidence.scope.size() > 128 || q.evidence.as_of.size() > 64)
+    return Status::error(ErrorCode::InvalidInput,"invalid induction limits");
+  for (const auto& [name,no] : q.targets)
+    if (name.size() > 128 || no.size() > 128)
+      return Status::error(ErrorCode::InvalidInput,"oversized predicate");
+  CognitiveBackgroundOptions options;
+  options.idle_ms = idle_ms;
+  options.poll_ms = poll_ms;
+  return start_worker(options,nullptr,nullptr,ProbeMode::Labels,
+                      std::make_shared<const InductionRequest>(q),rounds);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_induction(
+    const InductionRequest& q,const std::optional<std::string>& lookup) const {
+  return reuse_checked(q,lookup,nullptr);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_corroborated(
+    const InductionRequest& q,const Corroboration& policy) const {
+  return reuse_checked(q,std::nullopt,&policy);
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::reuse_checked(
+    const InductionRequest& q,const std::optional<std::string>& lookup,
+    const Corroboration* policy) const {
+  uint64_t version, session;
+  {
+    std::shared_lock lock(impl_->mu);
+    if (!impl_->open) return {};
+    version = impl_->version;
+    session = impl_->authority_nonce;
+    const auto& entry = impl_->reusable;
+    if (entry && entry->batch->snapshot == version - 1 &&
+        entry->request == q && entry->lookup == lookup &&
+        (policy ? entry->policy == *policy : !entry->policy)) return entry->batch;
+  }
+  // Evidence readers take their own locks. Never infer under the database lock.
+  auto batch = std::make_shared<const InductionBatch>(
+      policy ? induce_corroborated(*this,q,*policy) :
+      lookup ? induce_dated(*this,q,*lookup) : induce(*this,q));
+  std::unique_lock lock(impl_->mu);
+  if (!impl_->open || impl_->version != version || impl_->authority_nonce != session) return {};
+  if (batch->state == DiscoveryState::Complete && batch->snapshot == version - 1) {
+    impl_->reusable = std::make_shared<const Impl::ReusableInduction>(
+        Impl::ReusableInduction{q,lookup,policy ? std::optional{*policy} : std::nullopt,batch});
+  }
+  return batch;
+}
+
+std::shared_ptr<const InductionBatch> GrapheneDB::induction_result() const {
+  std::shared_lock database(impl_->mu);
+  std::lock_guard report(impl_->cognitive_mu);
+  auto result = impl_->induction_result;
+  if (!impl_->open || impl_->cognitive_stop || !result ||
+      result->snapshot != impl_->version - 1) return {};
+  return result;
+}
+
+Status GrapheneDB::start_worker(const CognitiveBackgroundOptions& options,
+                               std::shared_ptr<const OntologyJob> job,
+                               std::shared_ptr<const AdaptiveRequest> probes,ProbeMode mode,
+                               std::shared_ptr<const InductionRequest> induction,size_t rounds) {
   std::lock_guard lifecycle(impl_->cognitive_lifecycle);
   if (auto status = check_cognition_mode(); !status) return status;
   if(impl_->cognitive_thread.joinable())
@@ -1597,12 +1802,13 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
     impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
   }
   try {
-    impl_->cognitive_thread=std::thread([this,options] {
+    impl_->cognitive_thread=std::thread([this,options,job,probes,mode,induction,rounds] {
       try {
         using Clock=std::chrono::steady_clock;
         auto changed=Clock::now();
         auto seen=snapshot();
         std::optional<uint64_t> settled;
+        detail::InductionSession session;
         auto slice=options.slice;
         slice.max_epochs=1;
         slice.max_new_rules=std::min<size_t>(4,slice.max_new_rules);
@@ -1616,6 +1822,7 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
           const auto now=Clock::now();
           if(current!=seen){
             seen=current;changed=now;settled.reset();
+            session = {};
             std::lock_guard lock(impl_->cognitive_mu);
             impl_->cognitive_report.state=CognitiveBackgroundState::Waiting;
             continue;
@@ -1625,6 +1832,103 @@ Status GrapheneDB::start_cognition(const CognitiveBackgroundOptions& options) {
             std::lock_guard lock(impl_->cognitive_mu);
             if(impl_->cognitive_stop)break;
             impl_->cognitive_report.state=CognitiveBackgroundState::Learning;
+          }
+          if (induction) {
+            bool more = session.advance(*this,*induction,rounds);
+            const auto latest = snapshot();
+            changed = Clock::now();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (latest != current || session.result.snapshot != current) {
+              session = {};
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            if (session.result.state == DiscoveryState::Invalid) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid induction evidence");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            if (more) {
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            settled = current;
+            report.state = session.result.saturated ? CognitiveBackgroundState::Quiescent :
+                CognitiveBackgroundState::BudgetLimited;
+            impl_->induction_result = std::make_shared<InductionBatch>(std::move(session.result));
+            continue;
+          }
+          if (probes) {
+            std::shared_ptr<const AuditResult> audit;
+            std::shared_ptr<const ProbeResult> result;
+            if (mode == ProbeMode::Audit) {
+              audit = std::make_shared<AuditResult>(MeasurementAudit::evaluate(*this,*probes));
+              result = std::shared_ptr<const ProbeResult>(audit,&audit->decision);
+            } else {
+              result = std::make_shared<ProbeResult>(mode == ProbeMode::Measurements ?
+                  MeasurementProbe::evaluate(*this,*probes) : AdaptiveProbe::evaluate(*this,*probes));
+            }
+            const auto latest = snapshot();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (latest != current) {
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            if (result->state == ProbeState::Invalid || result->snapshot != current) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid probe evidence");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            settled = current;
+            report.state = result->state == ProbeState::Exhausted ?
+                CognitiveBackgroundState::BudgetLimited : CognitiveBackgroundState::Quiescent;
+            if (audit) impl_->audit_result = std::move(audit);
+            else impl_->probe_result = std::move(result);
+            continue;
+          }
+          if (job) {
+            auto batch = job->run(*this,current);
+            auto status = Status::ok();
+            if (job->retain_supported && batch->state == DiscoveryState::Complete) {
+              {
+                std::lock_guard lock(impl_->cognitive_mu);
+                if (impl_->cognitive_stop) break;
+              }
+              status = OntologyMemory::retain(*this,std::get<ChallengeRequest>(job->request),*batch);
+            }
+            const auto latest = snapshot();
+            std::lock_guard lock(impl_->cognitive_mu);
+            if (impl_->cognitive_stop) break;
+            auto& report = impl_->cognitive_report;
+            ++report.cycles;
+            if (!status && status.code != ErrorCode::LockBusy) {
+              report.last_status = status;
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            if (!status || latest != current) {
+              ++report.contention_retries;
+              report.state = CognitiveBackgroundState::Waiting;
+              continue;
+            }
+            settled = current;
+            if (batch->state == DiscoveryState::Invalid) {
+              report.last_status = Status::error(ErrorCode::InvalidInput,"invalid or stale ontology job");
+              report.state = CognitiveBackgroundState::Failed;
+              break;
+            }
+            report.state = batch->state == DiscoveryState::Complete ?
+                CognitiveBackgroundState::Quiescent : CognitiveBackgroundState::BudgetLimited;
+            impl_->ontology_result = std::move(batch);
+            continue;
           }
           CognitiveReport cycle;
           auto status=ModelWorldScheduler().run_cognitive(*this,slice,&cycle);
@@ -1787,6 +2091,8 @@ TrustedAuthority GrapheneDB::issue_authority(const std::string& key) const {
 }
 
 Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
+  if (raw_input.metadata.count("cognition.schema_node.v1"))
+    return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   EdgeInput governed_edge;
@@ -1829,6 +2135,34 @@ Status GrapheneDB::put_edge(const EdgeInput& raw_input, uint32_t* out_id) {
 
 Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   std::unique_lock lock(impl_->mu);
+  for (const auto& e : raw_input.edges)
+    if (e.metadata.count("cognition.schema_node.v1"))
+      return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
+  return put_batch_locked(raw_input, out);
+}
+
+Status GrapheneDB::put_relation_batch(BatchInput& batch,
+    const std::vector<std::pair<bool,bool>>& local, uint64_t expected, BatchResult* out) {
+  std::unique_lock lock(impl_->mu);
+  if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
+  if (impl_->version - 1 != expected)
+    return Status::error(ErrorCode::LockBusy, "relation snapshot changed; retry batch");
+  if (local.size() != batch.edges.size() ||
+      batch.nodes.size() > UINT32_MAX - impl_->next_node_id ||
+      batch.edges.size() > UINT32_MAX - impl_->next_edge_id)
+    return Status::error(ErrorCode::InvalidInput, "invalid relation batch size");
+  for (size_t i = 0; i < local.size(); ++i) {
+    auto& edge = batch.edges[i];
+    const auto [from, to] = local[i];
+    if ((from && edge.from >= batch.nodes.size()) || (to && edge.to >= batch.nodes.size()))
+      return Status::error(ErrorCode::InvalidInput, "invalid local relation endpoint");
+    if (from) edge.from += impl_->next_node_id;
+    if (to) edge.to += impl_->next_node_id;
+  }
+  return put_batch_locked(batch, out);
+}
+
+Status GrapheneDB::put_batch_locked(const BatchInput& raw_input, BatchResult* out) {
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   for (const auto& node : raw_input.nodes)
     if (reserved_cognitive_metadata(node.metadata)) return Status::error(ErrorCode::InvalidInput, "reserved cognitive metadata");
@@ -1870,6 +2204,8 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
       return Status::error(ErrorCode::InvalidInput, "duplicate batch deletion");
     if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], impl_->version - 1))
       return Status::error(ErrorCode::NodeNotFound, "batch deletion must reference a visible node");
+    if (impl_->nodes[id].metadata.count("cognition.ontology.v1"))
+      return Status::error(ErrorCode::InvalidInput, "immutable schema");
     deletions.emplace_back(id, next_version++);
   }
   uint32_t next_node = impl_->next_node_id;
@@ -1945,6 +2281,7 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
 
   uint64_t tx = impl_->txid;
   std::vector<std::string> frames;
+  for (const auto& deletion : deletions) impl_->prepare_retirement(deletion.first);
   frames.reserve(2 + deletions.size() + new_nodes.size() + new_edges.size());
   frames.push_back("BEGIN\t" + std::to_string(tx));
   for (const auto& [id, version] : deletions) frames.push_back("DELETE_NODE\t" + std::to_string(tx) + "\t" + std::to_string(id) + "\t" + std::to_string(version));
@@ -1959,7 +2296,7 @@ Status GrapheneDB::put_batch(const BatchInput& raw_input, BatchResult* out) {
   impl_->next_edge_id = next_edge;
   impl_->version = next_version;
   for (const auto& [id, version] : deletions) impl_->apply_committed_delete(id, version);
-  for (const auto& n : new_nodes) impl_->apply_committed_node(n);
+  impl_->apply_committed_nodes(new_nodes);
   for (const auto& e : new_edges) impl_->apply_committed_edge(e);
   if (out) {
     out->node_ids.clear();
@@ -2076,7 +2413,7 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
           stored.root == (en.role == ExtractionRole::Root) &&
           stored.symptom == (en.role == ExtractionRole::Symptom) &&
           stored.impact == (en.role == ExtractionRole::Impact);
-      if (stored.content != en.content || stored.vector != en.vector ||
+      if (stored.content != en.content || !std::ranges::equal(impl_->vector_of(stored), en.vector) ||
           stored.signature != expected_signature ||
           stored.incident != expected_incident || !role_matches ||
           stored.defect_type != en.defect_type ||
@@ -2242,6 +2579,8 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
     ei.origin = rel.origin;
     ei.role = rel.role;
     ei.confidence = rel.confidence;
+    if (rel.metadata.count("cognition.schema_node.v1"))
+      return Status::error(ErrorCode::InvalidInput, "reserved schema binding");
     ei.metadata = rel.metadata;
     ei.metadata["graphene_source_id"] = input.source_id;
     ei.metadata["graphene_relation_key"] = relation_key;
@@ -2301,7 +2640,7 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
   impl_->next_node_id = next_node;
   impl_->next_edge_id += static_cast<uint32_t>(new_edges.size());
   impl_->version = next_version;
-  for (const auto& n : new_nodes) impl_->apply_committed_node(n);
+  impl_->apply_committed_nodes(new_nodes);
   for (const auto& e : new_edges) impl_->apply_committed_edge(e);
   if (out) {
     out->external_to_node_id = std::move(external_to_node_id);
@@ -2323,6 +2662,9 @@ Status GrapheneDB::delete_node(uint32_t id) {
   if (!impl_->open) return Status::error(ErrorCode::NotOpen, "database is not open");
   uint64_t snap = impl_->version - 1;
   if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], snap)) return Status::error(ErrorCode::NodeNotFound, "node not found or already deleted");
+  if (impl_->nodes[id].metadata.count("cognition.ontology.v1"))
+    return Status::error(ErrorCode::InvalidInput, "immutable schema");
+  impl_->prepare_retirement(id);
   uint64_t delver = impl_->version;
   uint64_t tx = impl_->txid;
   std::vector<std::string> frames = {"BEGIN\t" + std::to_string(tx), "DELETE_NODE\t" + std::to_string(tx) + "\t" + std::to_string(id) + "\t" + std::to_string(delver), "COMMIT\t" + std::to_string(tx)};
@@ -2507,7 +2849,12 @@ std::optional<Node> GrapheneDB::get_node(uint32_t id, uint64_t snap) const {
   std::shared_lock lock(impl_->mu);
   if (snap == kInfVersion) snap = impl_->version - 1;
   if (id >= impl_->nodes.size() || !visible_node(impl_->nodes[id], snap)) return std::nullopt;
-  return impl_->nodes[id];
+  Node result = impl_->nodes[id];
+  if (result.vector.empty()) {
+    auto v = impl_->vector_of(result);
+    result.vector.assign(v.begin(), v.end());
+  }
+  return result;
 }
 
 std::optional<Edge> GrapheneDB::get_edge(uint32_t id, uint64_t snap) const {
@@ -2529,7 +2876,7 @@ std::vector<SearchResult> GrapheneDB::vector_search(const std::vector<float>& qu
   std::vector<SearchResult> scored;
   for (const auto& n : impl_->nodes) {
     if (!visible_node(n, snap)) continue;
-    double s = cosine(query, n.vector);
+    double s = cosine(query, impl_->vector_of(n));
     if (s >= -0.5) scored.push_back({n.id, s});
   }
   size_t kk = std::min(k, scored.size());
@@ -2555,7 +2902,7 @@ MemoryBundle GrapheneDB::causal_search(const std::vector<float>& query, uint64_t
   }
   if (candidates.size() < impl_->opt.tuning.min_candidate_floor) {
     std::vector<SearchResult> fallback;
-    for (const auto& n : impl_->nodes) if (visible_node(n, snap)) fallback.push_back({n.id, cosine(query, n.vector)});
+    for (const auto& n : impl_->nodes) if (visible_node(n, snap)) fallback.push_back({n.id, cosine(query, impl_->vector_of(n))});
     std::sort(fallback.begin(), fallback.end(), [](auto& a, auto& b) { return a.score > b.score; });
     for (size_t i = 0; i < std::min<size_t>(impl_->opt.tuning.min_candidate_floor, fallback.size()); ++i) candidates.push_back(fallback[i].node_id);
   }
@@ -2564,7 +2911,7 @@ MemoryBundle GrapheneDB::causal_search(const std::vector<float>& query, uint64_t
   std::vector<SearchResult> anchors;
   for (uint32_t id : candidates) {
     const auto& n = impl_->nodes[id];
-    double s = cosine(query, n.vector) + ((n.symptom || n.impact) ? impl_->opt.tuning.symptom_or_impact_boost : 0.0);
+    double s = cosine(query, impl_->vector_of(n)) + ((n.symptom || n.impact) ? impl_->opt.tuning.symptom_or_impact_boost : 0.0);
     anchors.push_back({id, s});
   }
   std::sort(anchors.begin(), anchors.end(), [](auto& a, auto& b) { return a.score > b.score; });
@@ -2683,6 +3030,12 @@ Status GrapheneDB::inspect(std::string* out) const {
   os << "data_bytes=" << data_bytes << "\n";
   os << "vector_index_requested=" << vector_index_kind_name(impl_->opt.vector_index_kind) << "\n";
   os << "vector_index=" << (impl_->vector_index ? impl_->vector_index->name() : "none") << "\n";
+#ifdef GRAPHENEDB_HNSW_SWEEP
+  if (auto* graph = dynamic_cast<FaissVectorIndex*>(impl_->vector_index.get())) {
+    os << "faiss_buffered=" << graph->benchmark_buffered() << "\n";
+    os << "faiss_slots=" << graph->benchmark_graph_size() << "\n";
+  }
+#endif
   os << "maintenance_required=" << (impl_->maintenance_warning.empty() ? "false" : "true") << "\n";
   os << "maintenance_warning=" << impl_->maintenance_warning << "\n";
   os << "planes=" << impl_->planes.size() << "\n";
@@ -2716,8 +3069,8 @@ Status GrapheneDB::validate(std::string* report) const {
   if (impl_->opt.dimension == 0) { ok = false; os << "FAIL dimension zero\n"; }
   for (const auto& n : impl_->nodes) {
     if (n.created_version == kInfVersion) continue;
-    if (n.vector.size() != impl_->opt.dimension) { ok = false; os << "FAIL node " << n.id << " dimension mismatch\n"; }
-    for (float f : n.vector) if (!std::isfinite(f)) { ok = false; os << "FAIL node " << n.id << " non-finite vector\n"; }
+    if (impl_->vector_of(n).size() != impl_->opt.dimension) { ok = false; os << "FAIL node " << n.id << " dimension mismatch\n"; }
+    for (float f : impl_->vector_of(n)) if (!std::isfinite(f)) { ok = false; os << "FAIL node " << n.id << " non-finite vector\n"; }
     if (impl_->opt.require_lattice && visible_node(n, impl_->version - 1) && !n.lattice) { ok = false; os << "FAIL node " << n.id << " missing lattice coordinate\n"; }
   }
   std::unordered_map<LatticeCoord, uint32_t, Impl::LatticeCoordHash> coords;

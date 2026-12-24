@@ -1,0 +1,7 @@
+# Frozen O6 and O7 controls
+
+O6 starts with the ontology worker disabled. An explicit idle pass on two stored containment edges must yield exactly one non-direct proof with no writes. Require parking, immediate snapshot fencing, reactivation after ingestion, bounded failure without partial results, retirement, schema replacement, stop and reopen. Run the same idle scheduler with the O5 three-world challenge. Require no publication as a fact, skill or rule.
+
+O7 uses the first 36 rows of git rev-list --topo-order --parents c14b9357c62652cb27526802028e163ffcbefd6c in three consecutive blocks of 12. No commit may appear in two roles. Freeze the parent links and a separate oracle from git rev-list per commit. Use the first two blocks for training and replication, then the third for testing. Enumerate every distinct ordered pair. For declared transitive ancestry reveal only immediate parents within each block. Require direct plus idle predictions to match Git exactly and retain valid proofs across reopen. Remove a premise endpoint and reject dependent receipts.
+
+For the undeclared property use complete training and replication labels. Hold back non-direct positives in the third block, then reveal them. Require unresolved before reveal and supported after. Inject an explicit counterexample in a separate control and require refutation. Report support, missing evidence and error counts separately. This measures conditional graph reasoning on real history, not generalization across independent projects.

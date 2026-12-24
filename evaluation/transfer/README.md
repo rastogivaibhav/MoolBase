@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The source baseline is master `99f1b9d21c92b571f51aff648f839b8d4c1b89ea`, including #143. The reviewed source pin `13cd8495ff746db8155be7912ed55b720e20e77a` includes the isolated EGPM adapters and offline regression checks. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `96b1b709648e127350ab89f377d0f53aa5c31fe0` is a research candidate based on master `c14b935`. Since the previous pin `d14785ed7f255a077a09b75cfbda7438bd6b4e5b`, O15 adds exhaustive membership checks and cognition-only exception controls. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 

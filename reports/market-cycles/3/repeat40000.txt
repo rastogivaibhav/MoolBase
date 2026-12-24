@@ -1,0 +1,20 @@
+batch=319 ms=10.6404 room_ms=8.51422
+batch=340 ms=10.6256 room_ms=8.67244
+batch=348 ms=12.1012 room_ms=8.58788
+batch=356 ms=11.0919 room_ms=7.15323
+batch=357 ms=10.7632 room_ms=9.2391
+batch=368 ms=10.3743 room_ms=7.69822
+batch=369 ms=10.2587 room_ms=7.96285
+batch=370 ms=12.8224 room_ms=7.72446
+batch=371 ms=11.2847 room_ms=8.77134
+batch=374 ms=10.1105 room_ms=9.03134
+batch=377 ms=10.6669 room_ms=6.57241
+batch=380 ms=10.2288 room_ms=6.90405
+batch=382 ms=13.4192 room_ms=11.8171
+batch=388 ms=10.8458 room_ms=6.79584
+batch=392 ms=11.1761 room_ms=7.27044
+batch=395 ms=10.5645 room_ms=7.10224
+batch=397 ms=10.9615 room_ms=8.65999
+read_ms_samples=873 p50=3.2944 p95=5.9062 max=13.8569
+merge_ms_12k_plus_samples=410 p50=1.86004 p95=3.23694 max=7.85252
+reads=873 peak=19544 p50=1.61766 p95=9.67675 max=13.4192 over100ms=0 over10ms=17 ack_s=2.41429 drain_s=2.6048

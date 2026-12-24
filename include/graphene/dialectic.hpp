@@ -12,6 +12,8 @@
 #include <vector>
 
 namespace graphene {
+struct ChallengeRequest;
+struct ChallengeBatch;
 
 struct JointRequirement {
   std::string hyperedge_id;
@@ -182,6 +184,7 @@ class DialecticEngine {
 
   // Independent symbolic normalization and autonomous rival generation.
   // Only the supplied active seed definitions are used, never derived claims.
+  ChallengeBatch challenge_properties(const ChallengeRequest&) const;
   CognitiveChallenge challenge_analogy(const std::vector<CognitiveSpec>& source,
       const std::vector<CognitiveSpec>& target,
       const std::map<std::string,std::string>& mapping) const;
