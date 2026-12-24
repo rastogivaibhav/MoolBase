@@ -45,10 +45,14 @@ def request(agent, prompt, search=False):
     return result.stdout, {}
 
 
-def score(answer):
+def parse(answer):
     # Some clients append a source list after the fenced object.
     fence = re.match(r"^```(?:json)?\s*(.*?)\s*```", answer.strip(), re.S)
-    data = json.loads(fence.group(1) if fence else answer)
+    return json.loads(fence.group(1) if fence else answer)
+
+
+def score(answer):
+    data = parse(answer)
     first, others = data["first"], data["alternatives"]
     if not isinstance(others, list) or len(others) > 2 or not all(
             isinstance(s, str) and s.strip() for s in [first, *others]):
