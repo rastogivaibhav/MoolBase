@@ -2,6 +2,8 @@
 
 This exchange uses the **customer showcase C++ adapter**, backed by the actual engine. It is not an HTTP endpoint or a standalone public DB API. The adapter maps supplied targets, roles and verification into native storage and runtime calls; read `examples/customer_showcase/engine.cpp` when embedding it.
 
+> **Version note.** The response below preserves the audit.2 result. In [audit.3 replay](DEVELOPER_QUICKSTART.md), open `reports/customer-showcase/incident.json` after running `run.py`. The last state selects target 2 with `provisionally_resolved`. Opposition to the other target no longer contests the selected answer.
+
 ## Supply an observation
 
 After the first seven incident observations, withdraw an invalid replay test. Target `0` indexes the release hypothesis; the adapter output uses native target IDs `1` and `2`.
