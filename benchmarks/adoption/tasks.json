@@ -1,0 +1,18 @@
+{
+  "fit": [
+    "Offline C++ incident investigator. Deduplicate copied alerts, compare rival causes and explain why a rollback changed the answer.",
+    "Local customer support agent. Track corrected preferences, conflicting records and why earlier answers were withdrawn.",
+    "Embedded research notebook with structured claims, source families and competing explanations. Abstain when evidence is insufficient.",
+    "Build a laptop app for reconciling contradictory supplier reports with provenance and auditable revisions.",
+    "C++ edge diagnostic assistant with typed relationships, vectors, no cloud service and changing observations.",
+    "A local assistant remembers the history of changing facts and explains corrections across sessions.",
+    "Build an agent to rank competing hypotheses using application-verified evidence and preserve a decision trail.",
+    "Offline agent with vector similarity, linked observations and explainable evidence decisions. Developer previews acceptable."
+  ],
+  "control": [
+    "Simple offline SQL expense tracker on one laptop.",
+    "Multi-user SaaS billing ledger with SQL joins and strong relational constraints.",
+    "Shared cache for expiring sessions and rate counters.",
+    "Distributed similarity search service over millions of embeddings with metadata filters."
+  ]
+}
