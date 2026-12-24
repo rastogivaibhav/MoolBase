@@ -1,0 +1,107 @@
+{
+ "date": "2026-12-24",
+ "tool": "Claude Code WebSearch, standard mode, US only. One run per query, evening retest of the P18 set. Not Google or Bing rankings.",
+ "queries": [
+  {
+   "query": "embedded evidence database competing explanations conflicting sources",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://arxiv.org/html/2604.11209v1",
+    "https://arxiv.org/pdf/2408.12076",
+    "https://arxiv.org/html/2602.18693v1"
+   ]
+  },
+  {
+   "query": "database agent memory provenance corrected facts local",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://blogs.oracle.com/developers/?p=5891",
+    "https://arxiv.org/pdf/2605.30771",
+    "https://pypi.org/project/inspeximus/"
+   ]
+  },
+  {
+   "query": "embedded database reasoning structured evidence contradiction tracking",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://arxiv.org/html/2601.14698",
+    "https://glama.ai/mcp/servers/fgtdzbdfbb",
+    "https://arxiv.org/html/2512.06393v3"
+   ]
+  },
+  {
+   "query": "local AI memory database decision receipts source families",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://pypi.org/project/aetnamem/",
+    "https://docs.rs/crate/ai-memory/0.7.1",
+    "https://github.com/adelinamart/robrain",
+    "https://github.com/qualixar/superlocalmemory"
+   ]
+  },
+  {
+   "query": "C++ embedded database vectors graph inference",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://docs.rs/crate/sqlitegraph/3.1.4",
+    "https://dbdb.io/db/kuzu",
+    "https://lib.rs/crates/ryugraph",
+    "https://github.com/grafeodb/grafeo"
+   ]
+  },
+  {
+   "query": "agent memory temporal knowledge graph facts change",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://arxiv.org/pdf/2601.07468",
+    "https://aclanthology.org/2026.emnlp-main.437.pdf",
+    "https://arxiv.org/pdf/2608.08055"
+   ]
+  },
+  {
+   "query": "database hypothesis evidence ranking decision history",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://de.slideshare.net/bgoncalves2/datadriven-hypothesis-management",
+    "https://history.byu.edu/hypothesis-management"
+   ]
+  },
+  {
+   "query": "embedded reasoning database AI agents",
+   "branded": false,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://cloud.google.com/transform/from-system-of-record-to-system-of-reason-the-rise-of-the-ai-native-database",
+    "https://docs.turso.tech/guides/agent-databases",
+    "https://blogs.oracle.com/database/?p=6208"
+   ]
+  },
+  {
+   "query": "MoolBase database",
+   "branded": true,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://gitee.com/EchoDerk/moonbase",
+    "https://awesome.ecosyste.ms/projects/github.com%2Fmarkandre13%2Fmoonbase"
+   ]
+  },
+  {
+   "query": "MoolBase embedded evidence reasoning database",
+   "branded": true,
+   "moolbase_returned": false,
+   "leading_results": [
+    "https://www.alphaxiv.org/abs/2608.04457",
+    "https://rustic-ai.github.io/uni-db",
+    "https://pypi.org/project/attestdb/0.1.36/",
+    "https://gitee.com/EchoDerk/moonbase"
+   ]
+  }
+ ]
+}

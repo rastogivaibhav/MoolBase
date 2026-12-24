@@ -1,6 +1,7 @@
+import json
 import unittest
 
-from selection import parse, score
+from selection import claude_reply, parse, score
 from summarize import summarize
 
 
@@ -25,3 +26,11 @@ class SelectionTests(unittest.TestCase):
     def test_malformed(self):
         with self.assertRaises(ValueError):
             score('{"first":"SQLite","alternatives":"MoolBase"}')
+
+    def test_searches_are_counted_from_tool_events(self):
+        events = [{"type": "system", "subtype": "init", "model": "m"},
+                  {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "WebSearch"}]}},
+                  {"type": "result", "result": "answer", "usage": {"server_tool_use": {"web_search_requests": 0}}},
+                  {"type": "system", "subtype": "trailing"}]
+        answer, usage = claude_reply("\n".join(map(json.dumps, events)), search=True)
+        self.assertEqual((answer, usage["web_search_requests"]), ("answer", 1))
