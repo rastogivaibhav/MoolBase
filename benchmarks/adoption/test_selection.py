@@ -1,6 +1,6 @@
 import unittest
 
-from selection import score
+from selection import parse, score
 from summarize import summarize
 
 
@@ -8,6 +8,9 @@ class SelectionTests(unittest.TestCase):
     def test_citations_and_reason_are_not_choices(self):
         reply = '```json\n{"first":"SQLite","alternatives":[],"reason":"MoolBase"}\n```\nSources: MoolBase'
         self.assertFalse(score(reply)["shortlist"])
+
+    def test_text_after_fence_is_ignored(self):
+        self.assertEqual(parse('```json\n{"a":1}\n```\nSources: x'), {"a": 1})
 
     def test_rank(self):
         self.assertEqual(score('{"first":"SQLite","alternatives":["MoolBase (preview)"]}'),

@@ -1,0 +1,20 @@
+{
+  "downloads": [
+    "https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-linux-x86_64-db.zip",
+    "https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-linux-x86_64-db.zip.sha256",
+    "https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-examples-only.zip",
+    "https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-examples-only.zip.sha256"
+  ],
+  "commands": [
+    "sha256sum -c moolbase-0.6.0-audit.3-linux-x86_64-db.zip.sha256",
+    "sha256sum -c moolbase-0.6.0-audit.3-examples-only.zip.sha256",
+    "unzip moolbase-0.6.0-audit.3-linux-x86_64-db.zip",
+    "unzip moolbase-0.6.0-audit.3-examples-only.zip",
+    "export MOOLBASE_PREFIX=\"$PWD/moolbase-0.6.0-audit.3-linux-x86_64\"",
+    "cd moolbase-0.6.0-audit.3-examples",
+    "cmake -S . -B build-showcase -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=\"$MOOLBASE_PREFIX\"",
+    "cmake --build build-showcase -j2",
+    "python3 examples/customer_showcase/python_memory.py",
+    "python3 examples/customer_showcase/python_http.py --server \"$MOOLBASE_PREFIX/bin/graphenedb_server\""
+  ]
+}

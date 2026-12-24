@@ -24,4 +24,6 @@ Each CLI saw only a projection of one synthetic state and returned a field mappi
 | No operative answer | No label, open |
 | Corrected and reopened | US, resolved, unchanged bundle hash on reopen |
 
+The captured plans, mappings and run outputs are in [results/p17](results/p17).
+
 These are two guided trials with installed dependencies. The benchmark supplies the application logic and package runner. Independent application authoring, unprompted download, recovery from installation failures and cross-platform portability remain unmeasured.

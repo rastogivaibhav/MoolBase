@@ -2,9 +2,8 @@
 import argparse
 import json
 from pathlib import Path
-import re
 
-from selection import request
+from selection import parse, request
 
 
 def render(state, keys):
@@ -34,6 +33,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     root = parser.parse_args().directory
+    if (root / "mapping.txt").exists():  # Fail before spending provider quota.
+        raise FileExistsError(root / "mapping.txt")
     agent = json.loads((root / "plan.json").read_text())["agent"]
     states = json.loads((root / "run/python-memory.json").read_text())["states"]
     sample = {k: v for k, v in states[3].items() if isinstance(v, (str, int)) or k == "targets"}
@@ -44,6 +45,6 @@ if __name__ == "__main__":
     answer, _ = request(agent, prompt)
     with (root / "mapping.txt").open("x", encoding="utf8") as out:
         out.write(answer)
-    keys = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", answer.strip()))
+    keys = parse(answer)
     check(states, keys)
     print(agent, keys, "PASS")

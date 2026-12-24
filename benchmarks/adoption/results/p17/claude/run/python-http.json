@@ -1,0 +1,205 @@
+{
+  "beforeRestart": {
+    "status": "provisionally_resolved",
+    "primary_node": 0,
+    "confidence": 0.9312,
+    "evidence_edges": [
+      0,
+      1
+    ],
+    "residual_uncertainty": [
+      "Lyapunov energy remains outside the practical stability set",
+      "reasoning dynamics have not reached the practical stability set",
+      "relevant independent route diversity is low",
+      "semantic correctness of the selected target has not been externally verified",
+      "the bundle shows premature pattern lock",
+      "the selected target has fewer than two independent evidence families"
+    ],
+    "stability": {
+      "total": 0.842344,
+      "temporal_consistency": 1,
+      "path_diversity": 0,
+      "degeneracy": 0.503415,
+      "provenance": 1,
+      "contradiction": 0,
+      "pattern_lock": 0.89966,
+      "missing_evidence": 0,
+      "lyapunov_energy": 0.0902508,
+      "lyapunov_state_norm": 1.2664,
+      "lyapunov_goal_reached": false,
+      "stable": false
+    },
+    "lyapunov": {
+      "initial_energy": 0.0902508,
+      "final_energy": 0.0902508,
+      "lower_quadratic_coefficient": 0.05,
+      "upper_quadratic_coefficient": 0.183333,
+      "mean_contraction_ratio": 1,
+      "worst_contraction_ratio": 1,
+      "maximum_energy_increase": 0,
+      "weights_positive": true,
+      "state_bounded": true,
+      "energy_nonnegative": true,
+      "quadratic_bounds_valid": true,
+      "monotonic_nonincreasing": true,
+      "sufficient_decrease": true,
+      "goal_reached": false,
+      "equilibrium_dwell_satisfied": false,
+      "practical_stability_observed": false,
+      "convergence_observed": false,
+      "oscillation_detected": false,
+      "limit_cycle_detected": false,
+      "violations": [],
+      "observations": [
+        {
+          "iteration": 0,
+          "bundle_hash": 6706704419691943034,
+          "energy": 0.0902508,
+          "delta": 0,
+          "relative_delta": 0,
+          "sufficient_decrease": false,
+          "regime": "insufficient_history"
+        },
+        {
+          "iteration": 1,
+          "bundle_hash": 896805685196853332,
+          "energy": 0.0902508,
+          "delta": 0,
+          "relative_delta": 0,
+          "sufficient_decrease": false,
+          "regime": "marginal"
+        }
+      ]
+    },
+    "opposition": {
+      "score": 0,
+      "reexpansion_requested": false,
+      "challenged_claims": []
+    },
+    "self_healing": {
+      "rerun_required": true,
+      "human_review_required": false,
+      "discovery_questions": []
+    },
+    "receipt": {
+      "snapshot_version": 5,
+      "initial_bundle_hash": 10640997147299106970,
+      "final_bundle_hash": 10640997147299106970,
+      "model_world_event_hash": 2051512362056928678,
+      "expansion_rounds": 1,
+      "graphene_executed": true,
+      "fiber_bundle_built": true,
+      "stability_critic_executed": true,
+      "lyapunov_trajectory_executed": true,
+      "lyapunov_certificate_valid": true,
+      "lyapunov_goal_reached": false,
+      "escape_considered": true,
+      "convergence_executed": true,
+      "opposition_executed": true,
+      "governed_projection_executed": true,
+      "no_silent_promotion": true
+    }
+  },
+  "afterRestart": {
+    "status": "provisionally_resolved",
+    "primary_node": 0,
+    "confidence": 0.9312,
+    "evidence_edges": [
+      0,
+      1
+    ],
+    "residual_uncertainty": [
+      "Lyapunov energy remains outside the practical stability set",
+      "reasoning dynamics have not reached the practical stability set",
+      "relevant independent route diversity is low",
+      "semantic correctness of the selected target has not been externally verified",
+      "the bundle shows premature pattern lock",
+      "the selected target has fewer than two independent evidence families"
+    ],
+    "stability": {
+      "total": 0.842344,
+      "temporal_consistency": 1,
+      "path_diversity": 0,
+      "degeneracy": 0.503415,
+      "provenance": 1,
+      "contradiction": 0,
+      "pattern_lock": 0.89966,
+      "missing_evidence": 0,
+      "lyapunov_energy": 0.0902508,
+      "lyapunov_state_norm": 1.2664,
+      "lyapunov_goal_reached": false,
+      "stable": false
+    },
+    "lyapunov": {
+      "initial_energy": 0.0902508,
+      "final_energy": 0.0902508,
+      "lower_quadratic_coefficient": 0.05,
+      "upper_quadratic_coefficient": 0.183333,
+      "mean_contraction_ratio": 1,
+      "worst_contraction_ratio": 1,
+      "maximum_energy_increase": 0,
+      "weights_positive": true,
+      "state_bounded": true,
+      "energy_nonnegative": true,
+      "quadratic_bounds_valid": true,
+      "monotonic_nonincreasing": true,
+      "sufficient_decrease": true,
+      "goal_reached": false,
+      "equilibrium_dwell_satisfied": false,
+      "practical_stability_observed": false,
+      "convergence_observed": false,
+      "oscillation_detected": false,
+      "limit_cycle_detected": false,
+      "violations": [],
+      "observations": [
+        {
+          "iteration": 0,
+          "bundle_hash": 6706704419691943034,
+          "energy": 0.0902508,
+          "delta": 0,
+          "relative_delta": 0,
+          "sufficient_decrease": false,
+          "regime": "insufficient_history"
+        },
+        {
+          "iteration": 1,
+          "bundle_hash": 896805685196853332,
+          "energy": 0.0902508,
+          "delta": 0,
+          "relative_delta": 0,
+          "sufficient_decrease": false,
+          "regime": "marginal"
+        }
+      ]
+    },
+    "opposition": {
+      "score": 0,
+      "reexpansion_requested": false,
+      "challenged_claims": []
+    },
+    "self_healing": {
+      "rerun_required": true,
+      "human_review_required": false,
+      "discovery_questions": []
+    },
+    "receipt": {
+      "snapshot_version": 5,
+      "initial_bundle_hash": 10640997147299106970,
+      "final_bundle_hash": 10640997147299106970,
+      "model_world_event_hash": 2051512362056928678,
+      "expansion_rounds": 1,
+      "graphene_executed": true,
+      "fiber_bundle_built": true,
+      "stability_critic_executed": true,
+      "lyapunov_trajectory_executed": true,
+      "lyapunov_certificate_valid": true,
+      "lyapunov_goal_reached": false,
+      "escape_considered": true,
+      "convergence_executed": true,
+      "opposition_executed": true,
+      "governed_projection_executed": true,
+      "no_silent_promotion": true
+    }
+  },
+  "scope": "stateless HTTP reasoning; no lifecycle supersession or persisted prior reasoning state"
+}
