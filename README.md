@@ -8,7 +8,7 @@
 
 MoolBase keeps observations, competing explanations and an inspectable record of why a decision changed. Its embedded C++20 database stores nodes with content, vectors and provenance metadata, connected by typed relationships. Optional reasoning layers expose alternatives, opposition and decision receipts. Try a customer-memory correction before exploring the architecture.
 
-**Recommended for new evaluations:** [0.6.0-audit.3 corrected build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), from merged source `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
+**Recommended for new evaluations:** [0.6.0-audit.3 corrected build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), with runtime built from `f78640d11bc204a8571c1c31e58b6a0f4464880a` and [source including corrected examples](docs/DEVELOPER_QUICKSTART.md) at `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
 
@@ -84,7 +84,7 @@ The current audit.3 replay retains active evidence copies when only the original
 
 **Copies do not become independent corroboration.** In the outage example, the second alert repeats the first alert’s evidence family. The Lab shows independent support families staying **1 → 1**. New wording or another event ID does not make the same source independent.
 
-**Contradiction stays visible.** In the outage and conflicting-report examples, a different target can lead while the final status remains **contested**. The selected answer, opposition and uncertainty must be read together.
+**Contradiction stays visible.** In the outage and conflicting-report examples, the decision becomes contested partway through replay, with no selected answer. A different answer then becomes **provisionally resolved**. The selected answer, opposition and uncertainty must be read together.
 
 MoolBase stores the evidence and exposes alternatives, status changes and inspectable receipts. Your application supplies provenance, verification and explicit retirement of stale derived evidence. Scores are policy strengths, not calibrated probabilities.
 

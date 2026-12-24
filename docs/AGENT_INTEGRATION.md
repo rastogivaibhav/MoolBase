@@ -1,4 +1,4 @@
-This Lab uses corrected evaluation commit `0f19727b80007e875dea62dca7ab50e281d008e6`. Use the [current installation guide](DEVELOPER_QUICKSTART.md) and its 0.6.0-audit.2 packages for exact replay parity. The original alpha.2 release remains unchanged.
+This Lab uses corrected evaluation commit `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use the [current installation guide](DEVELOPER_QUICKSTART.md) and its 0.6.0-audit.3 packages for exact replay parity. The original alpha.2 release remains unchanged.
 
 # Integrate MoolBase from a coding agent
 
@@ -6,12 +6,12 @@ MoolBase stores evidence and exposes competing hypotheses, opposition and decisi
 
 ## Supported newcomer checkout
 
-For exact parity with the corrected Lab, use commit `0f19727b80007e875dea62dca7ab50e281d008e6`. The first example needs only the two packages in [Install](DEVELOPER_QUICKSTART.md). Repository checkout is optional:
+For exact parity with the corrected Lab, use commit `dab6772e6493bd4301761e2bdd1726c4b337a745`. The first example needs only the two packages in [Install](DEVELOPER_QUICKSTART.md). Repository checkout is optional:
 
 ```bash
 git clone https://github.com/rastogivaibhav/MoolBase.git
 cd MoolBase
-git checkout 0f19727b80007e875dea62dca7ab50e281d008e6
+git checkout dab6772e6493bd4301761e2bdd1726c4b337a745
 cmake -S . -B build-showcase -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_TESTS=OFF -DGRAPHENEDB_BUILD_BENCH=OFF -DGRAPHENEDB_BUILD_SERVER=ON
 cmake --build build-showcase --target moolbase_customer_showcase graphenedb_server -j2
 python3 examples/customer_showcase/python_memory.py --binary build-showcase/moolbase_customer_showcase
