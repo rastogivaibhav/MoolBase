@@ -1,0 +1,2550 @@
+{
+ "versions": {
+  "python": "3.12.3",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "sqlite": "3.45.1",
+  "scenarios_sha256": "eacb34bb28440b96414d4a6641e946ff463ddbab55fb37d52d199a9cf7cf303b",
+  "graphiti-core": "1.0.1",
+  "falkordblite": "0.14.0",
+  "FalkorDB": "1.8.2",
+  "redis": "8.2.1",
+  "openai": "3.76.1",
+  "model": "qwen2.5-coder:7b"
+ },
+ "repeat": 3,
+ "arms": {
+  "graphiti-pipeline": {
+   "scenarios": {
+    "incident": {
+     "p16_task_index": 0,
+     "runs": [
+      {
+       "seconds": 51.0802,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1346,
+        "events_and_reads": 42.7905,
+        "close_reopen_read_close": 8.1551
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "deploy-alert",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "alert-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-test",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-trace",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-refute",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "db-metric",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-fix",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "bad-test-revoked",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 26.0534,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.125,
+        "events_and_reads": 16.6492,
+        "close_reopen_read_close": 9.2792
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "deploy-alert",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "alert-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-test",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-trace",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-refute",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "db-metric",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-fix",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "bad-test-revoked",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 25.8998,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1355,
+        "events_and_reads": 17.7918,
+        "close_reopen_read_close": 7.9725
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "deploy-alert",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "alert-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-test",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-trace",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "release-refute",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "db-metric",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "pool-fix",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "bad-test-revoked",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      }
+     ],
+     "median_seconds": 26.0534
+    },
+    "memory": {
+     "p16_task_index": 1,
+     "runs": [
+      {
+       "seconds": 33.0034,
+       "steps": [
+        {
+         "active": [
+          "old-profile"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "cached-copy",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          0,
+          3
+         ],
+         "verified": [
+          0,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1346,
+        "events_and_reads": 23.9448,
+        "close_reopen_read_close": 8.9239
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "old-profile",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "crm-note",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "cached-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "profile-update",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "user-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-record",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-call-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-copy-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 27.5181,
+       "steps": [
+        {
+         "active": [
+          "old-profile"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "cached-copy",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          0,
+          3
+         ],
+         "verified": [
+          0,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.151,
+        "events_and_reads": 19.4456,
+        "close_reopen_read_close": 7.9215
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "old-profile",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "crm-note",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "cached-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "profile-update",
+         "merged_into": null,
+         "auto_invalidated": [
+          "old-profile"
+         ]
+        },
+        {
+         "event": "user-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-record",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-call-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-copy-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 38.5754,
+       "steps": [
+        {
+         "active": [
+          "old-profile"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "old-profile"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "cached-copy",
+          "crm-note",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "cached-copy",
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-record",
+          "profile-update",
+          "user-call"
+         ],
+         "support": [
+          0,
+          3
+         ],
+         "verified": [
+          0,
+          3
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1343,
+        "events_and_reads": 30.2115,
+        "close_reopen_read_close": 8.2296
+       },
+       "model_calls": 7,
+       "graphiti_actions": [
+        {
+         "event": "old-profile",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "crm-note",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "cached-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "profile-update",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "user-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-record",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-call-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "stale-copy-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      }
+     ],
+     "median_seconds": 33.0034
+    },
+    "conflict": {
+     "p16_task_index": 3,
+     "runs": [
+      {
+       "seconds": 26.0761,
+       "steps": [
+        {
+         "active": [
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [
+        {
+         "step": 5,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ]
+        },
+        {
+         "step": 5,
+         "fact": "support",
+         "expected": [
+          2,
+          2
+         ],
+         "got": [
+          2,
+          1
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "support",
+         "expected": [
+          2,
+          3
+         ],
+         "got": [
+          2,
+          2
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        }
+       ],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1316,
+        "events_and_reads": 19.5874,
+        "close_reopen_read_close": 6.3571
+       },
+       "model_calls": 8,
+       "graphiti_actions": [
+        {
+         "event": "supplier-page",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "page-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "sales-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "forum-claim",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "supplier-correction",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "production-plan",
+         "merged_into": null,
+         "auto_invalidated": [
+          "forum-claim"
+         ]
+        },
+        {
+         "event": "warehouse-audit",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-ack",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "catalogue-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 29.2221,
+       "steps": [
+        {
+         "active": [
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [
+        {
+         "step": 5,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ]
+        },
+        {
+         "step": 5,
+         "fact": "support",
+         "expected": [
+          2,
+          2
+         ],
+         "got": [
+          2,
+          1
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "support",
+         "expected": [
+          2,
+          3
+         ],
+         "got": [
+          2,
+          2
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        }
+       ],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1412,
+        "events_and_reads": 20.6609,
+        "close_reopen_read_close": 8.4199
+       },
+       "model_calls": 8,
+       "graphiti_actions": [
+        {
+         "event": "supplier-page",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "page-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "sales-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "forum-claim",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "supplier-correction",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "production-plan",
+         "merged_into": null,
+         "auto_invalidated": [
+          "forum-claim"
+         ]
+        },
+        {
+         "event": "warehouse-audit",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-ack",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "catalogue-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      },
+      {
+       "seconds": 25.8882,
+       "steps": [
+        {
+         "active": [
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "supplier-page"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "forum-claim",
+          "page-copy",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 0
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [
+        {
+         "step": 5,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page"
+         ]
+        },
+        {
+         "step": 5,
+         "fact": "support",
+         "expected": [
+          2,
+          2
+         ],
+         "got": [
+          2,
+          1
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 6,
+         "fact": "support",
+         "expected": [
+          2,
+          3
+         ],
+         "got": [
+          2,
+          2
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "supplier-page",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 7,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "active",
+         "expected": [
+          "forum-claim",
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ],
+         "got": [
+          "order-ack",
+          "page-copy",
+          "production-plan",
+          "sales-call",
+          "supplier-correction",
+          "warehouse-audit"
+         ]
+        },
+        {
+         "step": 8,
+         "fact": "support",
+         "expected": [
+          2,
+          4
+         ],
+         "got": [
+          2,
+          3
+         ]
+        }
+       ],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.1258,
+        "events_and_reads": 18.3194,
+        "close_reopen_read_close": 7.443
+       },
+       "model_calls": 8,
+       "graphiti_actions": [
+        {
+         "event": "supplier-page",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "page-copy",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "sales-call",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "forum-claim",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "supplier-correction",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "production-plan",
+         "merged_into": null,
+         "auto_invalidated": [
+          "forum-claim"
+         ]
+        },
+        {
+         "event": "warehouse-audit",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "order-ack",
+         "merged_into": null,
+         "auto_invalidated": []
+        },
+        {
+         "event": "catalogue-retired",
+         "merged_into": null,
+         "auto_invalidated": []
+        }
+       ]
+      }
+     ],
+     "median_seconds": 26.0761
+    }
+   }
+  }
+ },
+ "adapter_lines": {
+  "moolbase engine.cpp (includes JSON output and browser exports)": 200,
+  "moolbase_arm.py (reads engine output)": 24,
+  "sqlite_arm.py": 42,
+  "graphiti_arm.py (both modes, embedder and model plumbing)": 150,
+  "shared policy and view (common.py, used by sqlite and graphiti)": 44
+ }
+}
