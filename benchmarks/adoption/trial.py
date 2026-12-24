@@ -8,8 +8,8 @@ from selection import PREFIX, request, score
 ROOT = Path(__file__).parent
 
 
-def run(agent, output, context=None, search=False):
-    tasks = json.loads((ROOT / "unseen.json").read_text(encoding="utf8"))
+def run(agent, output, context=None, search=False, tasks="unseen.json"):
+    tasks = json.loads((ROOT / tasks).read_text(encoding="utf8"))
     with output.open("x", encoding="utf8") as out:
         for group, prompts in tasks.items():
             for i, task in enumerate(prompts):
@@ -35,6 +35,7 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--search", action="store_true")
     mode.add_argument("--readme", type=Path, help="Provide the first 1200 characters as assisted context")
+    cli.add_argument("--tasks", default="unseen.json", help="Prompt file in this directory")
     args = cli.parse_args()
     run(args.agent, args.output, args.readme.read_text(encoding="utf8")[:1200] if args.readme else None,
-        args.search)
+        args.search, args.tasks)

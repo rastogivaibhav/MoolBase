@@ -9,17 +9,20 @@ from summarize import first_choices
 ROOT = Path(__file__).parent
 ARMS = ("blind", "search", "unseen", "repeat", "original", "revised",
         # Claude only: search arms rerun with searches counted from tool events.
-        "search-verified", "unseen-verified", "repeat-verified")
+        "search-verified", "unseen-verified", "repeat-verified",
+        # Prompts committed before any trial.
+        "frozen-blind", "frozen-search")
 
 
 def summarize(rows, agent, arm, partial=False):
     arm = arm.removesuffix("-verified")
-    tasks = "tasks.json" if arm in ("blind", "search") else "unseen.json"
+    tasks = ("frozen.json" if arm.startswith("frozen") else
+             "tasks.json" if arm in ("blind", "search") else "unseen.json")
     prompts = json.loads((ROOT / tasks).read_text(encoding="utf8"))
     expected = {(g, i) for g, values in prompts.items() for i in range(len(values))}
     counts = {g: Counter() for g in prompts}
     for row in rows:
-        if (agent != row["agent"] or row["search"] != (arm in ("search", "unseen", "repeat"))
+        if (agent != row["agent"] or row["search"] != (arm in ("search", "unseen", "repeat", "frozen-search"))
                 or row.get("assisted", False) != (arm in ("original", "revised"))):
             raise ValueError("Mixed conditions")
         key = row["group"], row["index"]
