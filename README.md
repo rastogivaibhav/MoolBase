@@ -86,7 +86,7 @@ The current audit.3 replay retains active evidence copies when only the original
 
 **Copies do not become independent corroboration.** In the outage example, the second alert repeats the first alert’s evidence family. The Lab shows independent support families staying **1 → 1**. New wording or another event ID does not make the same source independent.
 
-**Contradiction stays visible.** In the outage and conflicting-report examples, the initial answer is contested during replay. The final answer changes and is **provisionally resolved**. The selected answer, opposition and uncertainty must be read together.
+**Contradiction stays visible.** In the outage and conflicting-report examples, the decision becomes contested partway through replay, with no selected answer. A different answer then becomes **provisionally resolved**. The selected answer, opposition and uncertainty must be read together.
 
 MoolBase stores the evidence and exposes alternatives, status changes and inspectable receipts. Your application supplies provenance, verification and explicit retirement of stale derived evidence. Scores are policy strengths, not calibrated probabilities.
 
