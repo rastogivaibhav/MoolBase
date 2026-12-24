@@ -12,6 +12,8 @@ MoolBase keeps observations, competing explanations and an inspectable record of
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
 
+[Choosing between MoolBase, SQLite and PostgreSQL with pgvector](docs/CHOOSING_A_DATABASE.md) for agent memory, incident investigation and conflicting reports.
+
 **Start:** [Five-minute path](https://moolbase.rasvai.com/INSTALL.html) · [Interactive tutorial](https://moolbase.rasvai.com/learn.html) · [Observation/receipt exchange](https://moolbase.rasvai.com/API_EXAMPLE.html) · [Capabilities and maturity](https://moolbase.rasvai.com/CAPABILITIES.html) · [Integration guide](docs/AGENT_INTEGRATION.md).
 
 **Your application supplies targets, evidence roles, provenance families and verification.** MoolBase does not infer these from prose or authenticate sources. Scores are not probabilities; resolved means the configured policy was satisfied. Applications separately persist receipts and prior reasoning state. Production-scale performance and external customer benefits remain unestablished.

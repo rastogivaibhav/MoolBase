@@ -4,6 +4,8 @@ This Lab uses corrected evaluation commit `dab6772e6493bd4301761e2bdd1726c4b337a
 
 MoolBase stores evidence and exposes competing hypotheses, opposition and decision receipts. Applications establish provenance and verification; the database does not authenticate a source or discover independence from prose.
 
+Before integrating, [compare storage options and replay three decisions](CHOOSING_A_DATABASE.md).
+
 ## Supported newcomer checkout
 
 For exact parity with the corrected Lab, use commit `dab6772e6493bd4301761e2bdd1726c4b337a745`. The first example needs only the two packages in [Install](DEVELOPER_QUICKSTART.md). Repository checkout is optional:
