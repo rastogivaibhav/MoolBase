@@ -5,7 +5,7 @@ import unittest
 
 import common
 from moolbase_arm import facts
-from run import mismatches, negative_cases
+from run import MOOLBASE_ERRORS, failures, mismatches, negative_cases, rejected_as_expected
 from sqlite_arm import Store
 
 
@@ -52,6 +52,14 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(common.decide({"verified": [2, 2], "refuted": [False, False]}), 0)
         self.assertEqual(common.decide({"verified": [3, 1], "refuted": [True, False]}), 2)
         self.assertEqual(common.decide({"verified": [0, 0], "refuted": [False, False]}), 0)
+
+    def test_a_crash_is_not_a_rejection_and_failures_are_reported(self):
+        cases, _ = negative_cases(common.scenarios()[0]["events"])
+        self.assertEqual({c[0] for c in cases}, set(MOOLBASE_ERRORS))
+        self.assertFalse(rejected_as_expected("duplicate event id", 127, "cannot open shared object"))
+        report = {"arms": {"a": {"scenarios": {"s": {"runs": [{"failed": "boom"}]}},
+                                 "negative": [{"case": "c", "rejected": False}, {"case": "p", "passed": True}]}}}
+        self.assertEqual(failures(report), ["a s run 0", "a c"])
 
     def test_engine_output_mapping(self):
         state = {"targets": [{"id": 1, "families": 0}, {"id": 2, "families": 1}], "answer": 2,

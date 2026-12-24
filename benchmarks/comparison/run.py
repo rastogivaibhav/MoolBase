@@ -86,6 +86,32 @@ def negative_cases(events):
     ], copy
 
 
+# What the published showcase must say for each case. Any other failure is not a rejection.
+MOOLBASE_ERRORS = {
+    "retire unknown id": "choose active evidence to retire",
+    "retire already retired id": "choose active evidence to retire",
+    "duplicate event id": "evidence ID already exists",
+    "replacement with duplicate id keeps the old record": "evidence ID already exists",
+    "hypothesis out of range": "target and certificate must be 0 or 1",
+    "blank source family": "must not be blank",
+}
+
+
+def rejected_as_expected(case, code, error):
+    return code != 0 and MOOLBASE_ERRORS[case] in (error or "")
+
+
+def failures(report):
+    """Failed replays and negative cases that did not behave, as short labels."""
+    out = []
+    for arm, entry in report["arms"].items():
+        out += [f"{arm} {name} run {i}" for name, s in entry["scenarios"].items()
+                for i, run in enumerate(s["runs"]) if "failed" in run]
+        out += [f"{arm} {n['case']}" for n in entry.get("negative", [])
+                if not n.get("rejected", n.get("passed")) or n.get("state_unchanged") is False]
+    return out
+
+
 def negatives(arm, scenario, args, root):
     events, hypotheses = scenario["events"], scenario["hypotheses"]
     cases, copy = negative_cases(events)
@@ -94,9 +120,10 @@ def negatives(arm, scenario, args, root):
         if arm == "moolbase":
             code, states, stderr = moolbase_arm.invoke(args.moolbase, setup + [bad], hypotheses)
             last = states[-1] if states and states[-1].get("ok") is False else {}
-            results.append({"case": name, "rejected": code != 0,
+            error = last.get("error") or stderr[-200:]
+            results.append({"case": name, "rejected": rejected_as_expected(name, code, error),
                             "enforced_by": "showcase adapter", "state_unchanged": None,
-                            "error": last.get("error") or stderr[-200:]})
+                            "error": error})
             continue
         path = Path(tempfile.mkdtemp(dir=root)) / "store.db"
         if arm == "sqlite":
@@ -196,6 +223,8 @@ def main():
         "shared policy and view (common.py, used by sqlite and graphiti)": loc(common.ROOT / "common.py")}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    if failures(report):
+        raise SystemExit("Failed: " + "; ".join(failures(report)))
 
 
 if __name__ == "__main__":

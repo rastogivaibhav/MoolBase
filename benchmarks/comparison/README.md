@@ -19,6 +19,8 @@ The policy drops refuted hypotheses and picks the one with the most verified sou
 
 Facts are checked after every event against what the event log implies: which observations are active, how many source families support each answer, how many of those are verified, and which answers are refuted. "Final answer" means the fixtures' intended one.
 
+**Read the MoolBase row narrowly.** Only the count of supporting source families comes from the engine. Which observations are active, verified or refuting is read from the showcase adapter's in-memory record list, because the engine output does not report it separately. For those three facts the check tests the adapter, not the engine.
+
 | Arm | Fact mismatches | Final answer intended | Same after close and reopen | Runs |
 | --- | --- | --- | --- | --- |
 | moolbase | 0 | 3 of 3 scenarios | yes | 5 each |
@@ -59,7 +61,7 @@ For Graphiti the application also had to supply an embedder and reranker, turn o
 
 ## Persistence
 
-All arms closed and reopened on disk within one driving process, except MoolBase, whose driver runs one process that closes and reopens the database. The published MoolBase showcase does not reload its evidence list or prior reasoning state in a new process, so **restart across processes is unmeasured**. Its reopen check covers the engine's answer and bundle; the evidence list is the adapter's memory.
+Every arm closed and reopened its database on disk without starting a new process. The published MoolBase showcase does not reload its evidence list or prior reasoning state in a new process, so **restart across processes is unmeasured**. Its reopen check covers the engine's answer and bundle; the evidence list is the adapter's memory.
 
 ## Timing
 
@@ -67,9 +69,9 @@ Median wall seconds per scenario on an Intel Core Ultra 7 155H laptop, WSL2, abo
 
 | Arm | Whole scenario | Events and reads only | What the whole figure includes |
 | --- | --- | --- | --- |
-| moolbase | 0.11–0.14 | not separable | process start, input file, reasoning after every event, reopen |
-| sqlite | 0.10–0.12 | 0.08–0.10 | in-process, one commit per event, trivial policy |
-| graphiti-structured | 8.2–8.5 | 0.07–0.08 | about 8 s is closing and reopening the embedded server |
+| moolbase | 0.10–0.11 | not separable | process start, input file, reasoning after every event, reopen |
+| sqlite | 0.08–0.09 | 0.07–0.08 | in-process, one commit per event, trivial policy |
+| graphiti-structured | 8.0–8.5 | 0.04 | about 8 s is closing and reopening the embedded server |
 | graphiti-pipeline | 26–33 | 18–24 | 7 or 8 model calls, plus the same close cost |
 
 These boundaries differ, so the numbers must not be ranked. No load, concurrency or data-size test was run.
@@ -80,9 +82,10 @@ Graphiti `add_episode` extraction from raw text, a real embedding model or retri
 
 ## Reproduce
 
-Linux x86_64 with Python 3.12, CMake and a C++20 compiler. Build the showcase from the [published audit.3 packages](../../docs/DEVELOPER_QUICKSTART.md), then:
+Linux x86_64 with Python 3.12, CMake and a C++20 compiler. Build the showcase from the published audit.3 packages using the [live install guide](https://moolbase.rasvai.com/INSTALL.html); the database ZIP starts `038a1c8d` and the examples ZIP `1fcc54a0`. The guide files in this branch may describe an older build. Then:
 
 ```sh
+cd benchmarks/comparison
 python3 -m venv venv
 ./venv/bin/pip install -r requirements.txt
 ./venv/bin/python -m unittest

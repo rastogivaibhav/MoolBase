@@ -19,7 +19,7 @@
      "p16_task_index": 0,
      "runs": [
       {
-       "seconds": 0.1204,
+       "seconds": 0.1178,
        "steps": [
         {
          "active": [
@@ -207,7 +207,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1549,
+       "seconds": 0.1303,
        "steps": [
         {
          "active": [
@@ -395,7 +395,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1422,
+       "seconds": 0.1059,
        "steps": [
         {
          "active": [
@@ -583,7 +583,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.126,
+       "seconds": 0.1034,
        "steps": [
         {
          "active": [
@@ -771,7 +771,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1046,
+       "seconds": 0.1009,
        "steps": [
         {
          "active": [
@@ -959,13 +959,13 @@
        "bundle_hash_unchanged": true
       }
      ],
-     "median_seconds": 0.126
+     "median_seconds": 0.1059
     },
     "memory": {
      "p16_task_index": 1,
      "runs": [
       {
-       "seconds": 0.11,
+       "seconds": 0.102,
        "steps": [
         {
          "active": [
@@ -1144,7 +1144,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1131,
+       "seconds": 0.1025,
        "steps": [
         {
          "active": [
@@ -1323,7 +1323,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1369,
+       "seconds": 0.1007,
        "steps": [
         {
          "active": [
@@ -1502,7 +1502,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1324,
+       "seconds": 0.1025,
        "steps": [
         {
          "active": [
@@ -1681,7 +1681,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.137,
+       "seconds": 0.099,
        "steps": [
         {
          "active": [
@@ -1860,13 +1860,13 @@
        "bundle_hash_unchanged": true
       }
      ],
-     "median_seconds": 0.1324
+     "median_seconds": 0.102
     },
     "conflict": {
      "p16_task_index": 3,
      "runs": [
       {
-       "seconds": 0.1371,
+       "seconds": 0.1051,
        "steps": [
         {
          "active": [
@@ -2081,7 +2081,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1436,
+       "seconds": 0.1038,
        "steps": [
         {
          "active": [
@@ -2296,7 +2296,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.142,
+       "seconds": 0.1062,
        "steps": [
         {
          "active": [
@@ -2511,7 +2511,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1402,
+       "seconds": 0.1066,
        "steps": [
         {
          "active": [
@@ -2726,7 +2726,7 @@
        "bundle_hash_unchanged": true
       },
       {
-       "seconds": 0.1352,
+       "seconds": 0.1057,
        "steps": [
         {
          "active": [
@@ -2941,7 +2941,7 @@
        "bundle_hash_unchanged": true
       }
      ],
-     "median_seconds": 0.1402
+     "median_seconds": 0.1057
     }
    },
    "negative": [
@@ -2999,559 +2999,7 @@
      "p16_task_index": 0,
      "runs": [
       {
-       "seconds": 0.0978,
-       "steps": [
-        {
-         "active": [
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "release-test"
-         ],
-         "support": [
-          2,
-          0
-         ],
-         "verified": [
-          2,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          2
-         ],
-         "verified": [
-          2,
-          2
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          3
-         ],
-         "verified": [
-          2,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute"
-         ],
-         "support": [
-          1,
-          3
-         ],
-         "verified": [
-          1,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        }
-       ],
-       "mismatches": [],
-       "final_answer": 2,
-       "final_is_intended": true,
-       "reopen_identical": true,
-       "phases": {
-        "open": 0.0152,
-        "events_and_reads": 0.0821,
-        "close_reopen_read_close": 0.0006
-       }
-      },
-      {
-       "seconds": 0.0968,
-       "steps": [
-        {
-         "active": [
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "release-test"
-         ],
-         "support": [
-          2,
-          0
-         ],
-         "verified": [
-          2,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          2
-         ],
-         "verified": [
-          2,
-          2
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          3
-         ],
-         "verified": [
-          2,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute"
-         ],
-         "support": [
-          1,
-          3
-         ],
-         "verified": [
-          1,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        }
-       ],
-       "mismatches": [],
-       "final_answer": 2,
-       "final_is_intended": true,
-       "reopen_identical": true,
-       "phases": {
-        "open": 0.0139,
-        "events_and_reads": 0.0823,
-        "close_reopen_read_close": 0.0007
-       }
-      },
-      {
-       "seconds": 0.0999,
-       "steps": [
-        {
-         "active": [
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert"
-         ],
-         "support": [
-          1,
-          0
-         ],
-         "verified": [
-          1,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "release-test"
-         ],
-         "support": [
-          2,
-          0
-         ],
-         "verified": [
-          2,
-          0
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          false,
-          false
-         ],
-         "answer": 1
-        },
-        {
-         "active": [
-          "alert-copy",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          1
-         ],
-         "verified": [
-          2,
-          1
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          2
-         ],
-         "verified": [
-          2,
-          2
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute",
-          "release-test"
-         ],
-         "support": [
-          2,
-          3
-         ],
-         "verified": [
-          2,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        },
-        {
-         "active": [
-          "alert-copy",
-          "db-metric",
-          "deploy-alert",
-          "pool-fix",
-          "pool-trace",
-          "release-refute"
-         ],
-         "support": [
-          1,
-          3
-         ],
-         "verified": [
-          1,
-          3
-         ],
-         "refuted": [
-          true,
-          false
-         ],
-         "answer": 2
-        }
-       ],
-       "mismatches": [],
-       "final_answer": 2,
-       "final_is_intended": true,
-       "reopen_identical": true,
-       "phases": {
-        "open": 0.0167,
-        "events_and_reads": 0.0827,
-        "close_reopen_read_close": 0.0004
-       }
-      },
-      {
-       "seconds": 0.1054,
+       "seconds": 0.0857,
        "steps": [
         {
          "active": [
@@ -3730,12 +3178,12 @@
        "reopen_identical": true,
        "phases": {
         "open": 0.0149,
-        "events_and_reads": 0.0899,
-        "close_reopen_read_close": 0.0006
+        "events_and_reads": 0.0704,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1009,
+       "seconds": 0.0796,
        "steps": [
         {
          "active": [
@@ -3913,19 +3361,571 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0144,
-        "events_and_reads": 0.0862,
+        "open": 0.0108,
+        "events_and_reads": 0.0684,
+        "close_reopen_read_close": 0.0004
+       }
+      },
+      {
+       "seconds": 0.0835,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.0115,
+        "events_and_reads": 0.0716,
+        "close_reopen_read_close": 0.0004
+       }
+      },
+      {
+       "seconds": 0.0782,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.0107,
+        "events_and_reads": 0.067,
+        "close_reopen_read_close": 0.0005
+       }
+      },
+      {
+       "seconds": 0.0781,
+       "steps": [
+        {
+         "active": [
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert"
+         ],
+         "support": [
+          1,
+          0
+         ],
+         "verified": [
+          1,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "release-test"
+         ],
+         "support": [
+          2,
+          0
+         ],
+         "verified": [
+          2,
+          0
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          false,
+          false
+         ],
+         "answer": 1
+        },
+        {
+         "active": [
+          "alert-copy",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          1
+         ],
+         "verified": [
+          2,
+          1
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          2
+         ],
+         "verified": [
+          2,
+          2
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute",
+          "release-test"
+         ],
+         "support": [
+          2,
+          3
+         ],
+         "verified": [
+          2,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        },
+        {
+         "active": [
+          "alert-copy",
+          "db-metric",
+          "deploy-alert",
+          "pool-fix",
+          "pool-trace",
+          "release-refute"
+         ],
+         "support": [
+          1,
+          3
+         ],
+         "verified": [
+          1,
+          3
+         ],
+         "refuted": [
+          true,
+          false
+         ],
+         "answer": 2
+        }
+       ],
+       "mismatches": [],
+       "final_answer": 2,
+       "final_is_intended": true,
+       "reopen_identical": true,
+       "phases": {
+        "open": 0.0109,
+        "events_and_reads": 0.0669,
         "close_reopen_read_close": 0.0004
        }
       }
      ],
-     "median_seconds": 0.0999
+     "median_seconds": 0.0796
     },
     "memory": {
      "p16_task_index": 1,
      "runs": [
       {
-       "seconds": 0.1179,
+       "seconds": 0.0808,
        "steps": [
         {
          "active": [
@@ -4094,13 +4094,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0166,
-        "events_and_reads": 0.1003,
-        "close_reopen_read_close": 0.001
+        "open": 0.0115,
+        "events_and_reads": 0.069,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1043,
+       "seconds": 0.0802,
        "steps": [
         {
          "active": [
@@ -4269,13 +4269,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0145,
-        "events_and_reads": 0.0893,
+        "open": 0.0114,
+        "events_and_reads": 0.0682,
         "close_reopen_read_close": 0.0005
        }
       },
       {
-       "seconds": 0.0985,
+       "seconds": 0.0822,
        "steps": [
         {
          "active": [
@@ -4444,13 +4444,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0136,
-        "events_and_reads": 0.0845,
-        "close_reopen_read_close": 0.0005
+        "open": 0.0105,
+        "events_and_reads": 0.0713,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.0992,
+       "seconds": 0.0801,
        "steps": [
         {
          "active": [
@@ -4619,13 +4619,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0142,
-        "events_and_reads": 0.0843,
-        "close_reopen_read_close": 0.0007
+        "open": 0.0116,
+        "events_and_reads": 0.0681,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1335,
+       "seconds": 0.0782,
        "steps": [
         {
          "active": [
@@ -4794,19 +4794,19 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0165,
-        "events_and_reads": 0.1163,
-        "close_reopen_read_close": 0.0007
+        "open": 0.0104,
+        "events_and_reads": 0.0674,
+        "close_reopen_read_close": 0.0004
        }
       }
      ],
-     "median_seconds": 0.1043
+     "median_seconds": 0.0802
     },
     "conflict": {
      "p16_task_index": 3,
      "runs": [
       {
-       "seconds": 0.1263,
+       "seconds": 0.0897,
        "steps": [
         {
          "active": [
@@ -5010,13 +5010,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0231,
-        "events_and_reads": 0.1028,
+        "open": 0.0122,
+        "events_and_reads": 0.0771,
         "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1299,
+       "seconds": 0.0878,
        "steps": [
         {
          "active": [
@@ -5220,13 +5220,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0137,
-        "events_and_reads": 0.1158,
-        "close_reopen_read_close": 0.0005
+        "open": 0.0117,
+        "events_and_reads": 0.0757,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1089,
+       "seconds": 0.0922,
        "steps": [
         {
          "active": [
@@ -5430,13 +5430,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0134,
-        "events_and_reads": 0.0946,
-        "close_reopen_read_close": 0.0009
+        "open": 0.011,
+        "events_and_reads": 0.0809,
+        "close_reopen_read_close": 0.0004
        }
       },
       {
-       "seconds": 0.1157,
+       "seconds": 0.1026,
        "steps": [
         {
          "active": [
@@ -5640,13 +5640,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0144,
-        "events_and_reads": 0.1007,
-        "close_reopen_read_close": 0.0007
+        "open": 0.0122,
+        "events_and_reads": 0.0901,
+        "close_reopen_read_close": 0.0003
        }
       },
       {
-       "seconds": 0.1118,
+       "seconds": 0.095,
        "steps": [
         {
          "active": [
@@ -5850,13 +5850,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.0145,
-        "events_and_reads": 0.0968,
-        "close_reopen_read_close": 0.0005
+        "open": 0.011,
+        "events_and_reads": 0.0836,
+        "close_reopen_read_close": 0.0004
        }
       }
      ],
-     "median_seconds": 0.1157
+     "median_seconds": 0.0922
     }
    },
    "negative": [
@@ -5914,7 +5914,7 @@
      "p16_task_index": 0,
      "runs": [
       {
-       "seconds": 6.7538,
+       "seconds": 8.9715,
        "steps": [
         {
          "active": [
@@ -6092,13 +6092,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.293,
-        "events_and_reads": 0.0945,
-        "close_reopen_read_close": 6.3664
+        "open": 0.2254,
+        "events_and_reads": 0.0572,
+        "close_reopen_read_close": 8.6889
        }
       },
       {
-       "seconds": 8.5219,
+       "seconds": 7.52,
        "steps": [
         {
          "active": [
@@ -6276,13 +6276,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1633,
-        "events_and_reads": 0.0705,
-        "close_reopen_read_close": 8.2881
+        "open": 0.1415,
+        "events_and_reads": 0.0433,
+        "close_reopen_read_close": 7.3353
        }
       },
       {
-       "seconds": 9.4153,
+       "seconds": 8.1019,
        "steps": [
         {
          "active": [
@@ -6460,13 +6460,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1704,
-        "events_and_reads": 0.0615,
-        "close_reopen_read_close": 9.1834
+        "open": 0.1456,
+        "events_and_reads": 0.036,
+        "close_reopen_read_close": 7.9202
        }
       },
       {
-       "seconds": 8.2846,
+       "seconds": 7.9642,
        "steps": [
         {
          "active": [
@@ -6644,13 +6644,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1551,
-        "events_and_reads": 0.0608,
-        "close_reopen_read_close": 8.0687
+        "open": 0.1393,
+        "events_and_reads": 0.0358,
+        "close_reopen_read_close": 7.7891
        }
       },
       {
-       "seconds": 8.937,
+       "seconds": 7.3898,
        "steps": [
         {
          "active": [
@@ -6828,19 +6828,19 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1757,
-        "events_and_reads": 0.0778,
-        "close_reopen_read_close": 8.6835
+        "open": 0.1326,
+        "events_and_reads": 0.0526,
+        "close_reopen_read_close": 7.2047
        }
       }
      ],
-     "median_seconds": 8.5219
+     "median_seconds": 7.9642
     },
     "memory": {
      "p16_task_index": 1,
      "runs": [
       {
-       "seconds": 10.1262,
+       "seconds": 7.9708,
        "steps": [
         {
          "active": [
@@ -7009,13 +7009,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1656,
-        "events_and_reads": 0.0933,
-        "close_reopen_read_close": 9.8673
+        "open": 0.1362,
+        "events_and_reads": 0.05,
+        "close_reopen_read_close": 7.7846
        }
       },
       {
-       "seconds": 7.6678,
+       "seconds": 8.7528,
        "steps": [
         {
          "active": [
@@ -7184,13 +7184,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1551,
-        "events_and_reads": 0.0764,
-        "close_reopen_read_close": 7.4363
+        "open": 0.1529,
+        "events_and_reads": 0.0378,
+        "close_reopen_read_close": 8.5622
        }
       },
       {
-       "seconds": 8.2641,
+       "seconds": 6.6713,
        "steps": [
         {
          "active": [
@@ -7359,13 +7359,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1819,
-        "events_and_reads": 0.0828,
-        "close_reopen_read_close": 7.9995
+        "open": 0.1488,
+        "events_and_reads": 0.0365,
+        "close_reopen_read_close": 6.486
        }
       },
       {
-       "seconds": 7.2776,
+       "seconds": 8.4725,
        "steps": [
         {
          "active": [
@@ -7534,13 +7534,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1514,
-        "events_and_reads": 0.0701,
-        "close_reopen_read_close": 7.0561
+        "open": 0.1375,
+        "events_and_reads": 0.0419,
+        "close_reopen_read_close": 8.293
        }
       },
       {
-       "seconds": 8.3767,
+       "seconds": 9.0898,
        "steps": [
         {
          "active": [
@@ -7709,19 +7709,19 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1725,
-        "events_and_reads": 0.0801,
-        "close_reopen_read_close": 8.1241
+        "open": 0.1428,
+        "events_and_reads": 0.0426,
+        "close_reopen_read_close": 8.9044
        }
       }
      ],
-     "median_seconds": 8.2641
+     "median_seconds": 8.4725
     },
     "conflict": {
      "p16_task_index": 3,
      "runs": [
       {
-       "seconds": 8.2259,
+       "seconds": 6.7102,
        "steps": [
         {
          "active": [
@@ -7925,13 +7925,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1477,
-        "events_and_reads": 0.0763,
-        "close_reopen_read_close": 8.0019
+        "open": 0.1505,
+        "events_and_reads": 0.0382,
+        "close_reopen_read_close": 6.5214
        }
       },
       {
-       "seconds": 8.0109,
+       "seconds": 8.2838,
        "steps": [
         {
          "active": [
@@ -8135,13 +8135,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1548,
-        "events_and_reads": 0.0781,
-        "close_reopen_read_close": 7.7779
+        "open": 0.1443,
+        "events_and_reads": 0.0387,
+        "close_reopen_read_close": 8.1008
        }
       },
       {
-       "seconds": 8.7027,
+       "seconds": 8.9482,
        "steps": [
         {
          "active": [
@@ -8345,13 +8345,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1712,
-        "events_and_reads": 0.0738,
-        "close_reopen_read_close": 8.4578
+        "open": 0.1454,
+        "events_and_reads": 0.0496,
+        "close_reopen_read_close": 8.7531
        }
       },
       {
-       "seconds": 8.6072,
+       "seconds": 8.0179,
        "steps": [
         {
          "active": [
@@ -8555,13 +8555,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1692,
-        "events_and_reads": 0.0785,
-        "close_reopen_read_close": 8.3596
+        "open": 0.1481,
+        "events_and_reads": 0.0405,
+        "close_reopen_read_close": 7.8293
        }
       },
       {
-       "seconds": 8.0401,
+       "seconds": 8.7004,
        "steps": [
         {
          "active": [
@@ -8765,13 +8765,13 @@
        "final_is_intended": true,
        "reopen_identical": true,
        "phases": {
-        "open": 0.1607,
-        "events_and_reads": 0.084,
-        "close_reopen_read_close": 7.7954
+        "open": 0.1398,
+        "events_and_reads": 0.0415,
+        "close_reopen_read_close": 8.5191
        }
       }
      ],
-     "median_seconds": 8.2259
+     "median_seconds": 8.2838
     }
    },
    "negative": [
