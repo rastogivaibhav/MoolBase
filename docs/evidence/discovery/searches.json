@@ -1,0 +1,181 @@
+{
+ "date": "2026-12-24",
+ "tool": "Claude Code WebSearch, standard mode, US only. One run per query. Not Google or Bing rankings.",
+ "queries": [
+  {
+   "query": "embedded evidence database competing explanations conflicting sources",
+   "kind": "unbranded",
+   "returned": [
+    "https://arxiv.org/html/2604.11209v1",
+    "https://www.arxiv.org/pdf/2408.12076",
+    "https://arxiv.org/html/2602.18693v1",
+    "https://arxiv.org/pdf/2505.17762v1",
+    "https://arxiv.org/pdf/2410.04068v1",
+    "https://arxiv.org/abs/2504.13079v2",
+    "https://www.arxiv.org/pdf/2602.18693",
+    "https://arxiv.org/pdf/2504.19472v2",
+    "https://arxiv.org/html/2410.12311v3",
+    "https://arxiv.org/abs/2504.13079v1"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "database agent memory provenance corrected facts local",
+   "kind": "unbranded",
+   "returned": [
+    "https://blogs.oracle.com/developers/?p=5891",
+    "https://blogs.oracle.com/developers/persistent-memory-and-derived-context-a-two-layer-pattern-for-agents",
+    "https://arxiv.org/pdf/2605.30771",
+    "https://pypi.org/project/inspeximus/1.88.1/",
+    "https://pypi.org/project/inspeximus/",
+    "https://pypi.org/project/inspeximus/1.85.0/",
+    "https://pypi.org/project/inspeximus/1.86.0/",
+    "https://pypi.org/project/inspeximus/1.87.0/",
+    "https://pypi.org/project/inspeximus/1.88.0/",
+    "https://pypi.org/project/inspeximus/1.83.0/"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "embedded database reasoning structured evidence contradiction tracking",
+   "kind": "unbranded",
+   "returned": [
+    "https://arxiv.org/html/2601.14698",
+    "https://arxiv.org/html/2601.14698v1",
+    "https://glama.ai/mcp/servers/fgtdzbdfbb",
+    "https://arxiv.org/pdf/2601.14698",
+    "https://arxiv.org/pdf/2601.14698v2",
+    "https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/10713270",
+    "https://arxiv.org/abs/2512.16795v1",
+    "https://arxiv.org/pdf/2512.06393.pdf",
+    "https://arxiv.org/html/2512.06393v3",
+    "https://arxiv.org/html/2604.14525"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "local AI memory database decision receipts source families",
+   "kind": "unbranded",
+   "returned": [
+    "https://pypi.org/project/aetnamem/",
+    "https://docs.rs/crate/ai-memory/0.7.1/source/README.md",
+    "https://docs.rs/crate/ai-memory/0.7.0/source/README.md",
+    "https://raw.githubusercontent.com/phenomenoner/openclaw-mem/main/README.md",
+    "https://github.com/alphaonedev/ai-memory-mcp",
+    "https://github.com/Enigma-Memory",
+    "https://github.com/adelinamart/robrain",
+    "https://github.com/qualixar/superlocalmemory",
+    "https://docs.rs/crate/ai-memory/0.7.1",
+    "https://dev.to/ruslan_manov/reviewable-memory-consolidation-for-local-ai-agents-2nd0"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "C++ embedded database vectors graph inference",
+   "kind": "unbranded",
+   "returned": [
+    "https://docs.rs/crate/sqlitegraph/3.1.4/source/src/inference/mod.rs",
+    "https://docs.rs/crate/sqlitegraph/2.2.1/source/src/inference/mod.rs",
+    "https://dbdb.io/db/kuzu",
+    "https://dbdb.io/db/kuzu/revisions/7",
+    "https://raw.githubusercontent.com/jeffhajewski/latticedb/main/README.md",
+    "https://lib.rs/crates/ryugraph",
+    "https://github.com/grafeodb/grafeo",
+    "https://github.com/bradAGI/GraphMemory",
+    "https://dev.to/wiscale-fr/i-replaced-my-500mb-vector-database-docker-stack-with-a-3mb-embedded-engine-1a4o",
+    "https://github.com/GrafeoDB/grafeo/wiki"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "agent memory temporal knowledge graph facts change",
+   "kind": "unbranded",
+   "returned": [
+    "https://arxiv.org/pdf/2601.07468",
+    "https://aclanthology.org/2026.emnlp-main.437.pdf",
+    "https://arxiv.org/pdf/2408.05861",
+    "https://arxiv.org/pdf/2604.11544",
+    "https://arxiv.org/html/2408.05861v4",
+    "https://arxiv.org/html/2408.05861v3",
+    "https://arxiv.org/pdf/2607.18368",
+    "https://arxiv.org/pdf/2606.30306",
+    "https://arxiv.org/pdf/2512.12818",
+    "https://arxiv.org/pdf/2608.08055"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "database hypothesis evidence ranking decision history",
+   "kind": "unbranded",
+   "returned": [
+    "https://de.slideshare.net/zanaveen1/okdoc",
+    "https://history.byu.edu/hypothesis-management",
+    "https://de.slideshare.net/bgoncalves2/datadriven-hypothesis-management",
+    "https://dlab.sauder.ubc.ca/sjdm/journal/20/200430/jdm200430.html",
+    "https://searchworks.jioinstitute.edu.in/articles/asx__67280724",
+    "https://claude.ai/public/artifacts/666bb452-6c40-4516-a7e4-84561b0be056",
+    "https://Www.Wikipedia.org/wiki/Prover",
+    "https://www.cambridge.org/core/product/9ED40E4658EE77914D2C7A265154B59A/core-reader",
+    "https://etheses.durham.ac.uk/id/eprint/13600/1/Huang_Thesis.pdf",
+    "https://www.science.gov/topicpages/e/evidence+based+decision"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "embedded reasoning database AI agents",
+   "kind": "unbranded",
+   "returned": [
+    "https://cloud.google.com/transform/from-system-of-record-to-system-of-reason-the-rise-of-the-ai-native-database",
+    "https://docs.turso.tech/guides/agent-databases",
+    "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/about-select-ai-agents.html",
+    "https://blogs.oracle.com/database/?p=6208",
+    "https://learn.microsoft.com/azure/cosmos-db/ai-agents",
+    "https://aws.amazon.com/blogs/database/key-components-of-a-data-driven-agentic-ai-application",
+    "https://docs.oracle.com/en/database/oracle/oracle-database/26/selai/select-ai-agent2.html",
+    "https://aws.amazon.com/products/databases/agentic-ai",
+    "https://blogs.oracle.com/database/intercept-revenue-and-service-exceptions-before-they-become-customer-problems",
+    "https://learn.microsoft.com/en-us/azure/horizondb/ai/ai-agents"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "MoolBase database",
+   "kind": "branded",
+   "returned": [
+    "https://gitee.com/EchoDerk/moonbase",
+    "https://awesome.ecosyste.ms/projects/github.com%2Fmarkandre13%2Fmoonbase",
+    "https://pkg.go.dev/github.com/amitt001/moodb@v0.0.0-20210921202550-8ad925904334/mdbserver",
+    "https://ngdc.cncb.ac.cn/databasecommons/database/id/6200",
+    "https://abibuilder.cs.uni-tuebingen.de/archive/ball/doc/v1.4.79/cpp-api/d8/d69/classBALL_1_1MolDB.html",
+    "https://docs.moodle.org/39/en/Category:DB",
+    "https://docs.moodle.org/30/en/Category:DB",
+    "https://sources.debian.org/data/main/m/moodss/19.7-1/documentation/database.htm",
+    "https://mooseframework.inl.gov/modules/geochemistry/database/",
+    "https://www.oreilly.com/library/view/using-moodle-2nd/9780596529185/ch12.html",
+    "https://ngdc.cncb.ac.cn/databasecommons/database/id/3151",
+    "https://teaching.unsw.edu.au/moodle-database",
+    "https://sources.debian.org/src/moodss/19.7-1/documentation/database.htm",
+    "https://sourceforge.net/projects/molimo/"
+   ],
+   "moolbase_returned": false
+  },
+  {
+   "query": "MoolBase embedded evidence reasoning database",
+   "kind": "branded, restricted to moolbase.rasvai.com and github.com",
+   "returned": [
+    "https://github.com/rastogivaibhav/MoolBase",
+    "https://github.com/rastogivaibhav/graphenedb_v1/releases/tag/v0.6.0-alpha.2",
+    "https://github.com/rastogivaibhav/MoolBase/pull/66",
+    "https://github.com/rastogivaibhav/MoolBase/issues/40",
+    "https://github.com/rastogivaibhav/MoolBase/pull/92",
+    "https://github.com/rastogivaibhav/MoolBase/pull/93",
+    "https://github.com/rastogivaibhav/MoolBase/pull/89",
+    "https://github.com/rastogivaibhav/MoolBase/pull/142",
+    "https://github.com/rastogivaibhav/MoolBase/pull/107",
+    "https://github.com/rastogivaibhav/MoolBase/issues/25"
+   ],
+   "moolbase_returned": true,
+   "first_result_title": "GitHub - rastogivaibhav/MoolBase: Embedded causal-memory database for AI agents (v1 RC3) \u00b7 GitHub"
+  }
+ ]
+}

@@ -12,6 +12,8 @@ MoolBase keeps observations, competing explanations and an inspectable record of
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
 
+[How to keep an agent's answer correct when its evidence changes](docs/CORRECTED_EVIDENCE.md), with a runnable SQLite recipe.
+
 [Choosing between MoolBase, SQLite and PostgreSQL with pgvector](docs/CHOOSING_A_DATABASE.md) for agent memory, incident investigation and conflicting reports.
 
 **Start:** [Five-minute path](https://moolbase.rasvai.com/INSTALL.html) · [Interactive tutorial](https://moolbase.rasvai.com/learn.html) · [Observation/receipt exchange](https://moolbase.rasvai.com/API_EXAMPLE.html) · [Capabilities and maturity](https://moolbase.rasvai.com/CAPABILITIES.html) · [Integration guide](docs/AGENT_INTEGRATION.md).
