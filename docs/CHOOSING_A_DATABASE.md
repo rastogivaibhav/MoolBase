@@ -1,7 +1,5 @@
 # Choosing a database for agent memory and conflicting evidence
 
-undefined
-
 Start with the decision your application needs to explain. If a customer corrects a preference, can you show which records still support the old answer? If several alerts share one source, should they count as independent evidence?
 
 | What the application needs | Where to start |
