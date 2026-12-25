@@ -1,11 +1,3 @@
-      }
-    }
-    if (req.empty() && !too_large && !read_timeout) {
-      ::close(fd);
-      metrics.active.fetch_sub(1, std::memory_order_relaxed);
-      metrics.completed.fetch_add(1, std::memory_order_relaxed);
-      return;
-    }
     auto first_end = req.find("\r\n");
     auto bp = req.find("\r\n\r\n");
     std::string first = first_end == std::string::npos ? std::string{} : req.substr(0, first_end);
@@ -28,7 +20,7 @@
     std::string body;
     if (bp != std::string::npos) {
       body = req.substr(bp + 4);
-      if (content_length > 0 && body.size() > content_length) body.resize(content_length);
+      if (received.content_length > 0 && body.size() > received.content_length) body.resize(received.content_length);
     }
     metrics.request_bytes.fetch_add(req.size(), std::memory_order_relaxed);
     // Per request: a status shared between workers would race and could
@@ -41,17 +33,19 @@
     int retry_after = 0;
     int code = 200;
     try {
-      if (too_large) {
+      if (received.too_large) {
         code = 413; out = "{\"error\":\"request_too_large\",\"max_request_bytes\":" + std::to_string(max_request_bytes) + "}";
-      } else if (read_timeout) {
+      } else if (received.timed_out) {
         code = 408; out = "{\"error\":\"request_timeout\"}";
+      } else if (received.incomplete) {
+        code = 400; out = "{\"error\":\"incomplete_request\"}";
       } else if (first.empty() || method.empty() || path.empty() || http_version.rfind("HTTP/1.", 0) != 0) {
         code = 400; out = "{\"error\":\"malformed_request_line\"}";
-      } else if (malformed_content_length) {
+      } else if (received.malformed_content_length) {
         code = 400; out = "{\"error\":\"invalid_content_length\"}";
-      } else if (unsupported_transfer_encoding) {
+      } else if (received.unsupported_transfer_encoding) {
         code = 501; out = "{\"error\":\"transfer_encoding_not_supported\",\"supported\":\"content-length\"}";
-      } else if (endpoint_requires_json_body(method, path) && !content_length_present) {
+      } else if (endpoint_requires_json_body(method, path) && !received.content_length_present) {
         code = 411; out = "{\"error\":\"content_length_required\"}";
       } else if (endpoint_requires_json_body(method, path) && !application_json_content_type(header_text)) {
         code = 415; out = "{\"error\":\"application_json_required\"}";

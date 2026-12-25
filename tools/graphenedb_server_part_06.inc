@@ -29,12 +29,12 @@ static Status put_node_with_lattice_retry(GrapheneDB& db, NodeInput& ni, uint32_
 }
 
 static std::string lattice_quality_json(GrapheneDB& db) {
-  const size_t total = db.node_count();
+  const uint32_t node_end = db.next_node_id();
   size_t checked = 0, neighbor_pairs = 0;
   double sem_sum = 0.0, causal_local = 0.0, causal_total = 0.0, temporal_pairs = 0.0, temporal_aligned = 0.0;
-  for (uint32_t id = 0; id < total + 1024; ++id) {
+  for (uint32_t id = 0; id < node_end; ++id) {
     auto n = db.get_node(id);
-    if (!n) { if (id > total + 16) break; continue; }
+    if (!n) continue;
     ++checked;
     auto ns = db.lattice_neighbors(id, 1);
     for (uint32_t nid : ns) {
@@ -46,10 +46,10 @@ static std::string lattice_quality_json(GrapheneDB& db) {
       if (nf != n->metadata.end() && mf != m->metadata.end()) { temporal_pairs += 1.0; if (nf->second.substr(0,7) == mf->second.substr(0,7)) temporal_aligned += 1.0; }
     }
   }
-  const size_t edge_total = db.edge_count();
-  for (uint32_t eid = 0; eid < edge_total + 1024; ++eid) {
+  const uint32_t edge_end = db.next_edge_id();
+  for (uint32_t eid = 0; eid < edge_end; ++eid) {
     auto e = db.get_edge(eid);
-    if (!e) { if (eid > edge_total + 16) break; continue; }
+    if (!e) continue;
     auto a = db.get_node(e->from); auto b = db.get_node(e->to);
     if (!a || !b || !a->lattice || !b->lattice) continue;
     causal_total += 1.0;
@@ -71,27 +71,6 @@ static std::string lattice_quality_json(GrapheneDB& db) {
 static std::string lower_copy(std::string v) {
   std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
   return v;
-}
-
-static EdgeOrigin parse_origin(const std::string& raw) {
-  std::string v = lower_copy(raw);
-  if (v == "discovered") return EdgeOrigin::Discovered;
-  if (v == "inferred") return EdgeOrigin::Inferred;
-  if (v == "reinforced") return EdgeOrigin::Reinforced;
-  if (v == "hypothetical") return EdgeOrigin::Hypothetical;
-  return EdgeOrigin::Observed;
-}
-
-static EdgeRole parse_role(const std::string& raw) {
-  std::string v = lower_copy(raw);
-  if (v == "mechanistic") return EdgeRole::Mechanistic;
-  if (v == "compressed") return EdgeRole::Compressed;
-  if (v == "analogical") return EdgeRole::Analogical;
-  if (v == "predictive") return EdgeRole::Predictive;
-  if (v == "contradicts" || v == "contradiction") return EdgeRole::Contradicts;
-  if (v == "supports" || v == "support") return EdgeRole::Supports;
-  if (v == "supersedes" || v == "supersession") return EdgeRole::Supersedes;
-  return EdgeRole::Causal;
 }
 
 static std::string origin_name(EdgeOrigin o) {

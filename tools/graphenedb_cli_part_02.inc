@@ -55,7 +55,7 @@
   }
   if (cmd == "import-tsv") {
     if (argc < 5) { usage(); return 1; }
-    uint32_t base_id = static_cast<uint32_t>(db.node_count());
+    uint32_t base_id = db.next_node_id();
     for (int i = 5; i + 1 < argc; i += 2) {
       std::string flag = argv[i];
       if (skip_common_option(flag, i)) continue;

@@ -26,6 +26,8 @@
 #include <netinet/in.h>
 #include <sstream>
 #include <string>
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -77,6 +79,7 @@ static void on_sig(int) {
 
 using ServerMetrics = graphenedb::server::RuntimeMetrics;
 using ConnectionTask = graphenedb::server::ConnectionTask;
+using ReceivedRequest = graphenedb::server::ReceivedRequest;
 
 static std::string json_escape(const std::string& s) {
   std::ostringstream os;

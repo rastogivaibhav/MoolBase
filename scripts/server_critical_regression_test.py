@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regressions: cross-request status, JSON text fidelity, descriptor exhaustion."""
+"""Regressions: cross-request status, JSON fidelity, evidence labels, scans, slow clients."""
 
 from __future__ import annotations
 
@@ -160,10 +160,126 @@ def idle_connections_do_not_stop_the_server(directory):
         assert server.call("POST", "/v1/admin/checkpoint")[0] == 200
 
 
+def incomplete_body_is_rejected_even_when_it_parses(directory):
+    with Server(directory) as server:
+        status, body = server.call("POST", "/v1/nodes", b'{"text":"hello"}', declared_length=200)
+        assert (status, body["error"]) == (400, "incomplete_request"), (status, body)
+        assert server.call("GET", "/v1/metrics")[1]["node_count"] == 0
+
+
+def unknown_evidence_labels_are_rejected(directory):
+    with Server(directory) as server:
+        for text in ("a", "b"):
+            assert server.call("POST", "/v1/nodes", {"text": text})[0] == 201
+        for path in ("/v1/edges", "/v1/edges/provenance"):
+            for field, value in (("origin", "infered"), ("origin", 5), ("origin", ["inferred"]),
+                                 ("role", "contradcts"), ("role", {"name": "causal"})):
+                status, body = server.call("POST", path, {"from": 0, "to": 1, field: value})
+                assert (status, body["error"]) == (400, f"invalid_{field}"), (path, field, value, status, body)
+        assert server.call("GET", "/v1/metrics")[1]["edge_count"] == 0
+        status, body = server.call("POST", "/v1/edges/provenance",
+                                   {"from": 0, "to": 1, "origin": "Inferred", "role": "contradicts"})
+        assert (status, body["origin"], body["role"]) == (201, "inferred", "contradicts"), (status, body)
+        status, body = server.call("POST", "/v1/edges/provenance", {"from": 0, "to": 1, "origin": None})
+        assert (status, body["origin"], body["role"]) == (201, "observed", "causal"), (status, body)
+
+
+def write_sparse_database(directory):
+    """A checkpoint whose surviving IDs lie beyond a large gap left by deletes."""
+    def frame(*fields):
+        payload = "\t".join(map(str, fields)).encode()
+        checksum = 1469598103934665603
+        for byte in payload:
+            checksum = ((checksum ^ byte) * 1099511628211) % 2**64
+        return f"{len(payload)}|{checksum}|".encode() + payload + b"\n"
+
+    live = 2**64 - 1
+    vector = ",".join(["1"] + ["0"] * 7)
+    frames = [frame("DATA_NODE", i, 1, live, 0, 0, 0, 0, 0, f"node {i}".encode().hex(), vector, "")
+              for i in (0, 1, 700, 701)]
+    frames += [frame("DATA_EDGE", i, a, b, 0, 4, 0.9, 2, live, "")
+               for i, a, b in ((0, 0, 1), (700, 1, 700), (701, 700, 701))]
+    pathlib.Path(directory, "graphene.data").write_bytes(b"".join(frames))
+
+
+def reads_cover_every_record_after_deletes(directory):
+    write_sparse_database(directory)
+    with Server(directory) as server:
+        found = server.call("POST", "/v1/retrieve/temporal", {})[1]
+        assert [row["id"] for row in found["results"]] == [0, 1, 700, 701], found
+        report = server.call("POST", "/v1/admin/validate/provenance")[1]
+        assert (report["edges_checked"], report["missing_evidence"]) == (3, 3), report
+        assert server.call("POST", "/v1/admin/lattice/quality")[1]["node_count"] == 4
+        bundle = server.call("POST", "/v1/retrieve/bundle", {"anchor": 0, "max_hops": 3})[1]
+        assert {target["target"] for target in bundle["targets"]} == {1, 700, 701}, bundle
+
+
+def slow_clients_do_not_block_other_requests(directory):
+    with Server(directory, "--workers", "2", "--queue-capacity", "32") as server:
+        slow = [server.connect() for _ in range(8)]
+        stop = threading.Event()
+
+        def drip():
+            for sock in slow:
+                sock.sendall(b"GET /v1/health HTTP/1.1\r\nX-Slow: ")
+            while not stop.wait(0.2):
+                for sock in slow:
+                    try:
+                        sock.sendall(b"a")
+                    except OSError:
+                        return
+
+        thread = threading.Thread(target=drip)
+        thread.start()
+        try:
+            time.sleep(0.5)
+            for _ in range(5):
+                started = time.monotonic()
+                assert server.call("GET", "/v1/health")[0] == 200
+                assert time.monotonic() - started < 2, "health check waited for slow clients"
+        finally:
+            stop.set()
+            thread.join()
+            for sock in slow:
+                sock.close()
+
+
+def full_connection_table_evicts_the_oldest(directory):
+    with Server(directory, "--workers", "2", "--queue-capacity", "16") as server:
+        idle = [server.connect() for _ in range(16)]
+        try:
+            time.sleep(1.5)
+            started = time.monotonic()
+            assert server.call("GET", "/v1/health")[0] == 200
+            assert time.monotonic() - started < 2, "idle connections blocked a new request"
+        finally:
+            for sock in idle:
+                sock.close()
+
+
+def dripping_request_hits_the_total_deadline(directory):
+    with Server(directory, "--request-timeout-seconds", "2") as server:
+        with server.connect() as sock:
+            sock.settimeout(0.2)
+            started = time.monotonic()
+            reply = b""
+            while not reply and time.monotonic() - started < 8:
+                try:
+                    sock.sendall(b"a")
+                    reply = sock.recv(4096)
+                except socket.timeout:
+                    pass
+            assert b" 408 " in reply.split(b"\r\n")[0], reply
+            assert time.monotonic() - started < 5
+
+
 failures = 0
 for check in (concurrent_requests_keep_their_own_status, json_text_is_stored_exactly,
               nested_fields_are_not_request_fields, malformed_json_is_rejected_without_a_write,
-              idle_connections_do_not_stop_the_server):
+              idle_connections_do_not_stop_the_server,
+              incomplete_body_is_rejected_even_when_it_parses, unknown_evidence_labels_are_rejected,
+              reads_cover_every_record_after_deletes, slow_clients_do_not_block_other_requests,
+              full_connection_table_evicts_the_oldest, dripping_request_hits_the_total_deadline):
     with tempfile.TemporaryDirectory(prefix="graphenedb-critical-") as work:
         try:
             check(work)

@@ -13,6 +13,27 @@
 - A database interrupted between checkpoint replacement and WAL truncation
   opens again. The storage format is unchanged.
 
+## Unreleased - High-severity server and storage fixes
+
+- Slow clients no longer occupy workers: one thread receives requests, and
+  workers only see complete ones. `--request-timeout-seconds` (default 60)
+  limits the total receive time; `--socket-timeout-seconds` still limits
+  inactivity. When too many connections or bytes are pending, the oldest
+  connection is refused with 503.
+- Requests that end before their declared length return `400
+  incomplete_request`.
+- `/v1/edges` and `/v1/edges/provenance` reject an unknown `origin` or `role`
+  instead of storing `observed` or `causal`.
+- Temporal and bundle retrieval, provenance validation and lattice quality cover
+  every record after deletions. `edges_checked` reports edges actually checked.
+- Node IDs, edge IDs and snapshot numbers are no longer reused after a delete,
+  checkpoint and reopen. `next_node_id()` and `next_edge_id()` expose the scan
+  bound, and `import-tsv` uses it so edges reach the imported nodes.
+- Edge confidence and bond strength are stored exactly, so an extraction retry
+  still matches after a restart.
+- An open database holds an operating-system lock, so a second writer is refused
+  even from another container. Earlier versions do not take this lock.
+
 ## 0.6.0-alpha.2 — Developer preview (2026-10-02)
 
 - Released bounded customer-memory correction, incident investigation and conflicting-report examples, plus Python native/HTTP runners.

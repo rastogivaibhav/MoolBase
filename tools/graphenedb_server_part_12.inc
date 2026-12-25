@@ -26,6 +26,22 @@ static bool parse_strict_edge_role(const std::string& raw, EdgeRole* output) {
   return true;
 }
 
+// Reads an edge's role and origin. Absent, null and empty keep the documented
+// defaults; anything unrecognised is refused, because falling back would
+// silently promote mislabelled evidence to observed or causal.
+static bool parse_edge_labels(const JsonDocumentValue& fields, EdgeInput* edge, std::string* error) {
+  const auto valid = [&](const char* key, auto parse, auto* target) {
+    const auto it = fields.object.find(key);
+    if (it == fields.object.end() || it->second.kind == JsonDocumentValue::Kind::Null) return true;
+    if (it->second.kind == JsonDocumentValue::Kind::String &&
+        (it->second.scalar.empty() || parse(it->second.scalar, target))) return true;
+    *error = std::string("{\"error\":\"invalid_") + key + "\"}";
+    return false;
+  };
+  return valid("origin", parse_strict_origin, &edge->origin) &&
+         valid("role", parse_strict_edge_role, &edge->role);
+}
+
 static bool parse_bond_type(const std::string& raw, BondType* output) {
   const std::string value = lower_copy(raw);
   if (value.empty() || value == "none") *output = BondType::None;

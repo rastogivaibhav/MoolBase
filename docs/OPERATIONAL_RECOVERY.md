@@ -12,7 +12,9 @@ Default behavior:
 graphenedb_cli inspect /path/to/db 384 --json
 ```
 
-If `LOCK` contains a dead process ID, open removes the stale lock and proceeds. If the process is alive, open fails with `LockBusy`.
+An open database holds an operating-system lock on `LOCK`, which the kernel releases when the process exits or crashes. While it is held, every other open fails with `LockBusy`, including from another container sharing the directory. A `LOCK` left by a crash is recovered on the next open.
+
+A `LOCK` written by an earlier version has no `os-lock` line. For those, open still checks the recorded process ID: a dead owner is recovered and a live one fails with `LockBusy`. Earlier versions do not take the operating-system lock, so stop them before opening the same directory with this version. The filesystem must support file locks; open fails with an error if it does not.
 
 Strict behavior:
 

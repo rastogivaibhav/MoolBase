@@ -104,17 +104,14 @@ static std::string build_bundle_json(GrapheneDB& db, uint32_t anchor, uint32_t m
   }
   q.push({anchor, {anchor}, {}, 1.0, false, false});
   seen_at_depth.insert({anchor, 0});
-  const size_t edge_total = db.edge_count();
+  const uint32_t edge_end = db.next_edge_id();
   while (!q.empty()) {
     State cur = q.front(); q.pop();
     uint32_t depth = static_cast<uint32_t>(cur.edges.size());
     if (depth >= max_hops) continue;
-    for (uint32_t eid = 0; eid < edge_total + 1000; ++eid) {
+    for (uint32_t eid = 0; eid < edge_end; ++eid) {
       auto e = db.get_edge(eid);
-      if (!e) {
-        if (eid > edge_total + 16) break;
-        continue;
-      }
+      if (!e) continue;
       if (e->from != cur.node) continue;
       if (!edge_allowed(e->origin, mode)) continue;
       if (!edge_valid_at(db, *e, as_of)) continue;
@@ -146,5 +143,5 @@ static std::string build_bundle_json(GrapheneDB& db, uint32_t anchor, uint32_t m
     std::set<uint32_t> bundle_nodes;
     for (const auto& st : kv.second) for (uint32_t n : st.nodes) bundle_nodes.insert(n);
     std::set<uint32_t> attached_ids;
-    for (uint32_t eid = 0; eid < edge_total + 1000; ++eid) {
+    for (uint32_t eid = 0; eid < edge_end; ++eid) {
       auto e = db.get_edge(eid);

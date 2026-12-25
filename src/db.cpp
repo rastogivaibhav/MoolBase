@@ -124,6 +124,28 @@ bool parse_vector(const std::string& s, uint32_t dimension, std::vector<float>* 
   return true;
 }
 
+// Shortest of the two forms that reads back exactly, independent of locale.
+std::string serialize_double(double value) {
+  std::string text;
+  for (int precision : {15, std::numeric_limits<double>::max_digits10}) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::setprecision(precision) << value;
+    text = os.str();
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double parsed = 0;
+    if (in >> parsed && parsed == value) break;
+  }
+  return text;
+}
+
+// Records written before serialize_double() kept six decimals, so a retry with
+// the original value must still match its rounded form.
+bool matches_stored_number(double stored, double requested) {
+  return stored == requested || stored == std::stod(std::to_string(requested));
+}
+
 std::string serialize_metadata(const std::map<std::string, std::string>& m) {
   std::ostringstream os;
   bool first = true;
@@ -338,6 +360,12 @@ struct GrapheneDB::Impl {
   uint64_t txid{1};
   uint32_t next_node_id{0};
   uint32_t next_edge_id{0};
+  // Lower bounds recorded by the manifest. Checkpoints discard deleted rows, so
+  // the surviving rows alone would allow their IDs and versions to be reused.
+  uint32_t manifest_next_node_id{0};
+  uint32_t manifest_next_edge_id{0};
+  static constexpr const char* kLockMarker = "os-lock";
+  platform::FileHandle lock_handle{platform::kInvalidFile};
   // Endpoints named by replayed WAL edges but absent from graphene.data.
   std::vector<uint32_t> unresolved_endpoints;
   size_t live_node_count{0};
@@ -850,6 +878,9 @@ struct GrapheneDB::Impl {
     }
     auto replace_status = platform::durable_replace(tmp, data_path);
     if (!replace_status) return Status::error(replace_status.code, "checkpoint replace failed: " + replace_status.message);
+    // The WAL still names deleted IDs. Record the ID bounds before discarding it.
+    auto manifest_status = write_manifest();
+    if (!manifest_status) return manifest_status;
     close_wal_fd_unlocked();
     auto truncate_status = platform::truncate_and_flush(wal_path);
     if (!truncate_status) {
@@ -860,9 +891,8 @@ struct GrapheneDB::Impl {
     if (!ost) return ost;
     auto lst = write_physical_lattice_unlocked();
     if (!lst) return lst;
-    auto manifest_status = write_manifest();
-    if (manifest_status) maintenance_warning.clear();
-    return manifest_status;
+    maintenance_warning.clear();
+    return Status::ok();
   }
 
   Status maybe_rotate_wal_unlocked() {
@@ -980,7 +1010,7 @@ struct GrapheneDB::Impl {
     in_edges.clear(); out_edges.clear(); planes.clear(); metadata_index.clear(); relation_index.clear(); lattice_nodes.clear(); lattice_edges.clear();
     vector_index = make_vector_index();
     live_node_count = 0; live_edge_count = 0;
-    next_node_id = 0; next_edge_id = 0; version = std::max<uint64_t>(version, 1);
+    next_node_id = 0; next_edge_id = manifest_next_edge_id; version = std::max<uint64_t>(version, 1);
     uint64_t current_snap = 0;
     for (const auto& n : nodes) {
       if (n.deleted_version != kInfVersion) current_snap = std::max(current_snap, n.deleted_version);
@@ -992,7 +1022,7 @@ struct GrapheneDB::Impl {
       if (e.deleted_version != kInfVersion) current_snap = std::max(current_snap, e.deleted_version);
     }
     // Trailing tombstones are still named by the WAL, so reserve their IDs.
-    next_node_id = static_cast<uint32_t>(nodes.size());
+    next_node_id = std::max(manifest_next_node_id, static_cast<uint32_t>(nodes.size()));
     version = std::max(version, current_snap + 1);
     for (auto& n : nodes) {
       if (n.created_version == kInfVersion) continue;
@@ -1060,12 +1090,12 @@ struct GrapheneDB::Impl {
   std::string edge_payload(const Edge& e, const std::string& op) const {
     return op + "\t" + std::to_string(e.id) + "\t" + std::to_string(e.from) + "\t" +
            std::to_string(e.to) + "\t" + std::to_string(static_cast<int>(e.origin)) + "\t" +
-           std::to_string(static_cast<int>(e.role)) + "\t" + std::to_string(e.confidence) + "\t" +
+           std::to_string(static_cast<int>(e.role)) + "\t" + serialize_double(e.confidence) + "\t" +
            std::to_string(e.created_version) + "\t" + std::to_string(e.deleted_version) + "\t" +
            std::to_string(static_cast<int>(e.bond_type)) + "\t" +
            std::to_string(static_cast<int>(e.defect_type)) + "\t" +
            std::to_string(static_cast<int>(e.layer_coupling)) + "\t" +
-           std::to_string(e.bond_strength) + "\t" +
+           serialize_double(e.bond_strength) + "\t" +
            serialize_metadata(e.metadata);
   }
 
@@ -1269,7 +1299,7 @@ struct GrapheneDB::Impl {
     return replace_status;
   }
 
-  Status read_manifest(uint32_t* dim, uint64_t* next_txid) const {
+  Status read_manifest(uint32_t* dim) {
     if (!fs::exists(manifest_path)) return Status::ok();
     std::ifstream in(manifest_path);
     if (!in) return Status::error(ErrorCode::IoError, "cannot read manifest");
@@ -1321,11 +1351,16 @@ struct GrapheneDB::Impl {
           saw_dimension = true;
         } else if (line.rfind("next_txid=", 0) == 0) {
           uint64_t v = 0; parse_u64(line.substr(10), &v);
-          if (next_txid) *next_txid = v;
+          txid = std::max<uint64_t>(1, v);
           saw_next_txid = true;
-        } else if (line.rfind("version=", 0) == 0 || line.rfind("next_node_id=", 0) == 0 || line.rfind("next_edge_id=", 0) == 0) {
-          uint64_t ignored = 0;
-          parse_u64(line.substr(line.find('=') + 1), &ignored);
+        } else if (line.rfind("version=", 0) == 0) {
+          uint64_t v = 0; parse_u64(line.substr(8), &v);
+          if (v == kInfVersion) return Status::error(ErrorCode::DataCorrupt, "manifest version out of range");
+          version = std::max<uint64_t>(1, v);
+        } else if (line.rfind("next_node_id=", 0) == 0 || line.rfind("next_edge_id=", 0) == 0) {
+          uint64_t v = 0; parse_u64(line.substr(13), &v);
+          if (v > UINT32_MAX) return Status::error(ErrorCode::DataCorrupt, "manifest next ID out of range");
+          (line[5] == 'n' ? manifest_next_node_id : manifest_next_edge_id) = static_cast<uint32_t>(v);
         }
       } catch (const std::exception& e) {
         return Status::error(ErrorCode::DataCorrupt, std::string("bad manifest numeric field: ") + e.what());
@@ -1346,47 +1381,50 @@ struct GrapheneDB::Impl {
   }
 
   Status acquire_lock() {
-    std::error_code ec;
-    if (fs::exists(lock_path, ec)) {
-      bool removed_stale = false;
-      if (opt.recover_stale_lock) {
-        uint64_t pid = 0;
-        {
-          std::ifstream in(lock_path);
-          in >> pid;
-        }
-        bool stale_same_pid_restart = false;
-        if (pid == platform::current_pid()) {
-          const auto started_at = platform::current_process_start_time();
-          const auto lock_mtime = fs::last_write_time(lock_path, ec);
-          if (!ec && started_at.has_value()) {
-            const auto lock_sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-                lock_mtime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
-            stale_same_pid_restart = lock_sys < *started_at;
-          }
-        }
-        if (stale_same_pid_restart || (pid > 1 && !platform::process_is_alive(pid))) {
-          fs::remove(lock_path, ec);
-          removed_stale = !fs::exists(lock_path, ec);
-        }
-      }
-      if (!removed_stale && fs::exists(lock_path, ec)) {
-        return Status::error(ErrorCode::LockBusy, "database lock exists: " + lock_path.string());
-      }
-    }
-    auto create_status = platform::create_file_exclusive(
-      lock_path, std::to_string(platform::current_pid()) + "\n");
-    if (!create_status && create_status.code == ErrorCode::LockBusy) {
+    platform::FileHandle handle = platform::kInvalidFile;
+    std::string previous;
+    auto st = platform::lock_file(lock_path, &handle, &previous);
+    if (!st && st.code != ErrorCode::LockBusy) return st;
+    // The OS lock is the authority. Leftover contents without kLockMarker come
+    // from a version that held no OS lock, so its owner's PID still counts.
+    if (!st || (!previous.empty() && !leftover_lock_is_stale(previous))) {
+      platform::close_file(handle);
       return Status::error(ErrorCode::LockBusy, "database lock exists: " + lock_path.string());
     }
-    return create_status;
+    st = platform::rewrite_locked_file(handle, std::to_string(platform::current_pid()) + "\n" + kLockMarker + "\n");
+    if (!st) {
+      platform::remove_locked_file(lock_path, handle);
+      return st;
+    }
+    lock_handle = handle;
+    return Status::ok();
+  }
+
+  // Call only while holding the OS lock.
+  bool leftover_lock_is_stale(const std::string& contents) const {
+    if (!opt.recover_stale_lock) return false;
+    std::istringstream in(contents);
+    uint64_t pid = 0;
+    std::string marker;
+    in >> pid >> marker;
+    if (marker == kLockMarker) return true;
+    if (pid == platform::current_pid()) {
+      std::error_code ec;
+      const auto started_at = platform::current_process_start_time();
+      const auto lock_mtime = fs::last_write_time(lock_path, ec);
+      if (!ec && started_at.has_value()) {
+        const auto lock_sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            lock_mtime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+        if (lock_sys < *started_at) return true;
+      }
+    }
+    return pid > 1 && !platform::process_is_alive(pid);
   }
 
   void release_lock() {
-    if (!lock_path.empty()) {
-      std::error_code ec;
-      fs::remove(lock_path, ec);
-    }
+    if (lock_handle == platform::kInvalidFile) return;
+    platform::remove_locked_file(lock_path, lock_handle);
+    lock_handle = platform::kInvalidFile;
   }
 
   Path reverse_root(uint32_t anchor, QueryMode mode, uint64_t snap) const {
@@ -1536,14 +1574,15 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
     if (ec) return Status::error(ErrorCode::IoError, "cannot create DB dir: " + ec.message());
   }
   uint32_t manifest_dim = 0;
-  uint64_t manifest_txid = 1;
-  auto mst = impl_->read_manifest(&manifest_dim, &manifest_txid);
-  if (!mst) return mst;
-  if (manifest_dim != 0 && manifest_dim != options.dimension) {
-    return Status::error(ErrorCode::DimensionMismatch, "existing DB dimension " + std::to_string(manifest_dim) + " does not match requested " + std::to_string(options.dimension));
-  }
   auto lst = impl_->acquire_lock();
   if (!lst) return lst;
+  impl_->version = 1; impl_->txid = 1; impl_->manifest_next_node_id = 0; impl_->manifest_next_edge_id = 0;
+  auto mst = impl_->read_manifest(&manifest_dim);
+  if (!mst) { impl_->release_lock(); return mst; }
+  if (manifest_dim != 0 && manifest_dim != options.dimension) {
+    impl_->release_lock();
+    return Status::error(ErrorCode::DimensionMismatch, "existing DB dimension " + std::to_string(manifest_dim) + " does not match requested " + std::to_string(options.dimension));
+  }
   // Interrupted checkpoints may leave complete or partial temporary files.
   // They are never authoritative. Quarantine them after taking the exclusive
   // database lock so operators can inspect them without risking reuse.
@@ -1567,7 +1606,7 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
       if (tec) { impl_->release_lock(); return Status::error(ErrorCode::IoError, "cannot quarantine stale temp file " + tmp.string() + ": " + tec.message()); }
     }
   }
-  impl_->nodes.clear(); impl_->edges.clear(); impl_->unresolved_endpoints.clear(); impl_->version = 1; impl_->txid = std::max<uint64_t>(1, manifest_txid); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear();
+  impl_->nodes.clear(); impl_->edges.clear(); impl_->unresolved_endpoints.clear(); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear();
   auto dst = impl_->load_framed_file(impl_->data_path, false, false);
   if (!dst) { impl_->release_lock(); return dst; }
   auto wst = impl_->load_framed_file(impl_->wal_path, true, true);
@@ -2573,11 +2612,11 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
             existing_relation->to != to_it->second ||
             existing_relation->origin != rel.origin ||
             existing_relation->role != rel.role ||
-            existing_relation->confidence != rel.confidence ||
+            !matches_stored_number(existing_relation->confidence, rel.confidence) ||
             existing_relation->bond_type != rel.bond_type ||
             existing_relation->defect_type != rel.defect_type ||
             existing_relation->layer_coupling != rel.layer_coupling ||
-            existing_relation->bond_strength != rel.bond_strength ||
+            !matches_stored_number(existing_relation->bond_strength, rel.bond_strength) ||
             !metadata_optional_matches(existing_relation->metadata,
                                        "graphene_source_uri",
                                        input.source_uri) ||
@@ -2705,6 +2744,16 @@ Status GrapheneDB::delete_node(uint32_t id) {
   auto rst = impl_->maybe_rotate_wal_unlocked();
   if (!rst) impl_->note_maintenance_failure("automatic WAL rotation", rst);
   return Status::ok();
+}
+
+uint32_t GrapheneDB::next_node_id() const {
+  std::shared_lock lock(impl_->mu);
+  return impl_->next_node_id;
+}
+
+uint32_t GrapheneDB::next_edge_id() const {
+  std::shared_lock lock(impl_->mu);
+  return impl_->next_edge_id;
 }
 
 size_t GrapheneDB::node_count(uint64_t snap) const {

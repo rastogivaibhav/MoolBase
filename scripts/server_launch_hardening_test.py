@@ -136,17 +136,23 @@ try:
     results["rate_limiting"] = statuses.count(429) >= 3
     stop_server(proc, log)
 
-    # Bounded queue: one active slow request, one queued slow request, then overload rejection.
+    # Incomplete requests never occupy the only worker, and the number held is
+    # bounded: 16 with this queue capacity, after which new clients get a 503.
     qdir = root / "queue"; qdir.mkdir(); qport = free_port()
     proc, log = start_server(qdir, qport, ["--workers", "1", "--queue-capacity", "1", "--socket-timeout-seconds", "3"])
     slow = []
-    for _ in range(2):
-        s = socket.create_connection(("127.0.0.1", qport), timeout=2)
-        s.sendall(b"POST /v1/nodes HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n")
-        slow.append(s)
-        time.sleep(0.15)
+
+    def add_slow_clients(count):
+        for _ in range(count):
+            s = socket.create_connection(("127.0.0.1", qport), timeout=2)
+            s.sendall(b"POST /v1/nodes HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n")
+            slow.append(s)
+
+    add_slow_clients(2)
+    time.sleep(0.15)
+    results["slow_clients_do_not_block"] = request(qport, "GET", "/v1/health", auth=False)[0] == 200
+    add_slow_clients(14)
     s3 = socket.create_connection(("127.0.0.1", qport), timeout=2)
-    s3.sendall(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
     data = s3.recv(1024).decode(errors="replace")
     s3.close()
     results["bounded_queue_rejection"] = data.startswith("HTTP/1.1 503") and "server_overloaded" in data

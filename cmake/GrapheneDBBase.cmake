@@ -196,6 +196,10 @@ if(GRAPHENEDB_BUILD_TESTS)
   target_link_libraries(graphenedb_checkpoint_overlap_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_checkpoint_overlap_tests COMMAND graphenedb_checkpoint_overlap_tests)
 
+  add_executable(graphenedb_reopen_contract_tests tests/test_reopen_contracts.cpp)
+  target_link_libraries(graphenedb_reopen_contract_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_reopen_contract_tests COMMAND graphenedb_reopen_contract_tests)
+
   add_executable(graphenedb_rc5_crash_matrix_tests tests/test_rc5_crash_matrix.cpp)
   target_link_libraries(graphenedb_rc5_crash_matrix_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_rc5_crash_matrix_tests COMMAND graphenedb_rc5_crash_matrix_tests)

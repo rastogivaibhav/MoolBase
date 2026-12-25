@@ -52,6 +52,19 @@ whose missing endpoint is deleted later in the same WAL. IDs named by that WAL
 stay reserved until it is truncated. An edge endpoint the WAL does not explain
 still fails open with `EdgeInvalid`. No record or format version changed.
 
+The manifest's `version`, `next_node_id` and `next_edge_id` are lower bounds on
+open. Checkpoints discard deleted rows, so the surviving rows alone would let
+their IDs and snapshot numbers be reused. A checkpoint therefore replaces the
+manifest before it truncates the WAL. These fields were always written; older
+readers ignore them, so opening a database with an older version can still reuse
+IDs.
+
+Edge `confidence` and `bond_strength` are decimal text that reads back to the
+exact value. Earlier versions kept six decimals. Both forms use the same field
+and are readable by old and new versions, so the storage version is unchanged.
+Extraction replay also accepts a stored value equal to the requested value
+rounded to six decimals.
+
 ## Compatibility
 
 Storage v2 reads the older v1 node and edge field counts used before lattice metadata existed. Missing lattice fields are treated as absent coordinates and default bond metadata.

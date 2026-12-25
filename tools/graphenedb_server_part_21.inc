@@ -56,9 +56,12 @@
         uint32_t compressed_without_mechanism = 0;
         uint32_t invalid_observed_at = 0;
         uint32_t invalid_temporal_metadata = 0;
-        const size_t total = db.edge_count();
-        for (uint32_t eid = 0; eid < total + 1000; ++eid) {
-          auto e = db.get_edge(eid); if (!e) { if (eid > total + 16) break; continue; }
+        size_t checked = 0;
+        const uint32_t edge_end = db.next_edge_id();
+        for (uint32_t eid = 0; eid < edge_end; ++eid) {
+          auto e = db.get_edge(eid);
+          if (!e) continue;
+          ++checked;
           const EdgeProvenance provenance = assess_edge_provenance(*e);
           for (const auto& finding : provenance.findings) {
             if (finding.code == "MISSING_EVIDENCE") ++missing;
@@ -75,7 +78,7 @@
                            invalid_observed_at == 0 &&
                            invalid_temporal_metadata == 0;
         out = "{\"ok\":" + std::string(valid ? "true" : "false") +
-              ",\"edges_checked\":" + std::to_string(total) +
+              ",\"edges_checked\":" + std::to_string(checked) +
               ",\"missing_evidence\":" + std::to_string(missing) +
               ",\"inferred_without_derived_from\":" +
               std::to_string(inferred_without_derived) +
@@ -99,10 +102,10 @@
         bool first = true;
         uint32_t matched = 0;
         uint32_t returned = 0;
-        size_t total = db.node_count();
-        for (uint32_t id = 0; id < total + 1000; ++id) {
+        const uint32_t node_end = db.next_node_id();
+        for (uint32_t id = 0; id < node_end; ++id) {
           auto n0 = db.get_node(id);
-          if (!n0) { if (id > total + 16) break; continue; }
+          if (!n0) continue;
           if (!node_valid_at(*n0, as_of)) continue;
           if (!key.empty()) {
             auto it = n0->metadata.find(key);

@@ -10,6 +10,7 @@
   double rate_limit_burst = 400.0;
   size_t max_request_bytes = 4 * 1024 * 1024;
   int socket_timeout_seconds = 30;
+  int request_timeout_seconds = 60;
   uint64_t expected_max_nodes = 0;
   bool trust_proxy = false;
   bool behind_tls_proxy = false;
@@ -37,6 +38,7 @@
     else if (f == "--rate-limit-burst" && i + 1 < argc) rate_limit_burst = std::stod(argv[++i]);
     else if (f == "--max-request-bytes" && i + 1 < argc) max_request_bytes = std::max<size_t>(1024, std::stoull(argv[++i]));
     else if (f == "--socket-timeout-seconds" && i + 1 < argc) socket_timeout_seconds = std::max(1, std::stoi(argv[++i]));
+    else if (f == "--request-timeout-seconds" && i + 1 < argc) request_timeout_seconds = std::max(1, std::stoi(argv[++i]));
     else if (f == "--trust-proxy") trust_proxy = true;
     else if (f == "--behind-tls-proxy") behind_tls_proxy = true;
     else if (f == "--require-forwarded-https") { behind_tls_proxy = true; require_forwarded_https = true; }
@@ -94,6 +96,7 @@
   if (bind(server_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) { perror("bind"); return 1; }
   const int listen_backlog = static_cast<int>(std::min<size_t>(queue_capacity, 4096));
   if (listen(server_fd, std::max(16, listen_backlog)) < 0) { perror("listen"); return 1; }
+  if (::fcntl(server_fd, F_SETFL, ::fcntl(server_fd, F_GETFL, 0) | O_NONBLOCK) != 0) { perror("fcntl"); return 1; }
   g_listen_fd = server_fd;
   const uint64_t lattice_capacity = opt.physical_lattice_primary ? physical_capacity(opt.physical_lattice_radius) : 0;
   {
@@ -125,39 +128,6 @@
     const auto request_started = std::chrono::steady_clock::now();
     const std::string request_id = std::to_string(::getpid()) + "-" + std::to_string(request_sequence.fetch_add(1, std::memory_order_relaxed));
     timeval socket_timeout{}; socket_timeout.tv_sec = socket_timeout_seconds; socket_timeout.tv_usec = 0;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &socket_timeout, sizeof(socket_timeout));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &socket_timeout, sizeof(socket_timeout));
-    std::string req;
-    char buf[8192];
-    size_t content_length = 0;
-    size_t header_end = std::string::npos;
-    bool too_large = false;
-    bool read_timeout = false;
-    bool malformed_content_length = false;
-    bool unsupported_transfer_encoding = false;
-    bool content_length_present = false;
-    while (true) {
-      ssize_t n = ::read(fd, buf, sizeof(buf));
-      if (n < 0 && errno == EINTR) continue;
-      if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) { read_timeout = true; break; }
-      if (n <= 0) break;
-      req.append(buf, static_cast<size_t>(n));
-      if (req.size() > max_request_bytes) { too_large = true; break; }
-      header_end = req.find("\r\n\r\n");
-      if (header_end != std::string::npos) {
-        std::string headers = req.substr(0, header_end + 4);
-        const std::string transfer_encoding = lower_copy(header_value(headers, "transfer-encoding"));
-        if (!transfer_encoding.empty() && transfer_encoding != "identity") {
-          unsupported_transfer_encoding = true;
-          break;
-        }
-        const auto cl = parse_content_length(headers);
-        content_length_present = cl.present;
-        if (!cl.valid) {
-          malformed_content_length = true;
-          break;
-        }
-        content_length = cl.value;
-        if (header_end + 4 + content_length > max_request_bytes) { too_large = true; break; }
-        const size_t have_body = req.size() - (header_end + 4);
-        if (!content_length_present || have_body >= content_length) break;
+    const ReceivedRequest& received = task.request;
+    const std::string& req = received.bytes;
