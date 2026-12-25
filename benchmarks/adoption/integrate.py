@@ -17,7 +17,7 @@ PROMPT = """Write a Python 3 command-line script, app.py, that uses a compiled M
 binary to follow how a decision changes as evidence arrives. Usage:
 python3 app.py EVENTS.json --binary PATH
 EVENTS.json has "hypotheses" (list of strings) and "events" (list of objects with id, content,
-family, target, kind, verified, retire). Print one line per event, in order, as
+family, target, kind, verified, retire). Print one line for every state line the binary writes to standard output, in order, as
 "<status> | <chosen hypothesis text>" using exactly "No operative answer" when nothing is chosen.
 Use only the Python standard library, no network, and do not print anything else.
 Below is an existing script from the same repository that already drives this binary. Reuse
@@ -104,7 +104,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     task = json.loads((ROOT / "integration_task.json").read_text(encoding="utf8"))
     expected = reference(task, args.binary)
-    assert len(expected) == len(task["events"]), "Reference run failed"
+    assert len(expected) >= len(task["events"]), "Reference run failed"
     with args.output.open("x", encoding="utf8") as out:
         print(json.dumps(dict(expected=expected)), file=out, flush=True)
         for i in range(args.trials):
