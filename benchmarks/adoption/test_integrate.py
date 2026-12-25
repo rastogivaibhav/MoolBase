@@ -35,5 +35,6 @@ class SandboxTests(unittest.TestCase):
         self.assertNotIn("ALLOWED", out)
         self.assertIn("interop-sockets-visible 0", out)
         self.assertIn("interop-env absent", out)
+        self.assertIn("tmp-visible 0", out)
         self.assertIn("run-copied-windows-exe blocked", out if exe.exists() else "run-copied-windows-exe blocked")
         self.assertLessEqual(len(out.encode()), 1_000_000)

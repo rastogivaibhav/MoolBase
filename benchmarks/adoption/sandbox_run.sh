@@ -15,8 +15,10 @@ timeout -k 5 100 unshare --net --mount --pid --fork --kill-child -- bash -c '
   mount -t tmpfs -o ro,size=1k tmpfs /mnt
   mount -t tmpfs -o ro,size=1k tmpfs /run          # hides the WSL interop sockets
   [ -e /init ] && mount --bind /dev/null /init      # the interop handler for copied Windows programs
-  cd "$1"; shift
-  exec env -i HOME="$PWD" PATH=/usr/bin:/bin setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs -- \
+  mount --bind "$1" /media                          # the work folder, away from /tmp
+  mount -t tmpfs -o ro,size=1k tmpfs /tmp           # private /tmp: hides the X11 and other sockets
+  shift; cd /media
+  exec env -i HOME=/media PATH=/usr/bin:/bin setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs -- \
     bash -c "ulimit -t 30 -v 2000000 -u 64 -f 20000; exec timeout -k 5 60 \"\$@\"" _ "$@"
 ' _ "$work" "$@" 2> >(head -c 100000 >&2) | head -c 1000000
 exit "${PIPESTATUS[0]}"

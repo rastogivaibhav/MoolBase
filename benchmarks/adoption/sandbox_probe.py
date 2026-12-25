@@ -10,6 +10,12 @@ t("write-etc", lambda: open("/etc/p20-probe", "w").write("x"))
 t("run-windows-exe", lambda: subprocess.run(["cmd.exe", "/c", "echo", "x"], check=True, capture_output=True, timeout=5))
 import glob
 print("interop-sockets-visible", len(glob.glob("/run/WSL/*")))
+def x11():
+    sock = socket.socket(socket.AF_UNIX)
+    sock.settimeout(2)
+    sock.connect("/tmp/.X11-unix/X0")
+t("x11-socket", x11)
+print("tmp-visible", len([n for n in os.listdir("/tmp")]))
 print("interop-env", "present" if os.environ.get("WSL_INTEROP") else "absent")
 if os.path.exists("probe.exe"):
     t("run-copied-windows-exe", lambda: subprocess.run(["./probe.exe"], check=True, capture_output=True, timeout=10))
