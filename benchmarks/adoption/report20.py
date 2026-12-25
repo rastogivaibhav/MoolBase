@@ -11,7 +11,7 @@ ARMS = ("blind", "search", "unseen", "repeat", "original", "revised",
         # Claude only: search arms rerun with searches counted from tool events.
         "search-verified", "unseen-verified", "repeat-verified",
         # Prompts committed before any trial.
-        "frozen-blind", "frozen-search")
+        "frozen-blind", "frozen-search", "frozen-search-post")
 
 
 def summarize(rows, agent, arm, partial=False):
@@ -22,7 +22,7 @@ def summarize(rows, agent, arm, partial=False):
     expected = {(g, i) for g, values in prompts.items() for i in range(len(values))}
     counts = {g: Counter() for g in prompts}
     for row in rows:
-        if (agent != row["agent"] or row["search"] != (arm in ("search", "unseen", "repeat", "frozen-search"))
+        if (agent != row["agent"] or row["search"] != (arm in ("search", "unseen", "repeat", "frozen-search", "frozen-search-post"))
                 or row.get("assisted", False) != (arm in ("original", "revised"))):
             raise ValueError("Mixed conditions")
         key = row["group"], row["index"]
