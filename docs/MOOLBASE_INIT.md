@@ -16,7 +16,7 @@ For a source-free command installation after merge, use:
 
 On Windows, the standard Python package console entrypoint is installed as `moolbase.exe`; ensure your Python scripts directory is on PATH. You can use `py -m pip install .` to install from a checkout.
 
-By default this generates a new 256-bit API key and saves `~/.moolbase/.env` privately, creates `~/.moolbase/compose.yaml`, pulls `docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3`, then requests container startup using Docker Compose. The Docker Hub tag **must be published first**; until then the pull will fail without losing the locally generated key.
+By default this generates a new 256-bit API key and saves `~/.moolbase/.env` privately, creates `~/.moolbase/compose.yaml`, pulls `docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3`, then requests container startup using Docker Compose. The Docker Hub tag **must be published first**; until then the pull will fail without losing the locally generated key. The audit.3 version predates the server and storage fixes in the [changelog](../CHANGELOG.md).
 
 ### Build from MoolBase source before Docker Hub publication
 
