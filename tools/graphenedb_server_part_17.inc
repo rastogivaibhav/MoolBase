@@ -31,6 +31,11 @@
       if (content_length > 0 && body.size() > content_length) body.resize(content_length);
     }
     metrics.request_bytes.fetch_add(req.size(), std::memory_order_relaxed);
+    // Per request: a status shared between workers would race and could
+    // acknowledge another request's outcome.
+    Status st;
+    JsonDocumentValue fields;
+    std::string fields_error;
     std::string out;
     std::string response_content_type = "application/json";
     int retry_after = 0;
@@ -58,6 +63,8 @@
       } else if (!authorized) {
         metrics.auth_failures.fetch_add(1, std::memory_order_relaxed);
         code = 401; out = "{\"error\":\"unauthorized\"}";
+      } else if (endpoint_uses_request_fields(method, path) && !parse_json_object(body, &fields, &fields_error)) {
+        code = 400; out = "{\"error\":\"invalid_json\",\"detail\":\"" + json_escape(fields_error) + "\"}";
       } else if (method == "GET" && path == "/v1/health") {
         out = "{\"status\":\"ok\",\"engine\":\"physical-hex-lattice\",\"server_version\":\"" + std::string(kServerVersion) + "\",\"api_version\":" + std::to_string(kApiVersion) + "}";
       } else if (method == "GET" && path == "/v1/version") {

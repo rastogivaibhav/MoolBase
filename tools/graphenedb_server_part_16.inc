@@ -78,9 +78,10 @@
     for (int i = 0; i < 4; ++i) key_stream << std::hex << std::setw(8) << std::setfill('0') << entropy();
     opt.authority_key = key_stream.str();
   }
+  queue_capacity = fit_queue_to_descriptor_limit(queue_capacity, worker_count);
   GrapheneDB db;
-  auto st = db.open(dir, opt);
-  if (!st) { std::cerr << st.message << "\n"; return 1; }
+  const auto open_status = db.open(dir, opt);
+  if (!open_status) { std::cerr << open_status.message << "\n"; return 1; }
   const TrustedAuthority server_authority = db.issue_authority(opt.authority_key);
 
   int server_fd = ::socket(AF_INET, SOCK_STREAM, 0);

@@ -192,6 +192,10 @@ if(GRAPHENEDB_BUILD_TESTS)
     endif()
   endif()
 
+  add_executable(graphenedb_checkpoint_overlap_tests tests/test_checkpoint_overlap.cpp)
+  target_link_libraries(graphenedb_checkpoint_overlap_tests PRIVATE graphenedb)
+  add_test(NAME graphenedb_checkpoint_overlap_tests COMMAND graphenedb_checkpoint_overlap_tests)
+
   add_executable(graphenedb_rc5_crash_matrix_tests tests/test_rc5_crash_matrix.cpp)
   target_link_libraries(graphenedb_rc5_crash_matrix_tests PRIVATE graphenedb)
   add_test(NAME graphenedb_rc5_crash_matrix_tests COMMAND graphenedb_rc5_crash_matrix_tests)
@@ -277,6 +281,12 @@ if(GRAPHENEDB_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/server_launch_hardening_test.py $<TARGET_FILE:graphenedb_server>
     )
     set_tests_properties(graphenedb_server_launch_hardening_tests PROPERTIES TIMEOUT 60)
+
+    add_test(
+      NAME graphenedb_server_critical_regression_tests
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/server_critical_regression_test.py $<TARGET_FILE:graphenedb_server>
+    )
+    set_tests_properties(graphenedb_server_critical_regression_tests PROPERTIES TIMEOUT 180)
 
     add_test(
       NAME graphenedb_server_pilot_contract_tests

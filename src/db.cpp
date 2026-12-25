@@ -338,6 +338,8 @@ struct GrapheneDB::Impl {
   uint64_t txid{1};
   uint32_t next_node_id{0};
   uint32_t next_edge_id{0};
+  // Endpoints named by replayed WAL edges but absent from graphene.data.
+  std::vector<uint32_t> unresolved_endpoints;
   size_t live_node_count{0};
   size_t live_edge_count{0};
   std::unique_ptr<VectorIndex> vector_index;
@@ -981,15 +983,17 @@ struct GrapheneDB::Impl {
     next_node_id = 0; next_edge_id = 0; version = std::max<uint64_t>(version, 1);
     uint64_t current_snap = 0;
     for (const auto& n : nodes) {
-      if (n.created_version == kInfVersion) continue;
-      current_snap = std::max(current_snap, n.created_version);
       if (n.deleted_version != kInfVersion) current_snap = std::max(current_snap, n.deleted_version);
+      if (n.created_version != kInfVersion) current_snap = std::max(current_snap, n.created_version);
     }
     for (const auto& e : edges) {
       if (e.created_version == kInfVersion) continue;
       current_snap = std::max(current_snap, e.created_version);
       if (e.deleted_version != kInfVersion) current_snap = std::max(current_snap, e.deleted_version);
     }
+    // Trailing tombstones are still named by the WAL, so reserve their IDs.
+    next_node_id = static_cast<uint32_t>(nodes.size());
+    version = std::max(version, current_snap + 1);
     for (auto& n : nodes) {
       if (n.created_version == kInfVersion) continue;
       next_node_id = std::max(next_node_id, n.id + 1);
@@ -1149,7 +1153,15 @@ struct GrapheneDB::Impl {
           metadata_field = 13;
         }
         if (!parse_metadata(p[metadata_field], &e.metadata)) return Status::error(ErrorCode::DataCorrupt, "bad edge metadata");
-        if (e.from >= nodes.size() || e.to >= nodes.size()) return Status::error(ErrorCode::EdgeInvalid, "edge endpoint missing during replay");
+        for (uint32_t endpoint : {e.from, e.to}) {
+          if (endpoint < nodes.size()) continue;
+          // A crash between checkpoint replacement and WAL truncation leaves a
+          // WAL older than graphene.data. The endpoint is then deleted later in
+          // the same WAL; check_replayed_endpoints() verifies that.
+          if (op == "DATA_EDGE") return Status::error(ErrorCode::EdgeInvalid, "edge endpoint missing during replay");
+          unresolved_endpoints.push_back(endpoint);
+          ensure_node_slot(endpoint);
+        }
         ensure_edge_slot(e.id);
         edges[e.id] = std::move(e);
         return Status::ok();
@@ -1158,7 +1170,12 @@ struct GrapheneDB::Impl {
         if (p.size() != 3) return Status::error(ErrorCode::DataCorrupt, "bad delete node record");
         uint32_t id = static_cast<uint32_t>(std::stoul(p[1]));
         uint64_t v = std::stoull(p[2]);
-        if (id >= nodes.size()) return Status::error(ErrorCode::NodeNotFound, "delete missing node during replay");
+        if (id >= nodes.size()) {
+          // Already applied by a checkpoint whose WAL truncation was interrupted.
+          // Keep a tombstone so the ID is not reused while the WAL names it.
+          if (!fs::exists(data_path)) return Status::error(ErrorCode::NodeNotFound, "delete missing node during replay");
+          ensure_node_slot(id);
+        }
         nodes[id].deleted_version = v;
         return Status::ok();
       }
@@ -1166,6 +1183,14 @@ struct GrapheneDB::Impl {
     } catch (const std::exception& e) {
       return Status::error(ErrorCode::DataCorrupt, std::string("parse error: ") + e.what());
     }
+  }
+
+  Status check_replayed_endpoints() {
+    for (uint32_t id : unresolved_endpoints)
+      if (nodes[id].created_version == kInfVersion && nodes[id].deleted_version == kInfVersion)
+        return Status::error(ErrorCode::EdgeInvalid, "edge endpoint missing during replay");
+    unresolved_endpoints.clear();
+    return Status::ok();
   }
 
   Status load_framed_file(const fs::path& path, bool transactional, bool stop_on_bad_frame) {
@@ -1542,11 +1567,13 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
       if (tec) { impl_->release_lock(); return Status::error(ErrorCode::IoError, "cannot quarantine stale temp file " + tmp.string() + ": " + tec.message()); }
     }
   }
-  impl_->nodes.clear(); impl_->edges.clear(); impl_->version = 1; impl_->txid = std::max<uint64_t>(1, manifest_txid); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear();
+  impl_->nodes.clear(); impl_->edges.clear(); impl_->unresolved_endpoints.clear(); impl_->version = 1; impl_->txid = std::max<uint64_t>(1, manifest_txid); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear();
   auto dst = impl_->load_framed_file(impl_->data_path, false, false);
   if (!dst) { impl_->release_lock(); return dst; }
   auto wst = impl_->load_framed_file(impl_->wal_path, true, true);
   if (!wst) { impl_->release_lock(); return wst; }
+  auto endpoint_status = impl_->check_replayed_endpoints();
+  if (!endpoint_status) { impl_->release_lock(); return endpoint_status; }
   impl_->rebuild_indexes();
   if (impl_->opt.physical_lattice_primary) {
     auto pst = impl_->write_physical_lattice_binary_unlocked(impl_->dense_lattice_cells);

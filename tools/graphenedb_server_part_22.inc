@@ -35,6 +35,7 @@
   };
 
   graphenedb::server::BoundedWorkerPool pool(worker_count, queue_capacity, handle_client, metrics);
+  bool listener_failed = false;
   while (!g_stop) {
     sockaddr_in peer{};
     socklen_t peer_len = sizeof(peer);
@@ -42,8 +43,19 @@
     if (fd < 0) {
       if (g_stop) break;
       if (errno == EINTR) continue;
-      perror("accept");
-      break;
+      const int accept_error = errno;
+      if (!accept_error_is_transient(accept_error)) {
+        std::cerr << "accept: " << std::strerror(accept_error) << "\n";
+        listener_failed = true;
+        break;
+      }
+      // Back off when resources are exhausted: the pending connection stays
+      // queued, so an immediate retry would spin.
+      if (accept_error == EMFILE || accept_error == ENFILE ||
+          accept_error == ENOBUFS || accept_error == ENOMEM) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+      continue;
     }
     char ipbuf[INET_ADDRSTRLEN]{};
     const char* ip = inet_ntop(AF_INET, &peer.sin_addr, ipbuf, sizeof(ipbuf));
@@ -67,7 +79,7 @@
     emit_structured_log(log.str());
   }
   pool.shutdown();
-  int exit_code = 0;
+  int exit_code = listener_failed ? 1 : 0;
   if (shutdown_checkpoint) {
     const auto checkpoint_started = std::chrono::steady_clock::now();
     const auto cst = db.compact();

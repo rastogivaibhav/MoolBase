@@ -46,6 +46,12 @@ file, atomically replaces the canonical data file, flushes the containing
 directory where supported, and then durably truncates the WAL. Derived lattice
 sidecars are rebuilt from the canonical data/WAL state.
 
+A crash between replacement and truncation leaves a WAL that overlaps the newer
+data file. Replay accepts deletions the checkpoint already applied, and edges
+whose missing endpoint is deleted later in the same WAL. IDs named by that WAL
+stay reserved until it is truncated. An edge endpoint the WAL does not explain
+still fails open with `EdgeInvalid`. No record or format version changed.
+
 ## Compatibility
 
 Storage v2 reads the older v1 node and edge field counts used before lattice metadata existed. Missing lattice fields are treated as absent coordinates and default bond metadata.

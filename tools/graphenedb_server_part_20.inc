@@ -1,10 +1,10 @@
-          runtime_options.dialectic.as_of = json_value(body, "as_of");
+          runtime_options.dialectic.as_of = json_value(fields, "as_of");
           runtime_options.max_recursive_cycles =
-              std::clamp<uint32_t>(json_u32(body, "max_recursive_cycles", 2), 0, 3);
+              std::clamp<uint32_t>(json_u32(fields, "max_recursive_cycles", 2), 0, 3);
           ModelWorld world;
           CompleteHypoKoshRuntime runtime(db, &world);
           const auto result = runtime.reason(
-              embed_text(query, dim), json_u64(body, "signature", 0), runtime_options);
+              embed_text(query, dim), json_u64(fields, "signature", 0), runtime_options);
           out = hypokosh_runtime_json(result);
         }
       } else if (method == "POST" && path == "/v1/reason/hypokosh") {

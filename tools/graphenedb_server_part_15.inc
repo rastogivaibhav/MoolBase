@@ -124,6 +124,30 @@ static void structured_request_log(const std::string& request_id,
 }
 
 
+// Queued and active connections each hold a descriptor. Keep enough spare for
+// WAL, checkpoint and backup files, so load is answered with 503 rather than
+// failing storage I/O. Raises the soft limit first, within the hard limit.
+static size_t fit_queue_to_descriptor_limit(size_t queue_capacity, size_t workers) {
+  constexpr size_t kReservedDescriptors = 64;
+  const size_t overhead = workers + kReservedDescriptors;
+  rlimit limit{};
+  if (::getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY) return queue_capacity;
+  const rlim_t wanted = static_cast<rlim_t>(queue_capacity) + overhead;
+  if (limit.rlim_cur < wanted) {
+    rlimit raised = limit;
+    raised.rlim_cur = limit.rlim_max == RLIM_INFINITY ? wanted : std::min(wanted, limit.rlim_max);
+    if (::setrlimit(RLIMIT_NOFILE, &raised) == 0) limit = raised;
+  }
+  const size_t available = static_cast<size_t>(limit.rlim_cur);
+  return available > overhead ? std::min(queue_capacity, available - overhead) : 1;
+}
+
+// False only when the listening socket itself is unusable.
+static bool accept_error_is_transient(int error) {
+  return error != EBADF && error != EINVAL && error != ENOTSOCK &&
+         error != EOPNOTSUPP && error != EFAULT;
+}
+
 int main(int argc, char** argv) {
   if (argc < 4) {
     std::cerr << "usage: graphenedb_server <db_dir> <dimension> <port> [options]\n"

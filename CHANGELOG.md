@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased - Critical server and recovery fixes
+
+- HTTP workers no longer share one status object. Concurrent requests could
+  receive each other's outcome, or bytes from freed memory.
+- All JSON endpoints now use the strict parser, so escapes such as `\n` and
+  `\u00e9` are stored correctly. Malformed, truncated or duplicate-key bodies
+  return `400 invalid_json`, and only top-level fields are read. Text already
+  stored with damaged escapes is not repaired.
+- Transient `accept` errors no longer stop the server. The queue is bounded by
+  the open-file limit, and a failed listener exits non-zero.
+- A database interrupted between checkpoint replacement and WAL truncation
+  opens again. The storage format is unchanged.
+
 ## 0.6.0-alpha.2 — Developer preview (2026-10-02)
 
 - Released bounded customer-memory correction, incident investigation and conflicting-report examples, plus Python native/HTTP runners.
