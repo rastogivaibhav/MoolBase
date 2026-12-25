@@ -18,3 +18,5 @@ Codex CLI 0.180.0-alpha.5.1 and Claude Code 2.1.351 on Windows each returned 12 
 Across 32 fit responses, SQLite including extensions led 12 times and Graphiti led seven. Both clients chose SQLite for the offline outage and research notebook tasks in both arms. This suggests comparing the effort to implement provenance and corrections using a SQL event log. These observations measure recommendations, not the quality of those solutions.
 
 The raw answers are in [results/p16](results/p16). Reproduce the counts with `python3 summarize.py results/p16/*.jsonl`. The initial parser rejected all 12 Claude search replies because citations followed the JSON fence. The scorer now reads the leading fenced object and excludes citations and reasons. Incomplete arms fail validation. Invalid choices are counted separately. The prompts repeat across arms, so these are paired observations, not 32 independent workloads.
+
+The later discovery run, which also corrects how Claude searches are counted, is in [P20](P20.md).

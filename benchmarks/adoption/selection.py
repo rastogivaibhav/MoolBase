@@ -17,8 +17,9 @@ def command(agent, search=False):
         return ["claude", "-p", "--tools", "WebSearch" if search else "",
                 "--permission-mode", "dontAsk", "--strict-mcp-config",
                 "--setting-sources", "project", "--no-session-persistence",
-                "--disable-slash-commands", "--output-format", "json"] + (
-                    ["--allowedTools", "WebSearch"] if search else [])
+                "--disable-slash-commands", "--output-format"] + (
+                    # The result summary reports zero searches even when the tool runs.
+                    ["stream-json", "--verbose", "--allowedTools", "WebSearch"] if search else ["json"])
     return ["codex", *(["--search"] if search else []), "exec",
             "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "shell_tool",
@@ -32,10 +33,7 @@ def request(agent, prompt, search=False):
     if result.returncode:
         raise RuntimeError((result.stdout or result.stderr)[-400:])
     if agent == "claude":
-        envelope = json.loads(result.stdout)
-        if envelope.get("is_error"):
-            raise RuntimeError(envelope["result"])
-        return envelope["result"], envelope.get("usage", {}).get("server_tool_use", {})
+        return claude_reply(result.stdout, search)
     if search:
         events = [json.loads(line) for line in result.stdout.splitlines()]
         items = [e["item"] for e in events if e.get("type") == "item.completed"]
@@ -43,6 +41,21 @@ def request(agent, prompt, search=False):
         return messages[-1] if messages else "", {
             "web_search_requests": sum(item["type"] == "web_search" for item in items)}
     return result.stdout, {}
+
+
+def claude_reply(stdout, search):
+    events = [json.loads(line) for line in stdout.splitlines()] if search else [json.loads(stdout)]
+    # Other events can follow the result in a stream.
+    envelope = next(e for e in reversed(events) if search is False or e.get("type") == "result")
+    if envelope.get("is_error"):
+        raise RuntimeError(envelope["result"])
+    if not search:
+        return envelope["result"], envelope.get("usage", {}).get("server_tool_use", {})
+    calls = sum(block.get("type") == "tool_use" and block.get("name") == "WebSearch"
+                for event in events if event.get("type") == "assistant"
+                for block in event["message"]["content"])
+    models = [event["model"] for event in events if event.get("subtype") == "init"]
+    return envelope["result"], {"web_search_requests": calls, "model": models[0] if models else None}
 
 
 def parse(answer):

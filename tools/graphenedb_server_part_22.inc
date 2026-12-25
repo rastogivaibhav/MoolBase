@@ -34,26 +34,26 @@
     structured_request_log(request_id, client_ip, method, path, code, duration_us, req.size(), resp.size(), !rate_allowed);
   };
 
-  graphenedb::server::BoundedWorkerPool pool(worker_count, queue_capacity, handle_client, metrics);
-  while (!g_stop) {
-    sockaddr_in peer{};
-    socklen_t peer_len = sizeof(peer);
-    int fd = ::accept(server_fd, reinterpret_cast<sockaddr*>(&peer), &peer_len);
-    if (fd < 0) {
-      if (g_stop) break;
-      if (errno == EINTR) continue;
-      perror("accept");
-      break;
+  std::atomic<size_t> buffered_bytes{0};
+  graphenedb::server::BoundedWorkerPool pool(worker_count, queue_capacity, [&](ConnectionTask task) {
+    const size_t held = task.request.bytes.size();
+    handle_client(std::move(task));
+    buffered_bytes.fetch_sub(held, std::memory_order_relaxed);
+  }, metrics);
+  bool listener_failed = false;
+  {
+    ConnectionReader::Limits limits;
+    limits.max_connections = receiving_capacity(queue_capacity);
+    limits.max_request_bytes = max_request_bytes;
+    limits.max_buffered_bytes = max_request_bytes * std::max<size_t>(4, 2 * worker_count);
+    limits.idle_timeout = std::chrono::seconds(socket_timeout_seconds);
+    limits.total_timeout = std::chrono::seconds(request_timeout_seconds);
+    ConnectionReader reader(limits, buffered_bytes, metrics,
+                            [&](ConnectionTask task) { return pool.submit(std::move(task)); });
+    while (!g_stop && !listener_failed) {
+      if (!reader.poll_once(server_fd) && !g_stop) listener_failed = true;
     }
-    char ipbuf[INET_ADDRSTRLEN]{};
-    const char* ip = inet_ntop(AF_INET, &peer.sin_addr, ipbuf, sizeof(ipbuf));
-    ConnectionTask task{fd, ip ? std::string(ip) : std::string("unknown")};
-    if (!pool.submit(std::move(task))) {
-      const std::string body = "{\"error\":\"server_overloaded\"}";
-      const auto resp = response(503, body, {}, "application/json", 1);
-      (void)write_all(fd, resp);
-      ::close(fd);
-    }
+    reader.finish();
   }
   if (g_listen_fd >= 0) {
     ::close(static_cast<int>(g_listen_fd));
@@ -67,7 +67,7 @@
     emit_structured_log(log.str());
   }
   pool.shutdown();
-  int exit_code = 0;
+  int exit_code = listener_failed ? 1 : 0;
   if (shutdown_checkpoint) {
     const auto checkpoint_started = std::chrono::steady_clock::now();
     const auto cst = db.compact();

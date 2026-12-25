@@ -2,7 +2,7 @@
 
 This developer-preview toolkit lets external reviewers reproduce local engineering checks. It provides no institutional endorsement, production certification or comparative superiority claim.
 
-The reviewed source pin `96b1b709648e127350ab89f377d0f53aa5c31fe0` is a research candidate based on master `c14b935`. Since the previous pin `d14785ed7f255a077a09b75cfbda7438bd6b4e5b`, O15 adds exhaustive membership checks and cognition-only exception controls. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
+The reviewed source pin `f41a01f7ada7059ff5e7703bf80492ea9a64879f` is a development candidate. Since the previous pin `bc464c4d7dc68c5c32dad6ef87d64f618399ef5c`, it fixes server concurrency, request decoding, checkpoint recovery, locking and locale-dependent storage, and adds adoption and comparison records that the acceptance build does not use. All profiles require the checkpoint, reopen and server regression tests for those fixes. All profiles require ontology integrity. Registry and scoped deduction tests are cognition-only. The runner records the actual checkout and binary hashes. Published audit.3 packages have a separate pin, `f78640d11bc204a8571c1c31e58b6a0f4464880a`. Use the source checkout throughout this procedure.
 
 ## 1. Independent start
 

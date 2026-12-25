@@ -1,4 +1,5 @@
 #include "graphene/learning.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,7 +34,7 @@ bool valid_identity(const std::string& value) {
 }
 
 std::string precise(double value) {
-  std::ostringstream output;
+  auto output = numeric_text::classic<std::ostringstream>();
   output << std::setprecision(std::numeric_limits<double>::max_digits10)
          << value;
   return output.str();
@@ -48,13 +49,8 @@ bool parse_bool(const std::string& value) {
 }
 
 double parse_double(const std::string& value, double fallback = 0.0) {
-  try {
-    size_t consumed = 0;
-    const double parsed = std::stod(value, &consumed);
-    if (consumed == value.size() && std::isfinite(parsed)) return parsed;
-  } catch (...) {
-  }
-  return fallback;
+  double parsed = 0.0;
+  return numeric_text::parse_double(value, &parsed) && std::isfinite(parsed) ? parsed : fallback;
 }
 
 uint64_t parse_u64(const std::string& value, uint64_t fallback = 0) {
@@ -82,7 +78,7 @@ std::string policy_source(const std::string& tenant_id) {
 }
 
 std::string encode_ids(const std::vector<uint32_t>& values) {
-  std::ostringstream output;
+  auto output = numeric_text::classic<std::ostringstream>();
   for (size_t index = 0; index < values.size(); ++index) {
     if (index) output << ',';
     output << values[index];

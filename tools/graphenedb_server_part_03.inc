@@ -61,6 +61,16 @@ static bool endpoint_requires_json_body(const std::string& method, const std::st
          path == "/v1/admin/backup";
 }
 
+// The remaining JSON endpoints parse the raw body with their own typed schemas.
+static bool endpoint_uses_request_fields(const std::string& method, const std::string& path) {
+  return endpoint_requires_json_body(method, path) && path != "/v1/extractions" &&
+         path != "/v1/reason/hypokosh" &&
+         path != "/v1/learning/episodes" &&
+         path != "/v1/learning/episodes/quarantine" &&
+         path != "/v1/learning/policies/decisions" &&
+         path != "/v1/learning/policies/evaluate";
+}
+
 static bool application_json_content_type(const std::string& headers) {
   std::string value = lower_copy(header_value(headers, "content-type"));
   const auto semicolon = value.find(';');

@@ -65,6 +65,46 @@ Status create_file_exclusive(const std::filesystem::path& path, const std::strin
   return st;
 }
 
+Status lock_file(const std::filesystem::path& path, FileHandle* out, std::string* previous) {
+  // Sharing only reads makes any second read-write open fail while we hold it.
+  HANDLE h = ::CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                           nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) {
+    if (::GetLastError() == ERROR_SHARING_VIOLATION)
+      return Status::error(ErrorCode::LockBusy, "file is locked: " + path.string());
+    return Status::error(ErrorCode::IoError, "CreateFileW lock file failed");
+  }
+  previous->clear();
+  char buffer[256];
+  DWORD count = 0;
+  while (true) {
+    if (!::ReadFile(h, buffer, sizeof(buffer), &count, nullptr)) {
+      ::CloseHandle(h);
+      return Status::error(ErrorCode::IoError, "cannot read lock file");
+    }
+    if (count == 0) break;
+    previous->append(buffer, count);
+  }
+  *out = reinterpret_cast<FileHandle>(h);
+  return Status::ok();
+}
+
+Status rewrite_locked_file(FileHandle handle, const std::string& contents) {
+  HANDLE h = reinterpret_cast<HANDLE>(handle);
+  if (::SetFilePointer(h, 0, nullptr, FILE_BEGIN) == INVALID_SET_FILE_POINTER || !::SetEndOfFile(h))
+    return Status::error(ErrorCode::IoError, "cannot rewrite lock file");
+  auto st = write_all(handle, contents.data(), contents.size());
+  return st ? flush(handle) : st;
+}
+
+void remove_locked_file(const std::filesystem::path& path, FileHandle handle) {
+  // Empty means released. If a new owner opens the file between the close and
+  // the delete, the delete fails and that owner keeps it.
+  (void)rewrite_locked_file(handle, {});
+  close_file(handle);
+  ::DeleteFileW(path.wstring().c_str());
+}
+
 Status flush_path(const std::filesystem::path& path) {
   HANDLE h = ::CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE,
                            FILE_SHARE_READ, nullptr, OPEN_EXISTING,

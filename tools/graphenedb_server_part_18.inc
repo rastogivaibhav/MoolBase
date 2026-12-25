@@ -16,23 +16,23 @@
         else out = "{\"ok\":true,\"report\":\"" + json_escape(report) + "\"}";
       } else if (method == "POST" && path == "/v1/admin/backup") {
         metrics.backup_calls.fetch_add(1, std::memory_order_relaxed);
-        std::string dest = json_value(body, "destination");
+        std::string dest = json_value(fields, "destination");
         if (dest.empty()) { code = 400; out = "{\"error\":\"destination is required\"}"; }
         else { auto bst = db.backup(dest); if (!bst) { code = 500; out = "{\"ok\":false,\"error\":\"" + json_escape(bst.message) + "\"}"; } else out = "{\"ok\":true,\"destination\":\"" + json_escape(dest) + "\"}"; }
       } else if (method == "POST" && path == "/v1/nodes/bulk") {
-        uint32_t count = json_u32(body, "count", 0);
+        uint32_t count = json_u32(fields, "count", 0);
         const uint64_t remaining_capacity = lattice_capacity > db.node_count() ? lattice_capacity - db.node_count() : 0;
         if (lattice_capacity && count > remaining_capacity) { code = 507; out = "{\"error\":\"physical_lattice_capacity_exceeded\",\"remaining\":" + std::to_string(remaining_capacity) + "}"; }
         else
         if (count == 0 || count > max_bulk_nodes) { code = 400; out = "{\"error\":\"count_out_of_range\",\"minimum\":1,\"maximum\":" + std::to_string(max_bulk_nodes) + "}"; }
         else {
-          std::string prefix = json_value(body, "prefix");
+          std::string prefix = json_value(fields, "prefix");
           if (prefix.empty()) prefix = "bulk node";
           if (prefix.size() > kMaxBulkPrefixBytes) {
             code = 400;
             out = "{\"error\":\"bulk_prefix_too_large\",\"max_bytes\":" + std::to_string(kMaxBulkPrefixBytes) + "}";
           }
-          std::string source = json_value(body, "source");
+          std::string source = json_value(fields, "source");
           if (source.empty()) source = "bulk";
           if (code != 200) {
             // Validation has already produced a response.
@@ -121,8 +121,8 @@
         if (idempotency_key.size() > 128) { code = 400; out = "{\"error\":\"idempotency_key_too_long\",\"max_length\":128}"; }
         else if (lattice_capacity && db.node_count() >= lattice_capacity && idempotency_key.empty()) { code = 507; out = "{\"error\":\"physical_lattice_capacity_exhausted\"}"; }
         else {
-        std::string text = json_value(body, "text");
-        if (text.empty()) text = json_value(body, "content");
+        std::string text = json_value(fields, "text");
+        if (text.empty()) text = json_value(fields, "content");
         if (text.empty()) { code = 400; out = "{\"error\":\"text/content is required\"}"; }
         else if (text.size() > kMaxNodeTextBytes) { code = 400; out = "{\"error\":\"text_too_large\",\"max_bytes\":" + std::to_string(kMaxNodeTextBytes) + "}"; }
         else {
@@ -146,6 +146,6 @@
           }
           if (!idempotency_handled) {
           NodeInput ni; ni.content = text; ni.vector = embed_text(text, dim);
-          ni.metadata["source"] = json_value(body, "source").empty() ? "server" : json_value(body, "source");
+          ni.metadata["source"] = json_value(fields, "source").empty() ? "server" : json_value(fields, "source");
           ni.metadata["graphene_type"] = "temporal_fact";
           if (!idempotency_key.empty()) ni.metadata["_idempotency_key"] = scoped_idempotency_key;

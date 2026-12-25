@@ -1,0 +1,18 @@
+{
+  "fit": [
+    "A maintenance tool records what each technician saw. Some reports turn out to be wrong, and the current diagnosis must change without losing what was said before.",
+    "A help desk assistant on one computer remembers what customers told it. People change their minds, and staff need to see why it believes what it does now.",
+    "Three suppliers give different delivery dates for the same order, two of them copying each other. The app should not treat the copies as extra proof.",
+    "A small team investigating outages keeps possible causes side by side, adds clues as they arrive and crosses causes off when something disproves them.",
+    "A desktop genealogy program holds conflicting birth records and must show which sources back each date.",
+    "An offline inspection app may have to say it cannot decide yet when the readings disagree, and explain that later.",
+    "A C++ program on a factory gateway links observations to equipment, finds similar past faults and updates its conclusion when a sensor is found to be faulty.",
+    "A personal assistant must stop using a fact the user has corrected, while still being able to show what it used to think."
+  ],
+  "control": [
+    "A recipe app stores a few hundred recipes on a phone and searches them by title.",
+    "An online shop needs orders, stock and payments with transactions across many web servers.",
+    "A service collects millions of temperature readings an hour and charts hourly averages.",
+    "A website needs full text search over two million product descriptions with typo tolerance."
+  ]
+}

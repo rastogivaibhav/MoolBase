@@ -104,35 +104,40 @@ static std::string build_bundle_json(GrapheneDB& db, uint32_t anchor, uint32_t m
   }
   q.push({anchor, {anchor}, {}, 1.0, false, false});
   seen_at_depth.insert({anchor, 0});
-  const size_t edge_total = db.edge_count();
   while (!q.empty()) {
     State cur = q.front(); q.pop();
     uint32_t depth = static_cast<uint32_t>(cur.edges.size());
     if (depth >= max_hops) continue;
-    for (uint32_t eid = 0; eid < edge_total + 1000; ++eid) {
-      auto e = db.get_edge(eid);
-      if (!e) {
-        if (eid > edge_total + 16) break;
-        continue;
-      }
-      if (e->from != cur.node) continue;
-      if (!edge_allowed(e->origin, mode)) continue;
-      if (!edge_valid_at(db, *e, as_of)) continue;
-      uint32_t next = e->to;
+    for (const Edge& e : db.outgoing_edges(cur.node)) {
+      if (!edge_allowed(e.origin, mode)) continue;
+      if (!edge_valid_at(db, e, as_of)) continue;
+      uint32_t next = e.to;
       if (std::find(cur.nodes.begin(), cur.nodes.end(), next) != cur.nodes.end()) continue;
       auto next_node = db.get_node(next);
       if (next_node && !node_valid_at(*next_node, as_of)) continue;
       State ns = cur;
       ns.node = next;
       ns.nodes.push_back(next);
-      ns.edges.push_back(eid);
-      ns.confidence *= e->confidence;
-      ns.contradiction = ns.contradiction || e->role == EdgeRole::Contradicts;
-      ns.hypothetical = ns.hypothetical || e->origin == EdgeOrigin::Hypothetical;
+      ns.edges.push_back(e.id);
+      ns.confidence *= e.confidence;
+      ns.contradiction = ns.contradiction || e.role == EdgeRole::Contradicts;
+      ns.hypothetical = ns.hypothetical || e.origin == EdgeOrigin::Hypothetical;
       by_target[next].push_back(ns);
       if (seen_at_depth.insert({next, depth + 1}).second) q.push(ns);
     }
   }
+
+  // Valid contradictions touching a node, looked up once however many targets share it.
+  std::unordered_map<uint32_t, std::vector<Edge>> contradictions;
+  const auto contradictions_at = [&](uint32_t node) -> const std::vector<Edge>& {
+    const auto [it, added] = contradictions.try_emplace(node);
+    if (added) {
+      for (const auto& incident : {db.outgoing_edges(node), db.incoming_edges(node)})
+        for (const Edge& e : incident)
+          if (e.role == EdgeRole::Contradicts && edge_valid_at(db, e, as_of)) it->second.push_back(e);
+    }
+    return it->second;
+  };
 
   std::ostringstream js;
   js << "{\"anchor\":" << anchor << ",\"mode\":\"" << json_escape(mode.empty()?"balanced":mode) << "\",\"as_of\":\"" << json_escape(as_of) << "\",\"max_hops\":" << max_hops << ",\"targets\":[";
@@ -145,6 +150,8 @@ static std::string build_bundle_json(GrapheneDB& db, uint32_t anchor, uint32_t m
     std::vector<Edge> attached_contradictions;
     std::set<uint32_t> bundle_nodes;
     for (const auto& st : kv.second) for (uint32_t n : st.nodes) bundle_nodes.insert(n);
-    std::set<uint32_t> attached_ids;
-    for (uint32_t eid = 0; eid < edge_total + 1000; ++eid) {
-      auto e = db.get_edge(eid);
+    std::map<uint32_t, Edge> attached;  // Ordered by edge ID, without duplicates.
+    for (uint32_t n : bundle_nodes)
+      for (const Edge& e : contradictions_at(n)) attached.emplace(e.id, e);
+    for (const auto& [id, e] : attached) attached_contradictions.push_back(e);
+    has_contra = has_contra || !attached.empty();
