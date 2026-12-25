@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 from selection import request
 
@@ -77,6 +78,38 @@ def run_generated(code, task, binary):
     return result.returncode, result.stdout.splitlines(), result.stderr[-300:]
 
 
+def wsl_healthy():
+    try:
+        done = subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", "true"], capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return False
+    return done.returncode == 0
+
+
+def infrastructure_failure(status, lines):
+    """WSL itself failed: its errors are UTF-16 text on stdout with exit code 0xFFFFFFFF."""
+    return status in (-1, 0xFFFFFFFF) or any("\x00" in line for line in lines)
+
+
+def run_with_retries(code, task, binary, attempts=3):
+    """Retry only when WSL fails. A failure of the generated script itself is never retried."""
+    log = []
+    for _ in range(attempts):
+        try:
+            status, lines, error = run_generated(code, task, binary)
+        except subprocess.TimeoutExpired:
+            if wsl_healthy():
+                return "timeout", None, [], "", log
+            log.append("timeout while WSL was unhealthy")
+            time.sleep(20)
+            continue
+        if not infrastructure_failure(status, lines):
+            return "ran", status, lines, error, log
+        log.append(f"WSL failure, exit {status}")
+        time.sleep(20)
+    return "infrastructure error", None, [], "", log
+
+
 def trial(task, binary, expected):
     row = dict(task="integration_task.json")
     prompt = PROMPT.format(reference=REFERENCE.read_text(encoding="utf8"))
@@ -89,10 +122,10 @@ def trial(task, binary, expected):
         return dict(row, outcome="syntax error", detail=str(error))
     if row["imports_outside_allowlist"]:
         return dict(row, outcome="not run: disallowed import")
-    try:
-        status, lines, error = run_generated(code, task, binary)
-    except subprocess.TimeoutExpired:
-        return dict(row, outcome="timeout")
+    kind, status, lines, error, log = run_with_retries(code, task, binary)
+    row["infrastructure_retries"] = log
+    if kind != "ran":
+        return dict(row, outcome=kind)
     row.update(exit=status, output=lines, stderr=error)
     row["outcome"] = "pass" if status == 0 and lines == expected else "wrong output"
     return row

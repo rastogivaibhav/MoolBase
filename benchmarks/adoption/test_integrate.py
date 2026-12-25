@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from integrate import ROOT, disallowed, extract, wsl_path
+from integrate import ROOT, disallowed, extract, infrastructure_failure, wsl_path
 
 
 class IntegrationHarnessTests(unittest.TestCase):
@@ -17,6 +17,13 @@ class IntegrationHarnessTests(unittest.TestCase):
 
     def test_windows_path(self):
         self.assertEqual(wsl_path("C:/Users/x/a.py"), "/mnt/c/Users/x/a.py")
+
+
+class InfrastructureTests(unittest.TestCase):
+    def test_wsl_errors_are_not_agent_failures(self):
+        self.assertTrue(infrastructure_failure(4294967295, ["C\x00a\x00t\x00"]))
+        self.assertFalse(infrastructure_failure(1, ["Traceback"]))
+        self.assertFalse(infrastructure_failure(0, ["resolved | x"]))
 
 
 class SandboxTests(unittest.TestCase):
