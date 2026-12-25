@@ -31,7 +31,7 @@ docker run -d --name moolbase --platform linux/amd64 \
   vaibhavrastogi90/moolbase:0.6.0-audit.3
 ```
 
-This versioned tag is proposed and must be confirmed on Docker Hub before using it.
+This versioned tag is proposed and must be confirmed on Docker Hub before using it. The audit.3 version predates the server and storage fixes in the [changelog](../CHANGELOG.md); until a fixed image is published, build the image from the [fixed source](DEVELOPER_QUICKSTART.md#build-the-fixed-source).
 
 
 The server listens on host loopback port 8080 by default (container port 8080). Storage is in the named Docker volume `moolbase-data`, mounted at `/var/lib/graphenedb`. The existing Dockerfile ships a native C++ executable, not an interactive browser frontend. Do not expose this evaluation server publicly without authentication, a TLS reverse proxy and resource controls. Verify API endpoints with the repo's actual server API documentation; do not assume an undocumented REST endpoint.

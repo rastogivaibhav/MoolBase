@@ -8,7 +8,9 @@
 
 MoolBase keeps observations, competing explanations and an inspectable record of why a decision changed. Its embedded C++20 database stores nodes with content, vectors and provenance metadata, connected by typed relationships. Optional reasoning layers expose alternatives, opposition and decision receipts. Try a customer-memory correction before exploring the architecture.
 
-**Recommended for new evaluations:** [0.6.0-audit.3 corrected build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), with runtime built from `f78640d11bc204a8571c1c31e58b6a0f4464880a` and [source including corrected examples](docs/DEVELOPER_QUICKSTART.md) at `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
+**Recommended for integrations and the HTTP server:** [build the fixed source](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source) at `9e3b1e86d1a56c795c4e574a8f4da9e013d8c37c`. The audit.3 packages predate these [server and storage fixes](CHANGELOG.md), and no fixed package has been published yet.
+
+**For trying the examples:** [0.6.0-audit.3 evaluation build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), with runtime built from `f78640d11bc204a8571c1c31e58b6a0f4464880a` and [source including corrected examples](docs/DEVELOPER_QUICKSTART.md) at `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
 
