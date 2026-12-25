@@ -1,0 +1,113 @@
+"""Ask an agent to write a small app around the published showcase binary, run it, and compare
+its output with a reference run. Generated code runs in WSL with a timeout and an import allowlist."""
+import argparse
+import ast
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from selection import request
+
+ROOT = Path(__file__).parent
+REFERENCE = ROOT.parents[1] / "examples/customer_showcase/python_memory.py"
+ALLOWED = {"argparse", "json", "pathlib", "subprocess", "sys", "tempfile", "os", "shutil", "csv", "io", "collections", "typing", "dataclasses", "re"}
+PROMPT = """Write a Python 3 command-line script, app.py, that uses a compiled MoolBase showcase
+binary to follow how a decision changes as evidence arrives. Usage:
+python3 app.py EVENTS.json --binary PATH
+EVENTS.json has "hypotheses" (list of strings) and "events" (list of objects with id, content,
+family, target, kind, verified, retire). Print one line per event, in order, as
+"<status> | <chosen hypothesis text>" using exactly "No operative answer" when nothing is chosen.
+Use only the Python standard library, no network, and do not print anything else.
+Below is an existing script from the same repository that already drives this binary. Reuse
+its calling convention.
+```python
+{reference}
+```
+Return only the finished script in one python code block."""
+
+
+def extract(answer):
+    match = re.search(r"```(?:python)?\s*\n(.*?)```", answer, re.S)
+    return match.group(1) if match else answer
+
+
+def disallowed(code):
+    tree = ast.parse(code)
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            names.add((node.module or "").split(".")[0])
+    return sorted(names - ALLOWED)
+
+
+def wsl_path(path):
+    path = Path(path).resolve()
+    return f"/mnt/{path.drive[0].lower()}{path.as_posix()[2:]}"
+
+
+def reference(task, binary):
+    """One independent run of the binary, scored the same way the published script scores it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        rows = ["\t".join([e["id"], e["content"], e["family"], str(e["target"]), e["kind"],
+                           str(int(e["verified"])), e["retire"]]) for e in task["events"]]
+        (root / "events.tsv").write_text("\n".join(rows) + "\n", encoding="utf8", newline="\n")
+        result = subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", binary, wsl_path(root / "db"),
+                                 wsl_path(root / "events.tsv"), *task["hypotheses"]],
+                                capture_output=True, encoding="utf8", timeout=120)
+    states = [json.loads(line) for line in result.stdout.splitlines()]
+    return [f'{s["status"]} | ' + next((t["content"] for t in s["targets"] if t["id"] == s["answer"]),
+                                       "No operative answer") for s in states]
+
+
+def run_generated(code, task, binary):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "app.py").write_text(code, encoding="utf8", newline="\n")
+        (root / "events.json").write_text(json.dumps(task), encoding="utf8")
+        result = subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", "python3", wsl_path(root / "app.py"),
+                                 wsl_path(root / "events.json"), "--binary", binary],
+                                capture_output=True, encoding="utf8", timeout=90)
+    return result.returncode, result.stdout.splitlines(), result.stderr[-300:]
+
+
+def trial(task, binary, expected):
+    row = dict(task="integration_task.json")
+    prompt = PROMPT.format(reference=REFERENCE.read_text(encoding="utf8"))
+    answer, _ = request("claude", prompt)
+    code = extract(answer)
+    row["code"] = code
+    try:
+        row["imports_outside_allowlist"] = disallowed(code)
+    except SyntaxError as error:
+        return dict(row, outcome="syntax error", detail=str(error))
+    if row["imports_outside_allowlist"]:
+        return dict(row, outcome="not run: disallowed import")
+    try:
+        status, lines, error = run_generated(code, task, binary)
+    except subprocess.TimeoutExpired:
+        return dict(row, outcome="timeout")
+    row.update(exit=status, output=lines, stderr=error)
+    row["outcome"] = "pass" if status == 0 and lines == expected else "wrong output"
+    return row
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser()
+    cli.add_argument("output", type=Path)
+    cli.add_argument("--binary", required=True, help="Linux path inside WSL")
+    cli.add_argument("--trials", type=int, default=10)
+    args = cli.parse_args()
+    task = json.loads((ROOT / "integration_task.json").read_text(encoding="utf8"))
+    expected = reference(task, args.binary)
+    assert len(expected) == len(task["events"]), "Reference run failed"
+    with args.output.open("x", encoding="utf8") as out:
+        print(json.dumps(dict(expected=expected)), file=out, flush=True)
+        for i in range(args.trials):
+            row = dict(trial=i, **trial(task, args.binary, expected))
+            print(json.dumps(row), file=out, flush=True)
+            print(i, row["outcome"], flush=True)
