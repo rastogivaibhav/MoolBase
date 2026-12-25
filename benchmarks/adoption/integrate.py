@@ -1,5 +1,5 @@
 """Ask an agent to write a small app around the published showcase binary, run it, and compare
-its output with a reference run. Generated code runs in WSL with a timeout and an import allowlist."""
+its output with a reference run. Generated code runs in a WSL sandbox (see sandbox_run.sh)."""
 import argparse
 import ast
 import json
@@ -12,6 +12,7 @@ from selection import request
 
 ROOT = Path(__file__).parent
 REFERENCE = ROOT.parents[1] / "examples/customer_showcase/python_memory.py"
+# The import check is a benchmark metric, not a security boundary: the sandbox is.
 ALLOWED = {"argparse", "json", "pathlib", "subprocess", "sys", "tempfile", "os", "shutil", "csv", "io", "collections", "typing", "dataclasses", "re"}
 PROMPT = """Write a Python 3 command-line script, app.py, that uses a compiled MoolBase showcase
 binary to follow how a decision changes as evidence arrives. Usage:
@@ -65,13 +66,14 @@ def reference(task, binary):
 
 
 def run_generated(code, task, binary):
+    """Run in a sandbox: no network, no Windows drives, unprivileged user, resource limits."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "app.py").write_text(code, encoding="utf8", newline="\n")
         (root / "events.json").write_text(json.dumps(task), encoding="utf8")
-        result = subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", "python3", wsl_path(root / "app.py"),
-                                 wsl_path(root / "events.json"), "--binary", binary],
-                                capture_output=True, encoding="utf8", timeout=90)
+        result = subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", "bash", wsl_path(ROOT / "sandbox_run.sh"),
+                                 wsl_path(root), binary, "python3", "app.py", "events.json", "--binary", "./binary"],
+                                capture_output=True, encoding="utf8", timeout=120)
     return result.returncode, result.stdout.splitlines(), result.stderr[-300:]
 
 
