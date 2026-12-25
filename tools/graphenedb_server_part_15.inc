@@ -1,10 +1,3 @@
-      if (!e) continue;
-      if (!edge_valid_at(db, *e, as_of)) continue;
-      if (e->role == EdgeRole::Contradicts && (bundle_nodes.count(e->from) || bundle_nodes.count(e->to))) {
-        if (attached_ids.insert(e->id).second) attached_contradictions.push_back(*e);
-        has_contra = true;
-      }
-    }
     js << "{\"target\":" << kv.first << ",\"degeneracy\":" << kv.second.size() << ",\"best_confidence\":" << best << ",\"has_contradiction\":" << (has_contra?"true":"false") << ",\"attached_contradictions\":[";
     for (size_t ci=0; ci<attached_contradictions.size(); ++ci) {
       const auto& ce = attached_contradictions[ci];

@@ -34,6 +34,18 @@
 - An open database holds an operating-system lock, so a second writer is refused
   even from another container. Earlier versions do not take this lock.
 
+## Unreleased - Medium-severity storage and retrieval fixes
+
+- Stored numbers no longer depend on the host's locale. A decimal-comma C++
+  locale made a database unopenable, and a decimal-comma C locale could silently
+  change edge confidence on open.
+- `put_batch` and `put_extraction` apply the same lattice bond rules as
+  `put_edge`, so Sigma/Pi bonds with cross-layer coupling are now rejected.
+- When a failed write cannot be removed from the WAL, further writes are refused
+  until a checkpoint or reopen.
+- Bundle retrieval follows the anchor's edges instead of scanning every edge at
+  each step. Results are unchanged.
+
 ## 0.6.0-alpha.2 — Developer preview (2026-10-02)
 
 - Released bounded customer-memory correction, incident investigation and conflicting-report examples, plus Python native/HTTP runners.

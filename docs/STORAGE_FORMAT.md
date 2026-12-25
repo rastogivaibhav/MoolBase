@@ -65,6 +65,10 @@ and are readable by old and new versions, so the storage version is unchanged.
 Extraction replay also accepts a stored value equal to the requested value
 rounded to six decimals.
 
+Numbers are written with `.` and without digit grouping, whatever locale the
+host application selects. Edge numbers written with a decimal comma by an
+earlier version, under such a locale, are still read.
+
 ## Compatibility
 
 Storage v2 reads the older v1 node and edge field counts used before lattice metadata existed. Missing lattice fields are treated as absent coordinates and default bond metadata.

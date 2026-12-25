@@ -24,6 +24,10 @@ graphenedb_cli inspect /path/to/db 384 --no-recover-stale-lock
 
 Use strict mode in automation when an operator wants to detect any leftover lock file before deciding whether to recover.
 
+## Failed Writes
+
+A write that fails is removed from the WAL again. If that removal also fails, the database refuses further writes with `IoError`, keeps serving reads, and reports `maintenance_required=true` from `inspect`. Fix the storage problem, then run a checkpoint (`compact`), which replaces the WAL with the acknowledged state. Reopening also restores writes, but the failed write may then appear, because its bytes may be complete in the WAL.
+
 ## Suspected Corruption
 
 Run:

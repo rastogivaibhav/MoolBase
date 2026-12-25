@@ -1,12 +1,15 @@
 // Contracts that must hold across close, checkpoint, reopen and a second open:
-// exact numbers, never-reused IDs, and one writer per database directory.
+// exact numbers in any locale, never-reused IDs, equal validation on every write
+// path, no writes after a damaged log, and one writer per database directory.
 #include "graphene/db.hpp"
 #include "graphene/platform.hpp"
 #include <chrono>
+#include <clocale>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <locale>
 #include <stdexcept>
 
 using namespace graphene;
@@ -181,6 +184,170 @@ void crashed_owner_is_recovered_despite_a_live_pid(const fs::path& dir) {
   check(db.open(dir, options()), "recover");
 }
 
+struct CommaDecimal : std::numpunct<char> {
+  char do_decimal_point() const override { return ','; }
+  char do_thousands_sep() const override { return '.'; }
+  std::string do_grouping() const override { return "\3"; }
+};
+
+void check_numbers_survive(const fs::path& dir, const std::function<void()>& other_locale) {
+  auto o = options();
+  o.physical_lattice_primary = true;
+  o.physical_lattice_radius = 40;
+  GrapheneDB db;
+  check(db.open(dir, o), "open");
+  BatchInput batch;
+  for (int i = 0; i < 1100; ++i) {  // Enough for grouped digits in versions and IDs.
+    NodeInput n;
+    n.content = std::to_string(i);
+    n.vector = {0.1f, -1234.5f};
+    batch.nodes.push_back(n);
+  }
+  batch.nodes[1050].lattice = LatticeCoord{3, 0, 0};
+  EdgeInput edge;
+  edge.from = 1050;
+  edge.to = 1099;
+  edge.confidence = 1.0 / 3.0;
+  edge.bond_strength = 0.25;
+  batch.edges.push_back(edge);
+  check(db.put_batch(batch), "batch");
+  const auto snapshot = db.snapshot();
+  for (int round = 0; round < 3; ++round) {
+    if (round == 1) check(db.compact(), "checkpoint");
+    check(db.close(), "close");
+    if (round == 2) other_locale();
+    check(db.open(dir, o), "reopen " + std::to_string(round));
+    check(db.get_node(1099)->vector == std::vector<float>({0.1f, -1234.5f}), "vector changed");
+    check(db.get_edge(0)->confidence == 1.0 / 3.0, "confidence changed");
+    check(db.get_edge(0)->bond_strength == 0.25, "bond strength changed");
+    check(db.snapshot() == snapshot && db.next_node_id() == 1100, "counters changed");
+    check(db.validate(), "validate");
+  }
+}
+
+void numbers_survive_a_host_cpp_locale(const fs::path& dir) {
+  const std::locale original = std::locale::global(std::locale(std::locale::classic(), new CommaDecimal));
+  try {
+    check_numbers_survive(dir, [&] { std::locale::global(original); });
+  } catch (...) {
+    std::locale::global(original);
+    throw;
+  }
+}
+
+void numbers_survive_a_host_c_locale(const fs::path& dir) {
+  const std::string original = std::setlocale(LC_NUMERIC, nullptr);
+  const char* found = nullptr;
+  for (const char* name : {"de-DE", "de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8"})
+    if (!found) found = std::setlocale(LC_NUMERIC, name);
+  if (!found) {
+    std::cout << "SKIP no decimal-comma C locale installed\n";
+    return;
+  }
+  try {
+    check(std::to_string(0.5).find(',') != std::string::npos, "locale must use a decimal comma");
+    check_numbers_survive(dir, [&] { std::setlocale(LC_NUMERIC, original.c_str()); });
+  } catch (...) {
+    std::setlocale(LC_NUMERIC, original.c_str());
+    throw;
+  }
+}
+
+// Earlier versions wrote edge numbers with the host's decimal separator.
+void decimal_comma_records_still_open(const fs::path& dir) {
+  fs::create_directories(dir);
+  std::ofstream data(dir / "graphene.data", std::ios::binary);
+  const std::string live = std::to_string(kInfVersion);
+  for (const std::string& payload : {
+           "DATA_NODE\t0\t1\t" + live + "\t0\t0\t0\t0\t0\t61\t1,0\t",
+           "DATA_NODE\t1\t2\t" + live + "\t0\t0\t0\t0\t0\t62\t1,0\t",
+           "DATA_EDGE\t0\t0\t1\t0\t4\t0,333333\t3\t" + live + "\t0\t0\t0\t0,250000\t"}) {
+    uint64_t checksum = 1469598103934665603ull;
+    for (unsigned char ch : payload) checksum = (checksum ^ ch) * 1099511628211ull;
+    data << payload.size() << '|' << checksum << '|' << payload << '\n';
+  }
+  data.close();
+  GrapheneDB db;
+  check(db.open(dir, options()), "open");
+  check(db.get_edge(0)->confidence == 0.333333, "confidence");
+  check(db.get_edge(0)->bond_strength == 0.25, "bond strength");
+}
+
+void every_write_path_validates_lattice_bonds_alike(const fs::path& dir) {
+  GrapheneDB db;
+  check(db.open(dir, options()), "open");
+  BatchInput nodes;
+  for (int q : {0, 1}) {
+    NodeInput n;
+    n.content = "n" + std::to_string(q);
+    n.vector = {1.0f, 0.5f};
+    n.lattice = LatticeCoord{q, 0, 0};
+    nodes.nodes.push_back(n);
+  }
+  check(db.put_batch(nodes), "nodes");
+  for (auto coupling : {LayerCoupling::None, LayerCoupling::SameLayer, LayerCoupling::VanDerWaals,
+                        LayerCoupling::BernalStacked, LayerCoupling::Twisted, LayerCoupling::Synthetic}) {
+    const bool valid = coupling == LayerCoupling::None || coupling == LayerCoupling::SameLayer;
+    const auto label = "coupling " + std::to_string(static_cast<int>(coupling));
+    EdgeInput edge;
+    edge.from = 0;
+    edge.to = 1;
+    edge.bond_type = BondType::Sigma;
+    edge.layer_coupling = coupling;
+    BatchInput batch;
+    batch.edges.push_back(edge);
+    auto extracted = extraction(0.5);
+    extracted.source_id = label;
+    extracted.nodes[0].lattice = LatticeCoord{10 + 2 * static_cast<int>(coupling), 0, 0};
+    extracted.nodes[1].lattice = LatticeCoord{11 + 2 * static_cast<int>(coupling), 0, 0};
+    extracted.relations[0].bond_type = BondType::Sigma;
+    extracted.relations[0].layer_coupling = coupling;
+    check(static_cast<bool>(db.put_edge(edge)) == valid, "put_edge " + label);
+    check(static_cast<bool>(db.put_batch(batch)) == valid, "put_batch " + label);
+    check(static_cast<bool>(db.put_extraction(extracted)) == valid, "put_extraction " + label);
+  }
+  check(db.validate(), "validate");
+}
+
+// If a failed append cannot be removed, the log ends in bytes nobody
+// acknowledged. Appending after them could change what replay means.
+void writes_stop_after_a_failed_log_rollback(const fs::path& dir) {
+  for (bool checkpoint : {true, false}) {
+    const auto path = dir / (checkpoint ? "checkpoint" : "reopen");
+    GrapheneDB db;
+    check(db.open(path, options()), "open");
+    const auto before = put(db, "before");
+    NodeInput n;
+    n.content = "refused";
+    n.vector = {1.0f, 0.5f};
+    set_environment("GRAPHENEDB_TEST_FAIL_WAL_FSYNC", "1");
+    set_environment("GRAPHENEDB_TEST_FAIL_WAL_ROLLBACK", "1");
+    const auto failed = db.put_node(n);
+    set_environment("GRAPHENEDB_TEST_FAIL_WAL_FSYNC", nullptr);
+    set_environment("GRAPHENEDB_TEST_FAIL_WAL_ROLLBACK", nullptr);
+    check(!failed, "the injected failure is reported");
+    const auto size = fs::file_size(path / "graphene.wal");
+    check(!db.put_node(n) && !db.delete_node(before), "later writes are refused");
+    check(fs::file_size(path / "graphene.wal") == size, "nothing is appended");
+    std::string report;
+    check(db.inspect(&report), "inspect");
+    check(report.find("maintenance_required=true") != std::string::npos, "inspect reports it");
+    check(db.get_node(before)->content == "before", "reads continue");
+    if (checkpoint) {
+      check(db.compact(), "a checkpoint replaces the damaged log");
+      check(db.node_count() == 1, "the failed write is not in the checkpoint");
+    } else {
+      check(db.close(), "close");
+      check(db.open(path, options()), "reopen");
+    }
+    const auto after = put(db, "after");
+    check(db.close(), "close");
+    check(db.open(path, options()), "final reopen");
+    check(db.get_node(after)->content == "after" && db.get_node(before)->content == "before", "content");
+    check(db.validate(), "validate");
+  }
+}
+
 } // namespace
 
 int main() {
@@ -192,7 +359,12 @@ int main() {
       {"ids_and_snapshots_are_not_reused", ids_and_snapshots_are_not_reused},
       {"wal_outlives_a_failed_manifest_write", wal_outlives_a_failed_manifest_write},
       {"open_database_cannot_be_opened_twice", open_database_cannot_be_opened_twice},
-      {"crashed_owner_is_recovered_despite_a_live_pid", crashed_owner_is_recovered_despite_a_live_pid}};
+      {"crashed_owner_is_recovered_despite_a_live_pid", crashed_owner_is_recovered_despite_a_live_pid},
+      {"numbers_survive_a_host_cpp_locale", numbers_survive_a_host_cpp_locale},
+      {"numbers_survive_a_host_c_locale", numbers_survive_a_host_c_locale},
+      {"decimal_comma_records_still_open", decimal_comma_records_still_open},
+      {"every_write_path_validates_lattice_bonds_alike", every_write_path_validates_lattice_bonds_alike},
+      {"writes_stop_after_a_failed_log_rollback", writes_stop_after_a_failed_log_rollback}};
   int failures = 0;
   for (const auto& [name, run] : cases) {
     try {

@@ -184,8 +184,8 @@ def unknown_evidence_labels_are_rejected(directory):
         assert (status, body["origin"], body["role"]) == (201, "observed", "causal"), (status, body)
 
 
-def write_sparse_database(directory):
-    """A checkpoint whose surviving IDs lie beyond a large gap left by deletes."""
+def write_database(directory, nodes, edges):
+    """Writes a checkpoint with these node IDs and (id, from, to, role) edges."""
     def frame(*fields):
         payload = "\t".join(map(str, fields)).encode()
         checksum = 1469598103934665603
@@ -196,14 +196,15 @@ def write_sparse_database(directory):
     live = 2**64 - 1
     vector = ",".join(["1"] + ["0"] * 7)
     frames = [frame("DATA_NODE", i, 1, live, 0, 0, 0, 0, 0, f"node {i}".encode().hex(), vector, "")
-              for i in (0, 1, 700, 701)]
-    frames += [frame("DATA_EDGE", i, a, b, 0, 4, 0.9, 2, live, "")
-               for i, a, b in ((0, 0, 1), (700, 1, 700), (701, 700, 701))]
+              for i in nodes]
+    frames += [frame("DATA_EDGE", i, a, b, 0, role, 0.9, 2, live, "") for i, a, b, role in edges]
     pathlib.Path(directory, "graphene.data").write_bytes(b"".join(frames))
 
 
 def reads_cover_every_record_after_deletes(directory):
-    write_sparse_database(directory)
+    causal = 4
+    write_database(directory, (0, 1, 700, 701),
+                   ((0, 0, 1, causal), (700, 1, 700, causal), (701, 700, 701, causal)))
     with Server(directory) as server:
         found = server.call("POST", "/v1/retrieve/temporal", {})[1]
         assert [row["id"] for row in found["results"]] == [0, 1, 700, 701], found
@@ -212,6 +213,23 @@ def reads_cover_every_record_after_deletes(directory):
         assert server.call("POST", "/v1/admin/lattice/quality")[1]["node_count"] == 4
         bundle = server.call("POST", "/v1/retrieve/bundle", {"anchor": 0, "max_hops": 3})[1]
         assert {target["target"] for target in bundle["targets"]} == {1, 700, 701}, bundle
+
+
+def bundle_cost_follows_the_neighbourhood(directory):
+    """Unrelated edges must not slow a bundle, and contradictions stay attached."""
+    causal, contradicts = 4, 5
+    fan = [(i, 0, i + 1, causal) for i in range(300)]
+    attached = [(300, 500, 7, contradicts), (301, 7, 501, contradicts), (302, 502, 503, contradicts)]
+    unrelated = [(i, 502, 503, causal) for i in range(303, 40000)]
+    write_database(directory, range(504), fan + attached + unrelated)
+    with Server(directory) as server:
+        started = time.monotonic()
+        bundle = server.call("POST", "/v1/retrieve/bundle", {"anchor": 0, "max_hops": 1})[1]
+        elapsed = time.monotonic() - started
+        found = {target["target"]: [edge["edge"] for edge in target["attached_contradictions"]]
+                 for target in bundle["targets"]}
+        assert found == {node: [300, 301] if node == 7 else [] for node in range(1, 301)}, found
+        assert elapsed < 1, f"bundle took {elapsed:.2f}s"
 
 
 def slow_clients_do_not_block_other_requests(directory):
@@ -278,7 +296,8 @@ for check in (concurrent_requests_keep_their_own_status, json_text_is_stored_exa
               nested_fields_are_not_request_fields, malformed_json_is_rejected_without_a_write,
               idle_connections_do_not_stop_the_server,
               incomplete_body_is_rejected_even_when_it_parses, unknown_evidence_labels_are_rejected,
-              reads_cover_every_record_after_deletes, slow_clients_do_not_block_other_requests,
+              reads_cover_every_record_after_deletes, bundle_cost_follows_the_neighbourhood,
+              slow_clients_do_not_block_other_requests,
               full_connection_table_evicts_the_oldest, dripping_request_hits_the_total_deadline):
     with tempfile.TemporaryDirectory(prefix="graphenedb-critical-") as work:
         try:

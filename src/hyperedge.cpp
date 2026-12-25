@@ -1,4 +1,5 @@
 #include "graphene/hyperedge.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -9,7 +10,7 @@ namespace graphene {
 namespace {
 
 std::string join_sources(const std::vector<uint32_t>& sources) {
-  std::ostringstream output;
+  auto output = numeric_text::classic<std::ostringstream>();
   for (size_t index = 0; index < sources.size(); ++index) {
     if (index != 0) output << ',';
     output << sources[index];

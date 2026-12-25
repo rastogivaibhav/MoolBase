@@ -1,4 +1,5 @@
 #include "graphene/kosh_adapter.hpp"
+#include "numeric_text.hpp"
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -11,7 +12,7 @@ std::vector<std::string> split(const std::string& s, char delim) {
 }
 int hexval(char c){ if(c>='0'&&c<='9')return c-'0'; if(c>='a'&&c<='f')return c-'a'+10; if(c>='A'&&c<='F')return c-'A'+10; return -1; }
 bool hex_decode_local(const std::string& in, std::string* out){ if(in.size()%2) return false; out->clear(); for(size_t i=0;i<in.size();i+=2){ int h=hexval(in[i]), l=hexval(in[i+1]); if(h<0||l<0)return false; out->push_back(static_cast<char>((h<<4)|l)); } return true; }
-bool parse_vec_local(const std::string& s, std::vector<float>* out){ out->clear(); if(s.empty()) return true; for(auto& part: split(s, ',')){ try{ size_t pos=0; float f=std::stof(part,&pos); if(pos!=part.size() || !std::isfinite(f)) return false; out->push_back(f); } catch(...) { return false; } } return true; }
+bool parse_vec_local(const std::string& s, std::vector<float>* out){ out->clear(); if(s.empty()) return true; for(auto& part: split(s, ',')){ try{ auto in=numeric_text::classic<std::istringstream>(part); float f=0; if(!(in>>f) || !in.eof() || !std::isfinite(f)) return false; out->push_back(f); } catch(...) { return false; } } return true; }
 bool parse_meta_local(const std::string& s, std::map<std::string,std::string>* out){ out->clear(); if(s.empty()) return true; for(auto& kvs: split(s,';')){ auto p=kvs.find('='); if(p==std::string::npos) return false; std::string k,v; if(!hex_decode_local(kvs.substr(0,p),&k)) return false; if(!hex_decode_local(kvs.substr(p+1),&v)) return false; (*out)[k]=v; } return true; }
 }
 

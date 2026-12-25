@@ -15,6 +15,7 @@
 #include "graphene/hex_geometry.hpp"
 #include <limits>
 #include "graphene/platform.hpp"
+#include "numeric_text.hpp"
 #include "graphene/vector_index.hpp"
 #include "graphene/kdtree_index.hpp"
 #include <algorithm>
@@ -44,6 +45,8 @@
 namespace fs = std::filesystem;
 
 namespace graphene {
+
+using numeric_text::classic;
 
 namespace {
 
@@ -87,7 +90,7 @@ bool hex_decode(const std::string& input, std::string* out) {
 }
 
 std::string serialize_vector(std::span<const float> v) {
-  std::ostringstream os;
+  auto os = classic<std::ostringstream>();
   os << std::setprecision(9);
   for (size_t i = 0; i < v.size(); ++i) {
     if (i) os << ',';
@@ -128,14 +131,11 @@ bool parse_vector(const std::string& s, uint32_t dimension, std::vector<float>* 
 std::string serialize_double(double value) {
   std::string text;
   for (int precision : {15, std::numeric_limits<double>::max_digits10}) {
-    std::ostringstream os;
-    os.imbue(std::locale::classic());
+    auto os = classic<std::ostringstream>();
     os << std::setprecision(precision) << value;
     text = os.str();
-    std::istringstream in(text);
-    in.imbue(std::locale::classic());
     double parsed = 0;
-    if (in >> parsed && parsed == value) break;
+    if (numeric_text::parse_double(text, &parsed) && parsed == value) break;
   }
   return text;
 }
@@ -147,7 +147,7 @@ bool matches_stored_number(double stored, double requested) {
 }
 
 std::string serialize_metadata(const std::map<std::string, std::string>& m) {
-  std::ostringstream os;
+  auto os = classic<std::ostringstream>();
   bool first = true;
   for (const auto& kv : m) {
     if (!first) os << ';';
@@ -352,6 +352,9 @@ struct GrapheneDB::Impl {
 #endif
   bool open{false};
   std::string maintenance_warning;
+  // Set when a failed append could not be removed. The log then ends in bytes
+  // nobody acknowledged, so nothing may follow them until it is replaced.
+  bool wal_damaged{false};
   fs::path dir, wal_path, data_path, manifest_path, physical_lattice_path, physical_lattice_bin_path, nodeidx_path, lock_path;
   DBOptions opt;
   uint64_t authority_nonce{0};
@@ -653,7 +656,7 @@ struct GrapheneDB::Impl {
     if (!opt.physical_lattice_primary) return Status::ok();
     std::error_code ec;
     if (fs::exists(physical_lattice_bin_path, ec)) return Status::ok();
-    std::ofstream out(physical_lattice_bin_path, std::ios::binary | std::ios::trunc);
+    auto out = classic<std::ofstream>(physical_lattice_bin_path, std::ios::binary | std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot create physical lattice binary");
     auto header = make_physical_header_unlocked(live_node_count);
     out.write(reinterpret_cast<const char*>(&header), sizeof(header));
@@ -701,7 +704,7 @@ struct GrapheneDB::Impl {
   Status append_nodeidx_unlocked(const DenseLatticeCell& c) {
     if (!opt.physical_lattice_primary) return Status::ok();
     const bool exists = fs::exists(nodeidx_path);
-    std::ofstream idx(nodeidx_path, std::ios::app);
+    auto idx = classic<std::ofstream>(nodeidx_path, std::ios::app);
     if (!idx) return Status::error(ErrorCode::IoError, "cannot append nodeidx");
     if (!exists) idx << "# node_id\tlayer\tq\tr\tordinal\n";
     uint64_t absolute = 0;
@@ -781,11 +784,11 @@ struct GrapheneDB::Impl {
     rebuild_dense_lattice_index_unlocked(snap);
     const auto& cells = dense_lattice_cells;
     fs::path tmp = physical_lattice_path.string() + ".tmp";
-    std::ofstream out(tmp, std::ios::trunc);
+    auto out = classic<std::ofstream>(tmp, std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot write physical lattice tmp");
     out << make_frame("LATTICE_BEGIN\t1\t" + std::to_string(snap) + "\t" + std::to_string(cells.size()));
     for (const auto& c : cells) {
-      std::ostringstream payload;
+      auto payload = classic<std::ostringstream>();
       payload << "CELL\t" << c.coord.layer << '\t' << c.coord.q << '\t' << c.coord.r << '\t' << c.node_id;
       for (uint32_t n : c.neighbor_nodes) payload << '\t' << (n == UINT32_MAX ? -1 : static_cast<int64_t>(n));
       payload << '\t';
@@ -813,7 +816,7 @@ struct GrapheneDB::Impl {
     PhysicalLatticeHeader header{{'G','D','B','H','E','X','1','\0'}, 1u, radius, cells_per_layer(radius), static_cast<uint64_t>(cells.size()), version ? version - 1 : 0};
 
     fs::path tmp = physical_lattice_bin_path.string() + ".tmp";
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    auto out = classic<std::ofstream>(tmp, std::ios::binary | std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot write physical lattice binary tmp");
     out.write(reinterpret_cast<const char*>(&header), sizeof(header));
 
@@ -844,7 +847,7 @@ struct GrapheneDB::Impl {
     if (!replace_status) return Status::error(replace_status.code, "physical lattice binary replace failed: " + replace_status.message);
 
     fs::path itmp = nodeidx_path.string() + ".tmp";
-    std::ofstream idx(itmp, std::ios::trunc);
+    auto idx = classic<std::ofstream>(itmp, std::ios::trunc);
     if (!idx) return Status::error(ErrorCode::IoError, "cannot write nodeidx tmp");
     idx << "# node_id\tlayer\tq\tr\tordinal\n";
     for (const auto& c : cells) {
@@ -863,7 +866,7 @@ struct GrapheneDB::Impl {
     uint64_t snap = version ? version - 1 : 0;
     fs::path tmp = data_path.string() + ".tmp";
     {
-      std::ofstream out(tmp, std::ios::trunc);
+      auto out = classic<std::ofstream>(tmp, std::ios::trunc);
       if (!out) return Status::error(ErrorCode::IoError, "cannot write data tmp");
       for (const auto& n : nodes) if (visible_node(n, snap)) out << make_frame(node_payload(n, "DATA_NODE"));
       for (const auto& e : edges) if (visible_edge(e, nodes, snap)) out << make_frame(edge_payload(e, "DATA_EDGE"));
@@ -887,6 +890,7 @@ struct GrapheneDB::Impl {
       (void)open_wal_fd_unlocked();
       return Status::error(truncate_status.code, "cannot durably truncate WAL: " + truncate_status.message);
     }
+    wal_damaged = false;
     auto ost = open_wal_fd_unlocked();
     if (!ost) return ost;
     auto lst = write_physical_lattice_unlocked();
@@ -918,8 +922,14 @@ struct GrapheneDB::Impl {
   Status rollback_wal_append_unlocked(uint64_t size_before) {
     close_wal_fd_unlocked();
     std::error_code ec;
-    fs::resize_file(wal_path, size_before, ec);
-    if (ec) return Status::error(ErrorCode::IoError, "rollback WAL append failed: " + ec.message());
+    if (env_enabled("GRAPHENEDB_TEST_FAIL_WAL_ROLLBACK")) ec = std::make_error_code(std::errc::io_error);
+    else fs::resize_file(wal_path, size_before, ec);
+    if (ec) {
+      wal_damaged = true;
+      const auto failure = Status::error(ErrorCode::IoError, "rollback WAL append failed: " + ec.message());
+      note_maintenance_failure("writes stopped, checkpoint or reopen", failure);
+      return failure;
+    }
     return open_wal_fd_unlocked();
   }
 
@@ -927,6 +937,7 @@ struct GrapheneDB::Impl {
     if (env_enabled("GRAPHENEDB_TEST_FAIL_WAL_APPEND")) {
       return Status::error(ErrorCode::IoError, "injected WAL append failure");
     }
+    if (wal_damaged) return Status::error(ErrorCode::IoError, "WAL is damaged; checkpoint or reopen before writing");
     auto ost = open_wal_fd_unlocked();
     if (!ost) return ost;
     std::error_code ec;
@@ -985,19 +996,23 @@ struct GrapheneDB::Impl {
     if (input.from >= nodes.size() || input.to >= nodes.size() || !visible_node(nodes[input.from], snap) || !visible_node(nodes[input.to], snap)) {
       return Status::error(ErrorCode::EdgeInvalid, "lattice edge endpoints must exist and be visible");
     }
-    const auto& from = nodes[input.from];
-    const auto& to = nodes[input.to];
-    if (!from.lattice || !to.lattice) {
+    return validate_lattice_bond(input, &nodes[input.from], &nodes[input.to]);
+  }
+
+  // The single rule for lattice bonds. Endpoints may be nodes of the same batch.
+  static Status validate_lattice_bond(const EdgeInput& input, const Node* from, const Node* to) {
+    if (!is_lattice_bond(input.bond_type)) return Status::ok();
+    if (!from || !to || !from->lattice || !to->lattice) {
       return Status::error(ErrorCode::EdgeInvalid, "lattice bond requires lattice coordinates on both endpoints");
     }
     if (input.bond_type == BondType::Defect || input.bond_type == BondType::Synthetic) return Status::ok();
     if (input.bond_type == BondType::VanDerWaals) {
-      if (!are_cross_layer_neighbors(*from.lattice, *to.lattice, input.layer_coupling)) {
+      if (!are_cross_layer_neighbors(*from->lattice, *to->lattice, input.layer_coupling)) {
         return Status::error(ErrorCode::EdgeInvalid, "VanDerWaals bond requires valid cross-layer neighbor and coupling");
       }
       return Status::ok();
     }
-    if (!are_same_layer_hex_neighbors(*from.lattice, *to.lattice)) {
+    if (!are_same_layer_hex_neighbors(*from->lattice, *to->lattice)) {
       return Status::error(ErrorCode::EdgeInvalid, "Sigma/Pi bond requires same-layer hex-neighbor coordinates");
     }
     if (input.layer_coupling != LayerCoupling::None && input.layer_coupling != LayerCoupling::SameLayer) {
@@ -1171,7 +1186,7 @@ struct GrapheneDB::Impl {
         e.to = static_cast<uint32_t>(std::stoul(p[3]));
         e.origin = static_cast<EdgeOrigin>(std::stoi(p[4]));
         e.role = static_cast<EdgeRole>(std::stoi(p[5]));
-        e.confidence = std::stod(p[6]);
+        if (!numeric_text::parse_double(std::string(p[6]), &e.confidence)) return Status::error(ErrorCode::DataCorrupt, "bad edge confidence");
         e.created_version = std::stoull(p[7]);
         e.deleted_version = std::stoull(p[8]);
         size_t metadata_field = 9;
@@ -1179,7 +1194,7 @@ struct GrapheneDB::Impl {
           e.bond_type = static_cast<BondType>(std::stoi(p[9]));
           e.defect_type = static_cast<DefectType>(std::stoi(p[10]));
           e.layer_coupling = static_cast<LayerCoupling>(std::stoi(p[11]));
-          e.bond_strength = std::stod(p[12]);
+          if (!numeric_text::parse_double(std::string(p[12]), &e.bond_strength)) return Status::error(ErrorCode::DataCorrupt, "bad edge bond strength");
           metadata_field = 13;
         }
         if (!parse_metadata(p[metadata_field], &e.metadata)) return Status::error(ErrorCode::DataCorrupt, "bad edge metadata");
@@ -1268,7 +1283,7 @@ struct GrapheneDB::Impl {
   }
 
   Status write_manifest() const {
-    std::ostringstream os;
+    auto os = classic<std::ostringstream>();
     os << "graphenedb_manifest_v" << kManifestFormatVersion << "\n";
     os << "storage_format=" << kStorageFormatVersion << "\n";
     os << "wal_frame_format=" << kWalFrameFormatVersion << "\n";
@@ -1285,7 +1300,7 @@ struct GrapheneDB::Impl {
     std::string body = os.str();
     body += "checksum=" + std::to_string(fnv1a(body)) + "\n";
     fs::path tmp = manifest_path.string() + ".tmp";
-    std::ofstream out(tmp, std::ios::trunc);
+    auto out = classic<std::ofstream>(tmp, std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot write manifest tmp");
     out << body;
     out.flush();
@@ -1403,7 +1418,7 @@ struct GrapheneDB::Impl {
   // Call only while holding the OS lock.
   bool leftover_lock_is_stale(const std::string& contents) const {
     if (!opt.recover_stale_lock) return false;
-    std::istringstream in(contents);
+    auto in = classic<std::istringstream>(contents);
     uint64_t pid = 0;
     std::string marker;
     in >> pid >> marker;
@@ -1606,7 +1621,7 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
       if (tec) { impl_->release_lock(); return Status::error(ErrorCode::IoError, "cannot quarantine stale temp file " + tmp.string() + ": " + tec.message()); }
     }
   }
-  impl_->nodes.clear(); impl_->edges.clear(); impl_->unresolved_endpoints.clear(); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear();
+  impl_->nodes.clear(); impl_->edges.clear(); impl_->unresolved_endpoints.clear(); impl_->live_node_count = 0; impl_->live_edge_count = 0; impl_->vector_index.reset(); impl_->maintenance_warning.clear(); impl_->wal_damaged = false;
   auto dst = impl_->load_framed_file(impl_->data_path, false, false);
   if (!dst) { impl_->release_lock(); return dst; }
   auto wst = impl_->load_framed_file(impl_->wal_path, true, true);
@@ -2327,14 +2342,8 @@ Status GrapheneDB::put_batch_locked(const BatchInput& raw_input, BatchResult* ou
     if (!std::isfinite(ei.confidence) || ei.confidence < 0.0 || ei.confidence > 1.0) return Status::error(ErrorCode::InvalidInput, "confidence must be between 0 and 1");
     if (!std::isfinite(ei.bond_strength) || ei.bond_strength < 0.0 || ei.bond_strength > 1.0) return Status::error(ErrorCode::InvalidInput, "bond_strength must be between 0 and 1");
     if (is_lattice_bond(ei.bond_type)) {
-      const Node* from = node_for_batch(ei.from);
-      const Node* to = node_for_batch(ei.to);
-      if (!from || !to || !from->lattice || !to->lattice) return Status::error(ErrorCode::EdgeInvalid, "lattice bond requires lattice coordinates on both endpoints");
-      if (ei.bond_type == BondType::VanDerWaals) {
-        if (!are_cross_layer_neighbors(*from->lattice, *to->lattice, ei.layer_coupling)) return Status::error(ErrorCode::EdgeInvalid, "VanDerWaals bond requires valid cross-layer neighbor and coupling");
-      } else if (ei.bond_type != BondType::Defect && ei.bond_type != BondType::Synthetic) {
-        if (!are_same_layer_hex_neighbors(*from->lattice, *to->lattice)) return Status::error(ErrorCode::EdgeInvalid, "Sigma/Pi bond requires same-layer hex-neighbor coordinates");
-      }
+      auto bond_status = Impl::validate_lattice_bond(ei, node_for_batch(ei.from), node_for_batch(ei.to));
+      if (!bond_status) return bond_status;
     }
     Edge e;
     e.id = next_edge++;
@@ -2665,14 +2674,8 @@ Status GrapheneDB::put_extraction(const ExtractionInput& raw_input, ExtractionRe
     if (!std::isfinite(ei.confidence) || ei.confidence < 0.0 || ei.confidence > 1.0) return Status::error(ErrorCode::InvalidInput, "confidence must be between 0 and 1");
     if (!std::isfinite(ei.bond_strength) || ei.bond_strength < 0.0 || ei.bond_strength > 1.0) return Status::error(ErrorCode::InvalidInput, "bond_strength must be between 0 and 1");
     if (is_lattice_bond(ei.bond_type)) {
-      const Node* from = node_for_batch(ei.from);
-      const Node* to = node_for_batch(ei.to);
-      if (!from || !to || !from->lattice || !to->lattice) return Status::error(ErrorCode::EdgeInvalid, "lattice bond requires lattice coordinates on both endpoints");
-      if (ei.bond_type == BondType::VanDerWaals) {
-        if (!are_cross_layer_neighbors(*from->lattice, *to->lattice, ei.layer_coupling)) return Status::error(ErrorCode::EdgeInvalid, "VanDerWaals bond requires valid cross-layer neighbor and coupling");
-      } else if (ei.bond_type != BondType::Defect && ei.bond_type != BondType::Synthetic) {
-        if (!are_same_layer_hex_neighbors(*from->lattice, *to->lattice)) return Status::error(ErrorCode::EdgeInvalid, "Sigma/Pi bond requires same-layer hex-neighbor coordinates");
-      }
+      auto bond_status = Impl::validate_lattice_bond(ei, node_for_batch(ei.from), node_for_batch(ei.to));
+      if (!bond_status) return bond_status;
     }
 
     Edge e;
@@ -3082,7 +3085,7 @@ Status GrapheneDB::backup(const fs::path& destination_dir) const {
 Status GrapheneDB::inspect(std::string* out) const {
   std::shared_lock lock(impl_->mu);
   if (!out) return Status::error(ErrorCode::InvalidInput, "out cannot be null");
-  std::ostringstream os;
+  auto os = classic<std::ostringstream>();
   uint64_t snap = impl_->version - 1;
   os << "GrapheneDB v1\n";
   os << "path=" << impl_->dir.string() << "\n";
@@ -3140,7 +3143,7 @@ Status GrapheneDB::inspect(std::string* out) const {
 
 Status GrapheneDB::validate(std::string* report) const {
   std::shared_lock lock(impl_->mu);
-  std::ostringstream os;
+  auto os = classic<std::ostringstream>();
   bool ok = true;
   if (impl_->opt.dimension == 0) { ok = false; os << "FAIL dimension zero\n"; }
   for (const auto& n : impl_->nodes) {
