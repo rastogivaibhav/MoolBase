@@ -29,7 +29,7 @@ Use [SQLite for a local change log](docs/CORRECTED_EVIDENCE.md) if a simple upda
 
 > **Experimental cognitive research:** The L00–L14 C++ research programme is documented in [Native cognitive cycle](docs/NATIVE_COGNITIVE_CYCLE.md) and [L15 closure and limitations](docs/COGNITIVE_RESEARCH_CLOSURE.md). These source capabilities are not included in the previously published audit.3 binaries. No new public release or GA claim is made here.
 
-**Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
+**Run the [native demo](docs/MOOLBASE_INIT.md#run-the-native-demo)** on Linux x86_64 from this checkout. Install the launcher in a virtual environment, then run `moolbase demo` to build the audit.4 examples and inspect the decisions. The [Docker source build](docs/MOOLBASE_INIT.md#build-from-moolbase-source-before-docker-hub-publication) is optional.
 
 **Start:** [Five-minute path](https://moolbase.rasvai.com/INSTALL.html) · [Interactive tutorial](https://moolbase.rasvai.com/learn.html) · [Observation/receipt exchange](https://moolbase.rasvai.com/API_EXAMPLE.html) · [Capabilities and maturity](https://moolbase.rasvai.com/CAPABILITIES.html) · [Integration guide](docs/AGENT_INTEGRATION.md).
 

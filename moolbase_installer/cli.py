@@ -190,7 +190,7 @@ def _run_status(options: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="moolbase", description="MoolBase local Docker setup")
+    parser = argparse.ArgumentParser(prog="moolbase", description="MoolBase native demo and Docker setup")
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init", help="Create a unique local key and start the native Docker server")
     init.add_argument("--dir", type=Path, default=DEFAULT_HOME, help="Private installation directory")
@@ -200,9 +200,17 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--no-start", action="store_true", help="Write configuration only, without Docker")
     status = sub.add_parser("status", help="Show Docker Compose status")
     status.add_argument("--dir", type=Path, default=DEFAULT_HOME)
+    demo = sub.add_parser("demo", help="Download verified audit.4 packages, compile and replay three examples on Linux x86_64")
+    demo.add_argument("--output", type=Path, help="Save synthetic JSON receipts in a new directory")
     args = parser.parse_args(argv)
     try:
-        if args.command == "init":
+        if args.command == "demo":
+            from .demo import run
+            try:
+                run(args.output)
+            except (ValueError, subprocess.CalledProcessError) as exc:
+                raise SetupError(str(exc)) from exc
+        elif args.command == "init":
             _run_init(args)
         else:
             _run_status(args)

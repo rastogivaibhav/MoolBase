@@ -1,22 +1,40 @@
-# MoolBase first-run setup
+# MoolBase installer
+
+MoolBase is an embedded C++20 database for agent memory. A customer corrects their delivery preference, yet older records still support the previous answer. Run the example to see when the decision changes, when it stays open and what survives reopening.
+
+## Run the native demo
+
+From a checkout containing this command on Linux x86_64 (including WSL), use Python 3.9+, CMake 3.16+, a C++20 compiler and internet access. The native library was built on Ubuntu 24.04 with GCC 13.3.0 and requires a compatible runtime.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/moolbase demo --output receipts
+```
+
+The launcher verifies two audit.4 downloads against pinned SHA-256 digests before extracting them. It builds the native example in a temporary directory, runs three synthetic scenarios and checks the reopened decisions. No Docker, model key or hosted service is needed. Expect EU, then no selection, then US for the memory example. The outage and supplier decisions remain provisional.
+
+The optional output directory must be new. It receives memory.json, incident.json and conflict.json. Database files are temporary. This command runs a demonstration, not a Python database binding. Your application supplies hypotheses, source groups and verification. See the [integration guide](https://moolbase.rasvai.com/agents) and [installation guide](https://moolbase.rasvai.com/INSTALL) for embedding and other platforms.
+
+## Optional Docker setup
 
 The optional `moolbase init` command configures and starts the **real native C++ MoolBase server** inside Docker. This is an evaluation installer, not a hosted service or a browser dashboard.
 
-## Installation (once this branch is merged)
+### Install the Docker launcher
 
 Requires Python 3.9+, Git, Docker Desktop / Docker Engine with Docker Compose v2. Install the launcher from a source checkout:
 
     python -m pip install .
-    moolbase init
+    moolbase init --build-source .
 
-For a source-free command installation after merge, use:
+To install the launcher from Git with pipx:
 
     pipx install 'git+https://github.com/rastogivaibhav/MoolBase.git'
-    moolbase init
+    moolbase init --help
 
 On Windows, the standard Python package console entrypoint is installed as `moolbase.exe`; ensure your Python scripts directory is on PATH. You can use `py -m pip install .` to install from a checkout.
 
-By default this generates a new 256-bit API key and saves `~/.moolbase/.env` privately, creates `~/.moolbase/compose.yaml`, pulls `docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3`, then requests container startup using Docker Compose. The Docker Hub tag **must be published first**; until then the pull will fail without losing the locally generated key. The audit.3 version predates the server and storage fixes in the [changelog](../CHANGELOG.md).
+Use the source build below for new integrations. The legacy plain `moolbase init` default generates a new 256-bit API key and saves `~/.moolbase/.env` privately, creates `~/.moolbase/compose.yaml`, pulls `docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3`, then requests container startup using Docker Compose. The Docker Hub tag **must be published first**; until then the pull will fail without losing the locally generated key. The audit.3 version predates the server and storage fixes in the [changelog](../CHANGELOG.md).
 
 ### Build from MoolBase source before Docker Hub publication
 

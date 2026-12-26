@@ -4,13 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "moolbase-installer"
-version = "0.1.0"
-description = "First-run Docker setup for MoolBase developer preview"
+version = "0.2.0"
+description = "Run MoolBase embedded agent memory examples on Linux or configure a local Docker pilot"
 readme = "docs/MOOLBASE_INIT.md"
 requires-python = ">=3.9"
 license = {text = "Apache-2.0"}
 authors = [{name = "RASVAI"}]
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent"]
+
+keywords = ["agent-memory", "provenance", "embedded-database", "evidence"]
+
+[project.urls]
+Homepage = "https://moolbase.rasvai.com/"
+Documentation = "https://moolbase.rasvai.com/INSTALL"
+Repository = "https://github.com/rastogivaibhav/MoolBase"
+Issues = "https://github.com/rastogivaibhav/MoolBase/issues"
 
 [project.scripts]
 moolbase = "moolbase_installer.cli:main"
