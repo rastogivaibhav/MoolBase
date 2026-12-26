@@ -1,0 +1,102 @@
+[
+  {
+    "q": "embedded evidence database competing explanations conflicting sources",
+    "urls": [
+      "https://www.eddie-web.net/",
+      "https://lacris.ulapland.fi/ws/portalfiles/portal/37306725/Auxiliary_questions_for_evaluating_electronic_evidence.pdf#page=7",
+      "https://pubmed.ncbi.nlm.nih.gov/30597122/",
+      "https://kaizenshizen.com/tools/research/",
+      "https://problem.so/tools/evidence-matrix"
+    ]
+  },
+  {
+    "q": "database agent memory provenance corrected facts local",
+    "urls": [
+      "https://github.com/las7/memharness/blob/main/README.md",
+      "https://surrealdb.com/blog/introducing-surrealdb-agent-memory",
+      "https://surrealdb.com/docs/agent-memory/welcome/from-context-to-memory",
+      "https://surrealdb.com/docs/agent-memory/learn/mental-model/provenance-and-traceability",
+      "https://www.relatadb.dev/docs/concepts/agent-memory"
+    ]
+  },
+  {
+    "q": "embedded database reasoning structured evidence contradiction tracking",
+    "urls": [
+      "https://ccn.web.tr/web-api/iframe-proxy?url=https%3A%2F%2Fgithub.com%2FRoenbaeck%2Fpositorium",
+      "https://bbva.github.io/mercury-graph/site/reference/evidence_intro/",
+      "https://premiselabs.co/tortoise/docs",
+      "https://link.springer.com/article/10.1007/s10270-026-01389-3",
+      "https://attestdb.com/api.html"
+    ]
+  },
+  {
+    "q": "local AI memory database decision receipts source families",
+    "urls": [
+      "https://github.com/mnemon-dev/mnemon",
+      "https://github.com/Cairn-ink/cairn-memory/blob/main/docs/local-memory-introduction.md",
+      "https://runmemento.com/",
+      "https://www.alicememory.com/",
+      "https://rekoll.dev/"
+    ]
+  },
+  {
+    "q": "C++ embedded database vectors graph inference",
+    "urls": [
+      "https://objectbox.io/the-embedded-database-for-cpp-and-c/",
+      "https://github.com/thedonmon/zvec-rs",
+      "https://arxiv.org/abs/2612.07423",
+      "https://latticedb.org/",
+      "https://pypi.org/project/logosdb/0.3.2/"
+    ]
+  },
+  {
+    "q": "agent memory temporal knowledge graph facts change",
+    "urls": [
+      "https://surrealdb.com/docs/agent-memory/learn/reasoning/temporal-validity",
+      "https://arxiv.org/abs/2604.11544",
+      "https://neoneye.github.io/agent-memory-atlas/patterns/bi-temporal-fact-validity/",
+      "https://totalmemory.dev/docs/concepts/temporal-facts/",
+      "https://graphrag.xinbetween.com/chapters/c3-temporal-memory.html"
+    ]
+  },
+  {
+    "q": "database hypothesis evidence ranking decision history",
+    "urls": [
+      "https://knowledgecaptureanddiscovery.github.io/yolanda_gil_website/papers/garijo-etal-sciknow2017.pdf#page=3",
+      "https://theoremdb.org/how-it-works/",
+      "https://iris.unive.it/bitstream/10278/31764/1/Questions%20of%20evidence%202009.pdf#page=4",
+      "https://escholarship.org/content/qt2x54p2rw/qt2x54p2rw_noSplash_3c0bd655a2ad82755da789a5bf751dad.pdf#page=150",
+      "https://openaccess.city.ac.uk/id/eprint/31105/1/Grashoff%20Thesis%201996%20PDF-A.pdf#page=126"
+    ]
+  },
+  {
+    "q": "embedded reasoning database AI agents",
+    "urls": [
+      "https://neo4j.com/blog/news/meet-relate-by-neo4j-an-embedded-database-for-ai-agents/",
+      "https://neo4j.com/press-releases/announcing-relate-by-neo4j/",
+      "https://neo4j.com/blog/agentic-ai/meet-relate-by-neo4j-an-embedded-database-for-ai-agents/",
+      "https://neo4j.com/product/context-engine/",
+      "https://www.enterprisedb.com/docs/aidb/latest/agents/"
+    ]
+  },
+  {
+    "q": "MoolBase database",
+    "urls": [
+      "https://github.com/rastogivaibhav/MoolBase/blob/master/benchmarks/locomo-dataset/README.MD",
+      "https://bioregistry.io/registry/",
+      "https://biopragmatics.github.io/bioregistry/health/",
+      "https://pdmap.uni.lu/minerva/docs/configuration.html",
+      "https://www.musabase.org/"
+    ]
+  },
+  {
+    "q": "MoolBase embedded evidence reasoning database",
+    "urls": [
+      "https://wiki.learningdesignalliance.org/elements/evidence-based-reasoning/",
+      "https://ecd.sri.com/downloads/ECD_TR6_Model-Based_Reasoning.pdf#page=21",
+      "https://mlv.kaist.ac.kr/MMEnterprise-Bench/",
+      "https://github.com/EvidenceBench/EvidenceBench",
+      "https://www.rebuttalbase.com/"
+    ]
+  }
+]

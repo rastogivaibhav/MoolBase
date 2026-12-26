@@ -1,0 +1,155 @@
+[
+  {
+    "url": "https://moolbase.rasvai.com/",
+    "final": "https://moolbase.rasvai.com/",
+    "canonical": "https://moolbase.rasvai.com/",
+    "description": "MoolBase is an embedded database and reasoning runtime. Store evidence, compare explanations, and track why an answer changes.",
+    "og": "MoolBase \u2014 Build answers you can revise",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/learn.html",
+    "final": "https://moolbase.rasvai.com/learn",
+    "canonical": "https://moolbase.rasvai.com/learn.html",
+    "description": "Learn MoolBase, HypoKosh and DWM with one runnable evidence example.",
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/INSTALL.html",
+    "final": "https://moolbase.rasvai.com/INSTALL",
+    "canonical": null,
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/AGENT_INTEGRATION.html",
+    "final": "https://moolbase.rasvai.com/AGENT_INTEGRATION",
+    "canonical": "https://moolbase.rasvai.com/AGENT_INTEGRATION.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/API_EXAMPLE.html",
+    "final": "https://moolbase.rasvai.com/API_EXAMPLE",
+    "canonical": "https://moolbase.rasvai.com/API_EXAMPLE.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/CAPABILITIES.html",
+    "final": "https://moolbase.rasvai.com/CAPABILITIES",
+    "canonical": null,
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/VALIDATION.html",
+    "final": "https://moolbase.rasvai.com/VALIDATION",
+    "canonical": "https://moolbase.rasvai.com/VALIDATION.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4.html",
+    "final": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4",
+    "canonical": null,
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html",
+    "final": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3",
+    "canonical": null,
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/PACKAGE_ERRATA.html",
+    "final": "https://moolbase.rasvai.com/PACKAGE_ERRATA",
+    "canonical": "https://moolbase.rasvai.com/PACKAGE_ERRATA.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/explore.html",
+    "final": "https://moolbase.rasvai.com/explore",
+    "canonical": "https://moolbase.rasvai.com/explore.html",
+    "description": "Investigate an outage with the real MoolBase engine. Inspect evidence, source groups, competing explanations and native reasoning events in 3D.",
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/agents.html",
+    "final": "https://moolbase.rasvai.com/agents",
+    "canonical": null,
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/developers.html",
+    "final": "https://moolbase.rasvai.com/developers",
+    "canonical": "https://moolbase.rasvai.com/developers.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/api.html",
+    "final": "https://moolbase.rasvai.com/api",
+    "canonical": "https://moolbase.rasvai.com/api.html",
+    "description": "MoolBase pilot HTTP API: endpoints, authentication, request fields, responses and downloadable OpenAPI.",
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE.html",
+    "final": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE",
+    "canonical": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE.html",
+    "description": null,
+    "og": null,
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/lab.html",
+    "final": "https://moolbase.rasvai.com/lab",
+    "canonical": "https://moolbase.rasvai.com/lab.html",
+    "description": "MoolBase is an embedded database and reasoning runtime. Store evidence, compare explanations, and track why an answer changes.",
+    "og": "Evidence Lab: table view | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/architecture.html",
+    "final": "https://moolbase.rasvai.com/architecture",
+    "canonical": "https://moolbase.rasvai.com/architecture.html",
+    "description": "Evaluate where MoolBase fits: enterprise architecture, ontology and provenance requirements, evidence-based reasoning, fair alternatives and 27 practical answers.",
+    "og": null,
+    "schema": false,
+    "robots": null
+  }
+]
