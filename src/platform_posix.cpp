@@ -8,6 +8,8 @@
 #include <fstream>
 #include <sstream>
 #include <signal.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -64,6 +66,54 @@ Status create_file_exclusive(const std::filesystem::path& path, const std::strin
     std::filesystem::remove(path, ec);
   }
   return st;
+}
+
+Status lock_file(const std::filesystem::path& path, FileHandle* out, std::string* previous) {
+  while (true) {
+    const int fd = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
+    if (fd < 0) return Status::error(ErrorCode::IoError, std::string("open lock file failed: ") + std::strerror(errno));
+    int locked = 0;
+    do { locked = ::flock(fd, LOCK_EX | LOCK_NB); } while (locked != 0 && errno == EINTR);
+    if (locked != 0) {
+      const int error = errno;
+      ::close(fd);
+      if (error == EWOULDBLOCK) return Status::error(ErrorCode::LockBusy, "file is locked: " + path.string());
+      return Status::error(ErrorCode::IoError, std::string("cannot lock file: ") + std::strerror(error));
+    }
+    // The previous owner may have unlinked this file before we locked it.
+    struct stat held{}, current{};
+    if (::fstat(fd, &held) != 0 || ::stat(path.c_str(), &current) != 0 ||
+        held.st_dev != current.st_dev || held.st_ino != current.st_ino) {
+      ::close(fd);
+      continue;
+    }
+    previous->clear();
+    char buffer[256];
+    ssize_t count = 0;
+    while ((count = ::read(fd, buffer, sizeof(buffer))) > 0) previous->append(buffer, static_cast<size_t>(count));
+    if (count < 0) {
+      const int error = errno;
+      ::close(fd);
+      return Status::error(ErrorCode::IoError, std::string("cannot read lock file: ") + std::strerror(error));
+    }
+    *out = static_cast<FileHandle>(fd);
+    return Status::ok();
+  }
+}
+
+Status rewrite_locked_file(FileHandle handle, const std::string& contents) {
+  const int fd = static_cast<int>(handle);
+  if (::ftruncate(fd, 0) != 0 || ::lseek(fd, 0, SEEK_SET) < 0)
+    return Status::error(ErrorCode::IoError, std::string("cannot rewrite lock file: ") + std::strerror(errno));
+  auto st = write_all(handle, contents.data(), contents.size());
+  return st ? flush(handle) : st;
+}
+
+void remove_locked_file(const std::filesystem::path& path, FileHandle handle) {
+  // Unlink while still holding the lock, so a new owner's file is never removed.
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+  close_file(handle);
 }
 
 Status flush_path(const std::filesystem::path& path) {

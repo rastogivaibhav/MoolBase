@@ -19,9 +19,23 @@
 
 namespace graphenedb::server {
 
+struct ReceivedRequest {
+  std::string bytes;
+  size_t content_length{0};
+  size_t body_start{0};      // Zero until the header terminator arrives.
+  size_t header_scanned{0};  // Bytes already searched for that terminator.
+  bool content_length_present{false};
+  bool too_large{false};
+  bool timed_out{false};
+  bool incomplete{false};
+  bool malformed_content_length{false};
+  bool unsupported_transfer_encoding{false};
+};
+
 struct ConnectionTask {
   int fd{-1};
   std::string peer_ip;
+  ReceivedRequest request{};
 };
 
 struct RuntimeMetrics {

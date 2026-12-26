@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased - Critical server and recovery fixes
+
+- HTTP workers no longer share one status object. Concurrent requests could
+  receive each other's outcome, or bytes from freed memory.
+- All JSON endpoints now use the strict parser, so escapes such as `\n` and
+  `\u00e9` are stored correctly. Malformed, truncated or duplicate-key bodies
+  return `400 invalid_json`, and only top-level fields are read. Text already
+  stored with damaged escapes is not repaired.
+- Transient `accept` errors no longer stop the server. The queue is bounded by
+  the open-file limit, and a failed listener exits non-zero.
+- A database interrupted between checkpoint replacement and WAL truncation
+  opens again. The storage format is unchanged.
+
+## Unreleased - High-severity server and storage fixes
+
+- Slow clients no longer occupy workers: one thread receives requests, and
+  workers only see complete ones. `--request-timeout-seconds` (default 60)
+  limits the total receive time; `--socket-timeout-seconds` still limits
+  inactivity. When too many connections or bytes are pending, the oldest
+  connection is refused with 503.
+- Requests that end before their declared length return `400
+  incomplete_request`.
+- `/v1/edges` and `/v1/edges/provenance` reject an unknown `origin` or `role`
+  instead of storing `observed` or `causal`.
+- Temporal and bundle retrieval, provenance validation and lattice quality cover
+  every record after deletions. `edges_checked` reports edges actually checked.
+- Node IDs, edge IDs and snapshot numbers are no longer reused after a delete,
+  checkpoint and reopen. `next_node_id()` and `next_edge_id()` expose the scan
+  bound, and `import-tsv` uses it so edges reach the imported nodes.
+- Edge confidence and bond strength are stored exactly, so an extraction retry
+  still matches after a restart.
+- An open database holds an operating-system lock, so a second writer is refused
+  even from another container. Earlier versions do not take this lock.
+
+## Unreleased - Medium-severity storage and retrieval fixes
+
+- Stored numbers no longer depend on the host's locale. A decimal-comma C++
+  locale made a database unopenable, and a decimal-comma C locale could silently
+  change edge confidence on open.
+- `put_batch` and `put_extraction` apply the same lattice bond rules as
+  `put_edge`, so Sigma/Pi bonds with cross-layer coupling are now rejected.
+- When a failed write cannot be removed from the WAL, further writes are refused
+  until a checkpoint or reopen.
+- Bundle retrieval follows the anchor's edges instead of scanning every edge at
+  each step. Results are unchanged.
+
 ## 0.6.0-alpha.2 — Developer preview (2026-10-02)
 
 - Released bounded customer-memory correction, incident investigation and conflicting-report examples, plus Python native/HTTP runners.

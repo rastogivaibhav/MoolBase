@@ -2,7 +2,7 @@
 
 **An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
 
-[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.3 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
 
 ## What happens when a user corrects a preference?
 
@@ -23,11 +23,11 @@ Use [SQLite for a local change log](docs/CORRECTED_EVIDENCE.md) if a simple upda
 
 ## Evaluation builds
 
-> **Latest evaluation build: 0.6.0-audit.3.** Use the [installation guide](https://moolbase.rasvai.com/INSTALL.html). PR #114 corrects opposition scoping: rejecting an alternative no longer incorrectly contests the selected answer. Original alpha.2 and audit.2 artifacts remain unchanged.
+**New installs and HTTP server:** [audit.4](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4.html) includes the [server and storage fixes](CHANGELOG.md). Use the packages below or [build the same source](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source) at `2b9c9228352a029bcd0f95002a0ae75f4d30b718`.
+
+**Evidence Lab parity only:** Follow the [audit.3 replay instructions](docs/DEVELOPER_QUICKSTART.md#evidence-lab-parity). These older packages have known defects. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) remains the original developer preview. Audit builds are evaluation packages, not GA releases.
 
 > **Experimental cognitive research:** The L00–L14 C++ research programme is documented in [Native cognitive cycle](docs/NATIVE_COGNITIVE_CYCLE.md) and [L15 closure and limitations](docs/COGNITIVE_RESEARCH_CLOSURE.md). These source capabilities are not included in the previously published audit.3 binaries. No new public release or GA claim is made here.
-
-**Recommended for new evaluations:** [0.6.0-audit.3 corrected build](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3.html), with runtime built from `f78640d11bc204a8571c1c31e58b6a0f4464880a` and [source including corrected examples](docs/DEVELOPER_QUICKSTART.md) at `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use these packages and instructions for parity with the live Lab. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) is the original developer-preview release; its tag and assets remain unchanged. audit.3 is an evaluation label, not a new official release tag or GA release.
 
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
 
@@ -92,7 +92,7 @@ MoolBase is built around the harder question:
 
 The [Evidence Lab](https://moolbase.rasvai.com) explains MoolBase through a customer-memory correction: **which fulfilment region should the assistant use?**
 
-The current audit.3 replay retains active evidence copies when only the original record is superseded. The older animation is historical and is not used to illustrate this corrected flow.
+The Evidence Lab audit.3 replay retains active evidence copies when only the original record is superseded. The older animation is historical and is not used to illustrate this corrected flow.
 
 | What arrives | What the database returns | What that means for the agent |
 |---|---|---|
@@ -113,25 +113,29 @@ The Lab includes **incident investigation**, **agent-memory correction**, and **
 
 ## Choose your download
 
-The [Evidence Lab](https://moolbase.rasvai.com) offers three separate downloads with checksums, manifests and SPDX inventories:
+The [Evidence Lab](https://moolbase.rasvai.com) offers three audit.4 downloads with checksums, manifests and SPDX inventories:
 
 | Download | Use it when |
 |---|---|
-| [Compiled database — Linux x86_64](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-linux-x86_64-db.zip) | You want the library, headers, CMake package and executables without building the database. |
-| [Examples for the installed database](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-examples-only.zip) | You want to build the example adapter against the compiled package. |
-| [Optional source](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.3-source.zip) | You want to inspect or build the database and examples yourself. |
+| [Compiled database — Linux x86_64](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.4-linux-x86_64-db.zip) | You want the library, headers, CMake package and executables without building the database. |
+| [Examples for the installed database](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.4-examples-only.zip) | You want to build the example adapter against the compiled package. |
+| [Optional source](https://moolbase.rasvai.com/downloads/moolbase-0.6.0-audit.4-source.zip) | You want to inspect or build the database and examples yourself. |
 
 Follow the [download installation instructions](https://moolbase.rasvai.com/INSTALL.html). These Site packages are separately identified distributions; the existing GitHub release bundles remain available unchanged. The source-build path follows below.
 
 ## Your first application
 
-Follow the [canonical five-minute path](https://moolbase.rasvai.com/INSTALL.html): download the Linux DB and examples ZIPs, verify and extract them, then run the memory example and inspect its JSON receipt. You need Linux x86_64, C++20, CMake 3.16+ and Python 3; no pip package or model key. First-time tool installation may take longer.
+Follow the [canonical five-minute path](https://moolbase.rasvai.com/INSTALL.html): download the Linux DB and examples ZIPs with their SHA-256 files, then run the memory example and inspect its JSON receipt. You need Linux x86_64, C++20, CMake 3.16+ and Python 3; no pip package or model key. First-time tool installation may take longer.
 
-After extracting both packages into one directory:
+From the directory containing both ZIPs and their checksum files:
 
 ```sh
-export MOOLBASE_PREFIX="$PWD/moolbase-0.6.0-audit.3-linux-x86_64"
-cd moolbase-0.6.0-audit.3-examples
+sha256sum -c moolbase-0.6.0-audit.4-linux-x86_64-db.zip.sha256
+sha256sum -c moolbase-0.6.0-audit.4-examples-only.zip.sha256
+unzip moolbase-0.6.0-audit.4-linux-x86_64-db.zip
+unzip moolbase-0.6.0-audit.4-examples-only.zip
+export MOOLBASE_PREFIX="$PWD/moolbase-0.6.0-audit.4-linux-x86_64"
+cd moolbase-0.6.0-audit.4-examples
 cmake -S . -B build-showcase -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MOOLBASE_PREFIX"
 cmake --build build-showcase -j2
 python3 examples/customer_showcase/python_memory.py
@@ -311,7 +315,7 @@ ctest --test-dir build --output-on-failure
 
 The historical `GRAPHENEDB_*` build options and namespaces remain intentionally stable during the naming transition.
 
-For the packaged historical alpha quickstart, see [Developer quickstart](docs/DEVELOPER_QUICKSTART.md).
+For the pinned audit.4 build, see the [developer quickstart](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source).
 
 ---
 

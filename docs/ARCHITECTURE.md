@@ -29,7 +29,7 @@ The implementation is organised into four layers.
 - `graphene.wal`: append-only framed transaction log.
 - `graphene.data`: compacted durable state.
 - `MANIFEST`: dimension, logical version, txid, and storage-format metadata.
-- `LOCK`: single writable process guard.
+- `LOCK`: single writable process guard, held as an operating-system file lock.
 
 WAL records are framed as:
 
@@ -114,7 +114,7 @@ inside one pilot database but do not provide cryptographic tenant isolation.
 - `graphenedb_cli validate`, `graphenedb_cli compact`, and `graphenedb_cli backup ... --verify` expose those checks operationally.
 - `graphenedb_cli` accepts `--wal-rotate-bytes N` as a common option for import, extraction, inspect, validation, backup, and compact workflows.
 - `graphenedb_cli` accepts `--vector-index auto|flat|kdtree|faiss` to choose the vector index for the current open. `faiss` is available only when GrapheneDB is compiled with `GRAPHENEDB_USE_FAISS=ON`.
-- Stale `LOCK` files whose owner process is no longer alive are recovered on open by default; `--no-recover-stale-lock` makes CLI opens fail instead for strict operator checks.
+- Stale `LOCK` files whose owner no longer holds the operating-system lock (or, for files from earlier versions, is no longer alive) are recovered on open by default; `--no-recover-stale-lock` makes CLI opens fail instead for strict operator checks.
 - `graphenedb_cli --json` emits machine-readable JSON for inspect, validate, compact, and backup automation.
 
 ### Controlled-pilot server boundary

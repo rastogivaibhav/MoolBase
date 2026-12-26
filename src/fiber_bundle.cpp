@@ -1,4 +1,5 @@
 #include "graphene/fiber_bundle.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,7 +22,7 @@ uint64_t append_hash(uint64_t hash, const std::string& text) {
 }
 
 std::string join(const std::vector<std::string>& values, char separator) {
-  std::ostringstream output;
+  auto output = numeric_text::classic<std::ostringstream>();
   for (size_t index = 0; index < values.size(); ++index) {
     if (index) output << separator;
     output << values[index];
@@ -107,7 +108,7 @@ FiberPathRole classify(const DialecticPath& path) {
 }
 
 std::string route_signature(const FiberPath& path) {
-  std::ostringstream output;
+  auto output = numeric_text::classic<std::ostringstream>();
   output << path.target_node << ':' << path.anchor_node << ':';
   for (uint32_t node : path.nodes) output << 'n' << node << ',';
   output << '|';

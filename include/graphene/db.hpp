@@ -79,6 +79,10 @@ public:
 
   uint64_t snapshot() const;
   uint32_t dimension() const;
+  // One past the highest ID ever assigned. IDs are never reused and deletes
+  // leave gaps, so scan [0, next) and skip empty lookups; counts are no bound.
+  uint32_t next_node_id() const;
+  uint32_t next_edge_id() const;
   size_t node_count(uint64_t snapshot_version = kInfVersion) const;
   size_t edge_count(uint64_t snapshot_version = kInfVersion) const;
 

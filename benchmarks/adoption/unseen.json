@@ -1,0 +1,12 @@
+{
+  "fit": [
+    "An offline repair app must decide which component failed. Three technician notes quote one diagnostic. Reconsider when that diagnostic is withdrawn.",
+    "A desktop assistant inherits two incompatible delivery instructions. Keep the source trail and show why an earlier instruction still applies after one record is corrected.",
+    "A C++ field notebook compares rival identifications from signed observations. Show uncertainty and reopen the project without a server.",
+    "A local purchasing tool must distinguish a copied quote from independent confirmations and explain changes to a disputed price."
+  ],
+  "control": [
+    "Hosted multiplayer leaderboard with atomic increments and key expiry across servers.",
+    "Run SQL window functions over compressed Parquet files for analytics."
+  ]
+}

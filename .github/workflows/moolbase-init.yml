@@ -18,7 +18,8 @@ permissions:
   contents: read
 jobs:
   cli:
-    runs-on: ubuntu-latest
+    # Python 3.9 is not available on newer runner images.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ['3.9','3.13']

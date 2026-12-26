@@ -1,10 +1,3 @@
-      if (!e) { if (eid > edge_total + 16) break; continue; }
-      if (!edge_valid_at(db, *e, as_of)) continue;
-      if (e->role == EdgeRole::Contradicts && (bundle_nodes.count(e->from) || bundle_nodes.count(e->to))) {
-        if (attached_ids.insert(e->id).second) attached_contradictions.push_back(*e);
-        has_contra = true;
-      }
-    }
     js << "{\"target\":" << kv.first << ",\"degeneracy\":" << kv.second.size() << ",\"best_confidence\":" << best << ",\"has_contradiction\":" << (has_contra?"true":"false") << ",\"attached_contradictions\":[";
     for (size_t ci=0; ci<attached_contradictions.size(); ++ci) {
       const auto& ce = attached_contradictions[ci];
@@ -124,6 +117,26 @@ static void structured_request_log(const std::string& request_id,
 }
 
 
+#include "graphenedb_server_connections.inc"
+
+// Receiving, queued and active connections each hold a descriptor. Keep enough spare for
+// WAL, checkpoint and backup files, so load is answered with 503 rather than
+// failing storage I/O. Raises the soft limit first, within the hard limit.
+static size_t fit_queue_to_descriptor_limit(size_t queue_capacity, size_t workers) {
+  constexpr size_t kReservedDescriptors = 64;
+  const size_t overhead = workers + kReservedDescriptors;
+  rlimit limit{};
+  if (::getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY) return queue_capacity;
+  const rlim_t wanted = static_cast<rlim_t>(queue_capacity) + receiving_capacity(queue_capacity) + overhead;
+  if (limit.rlim_cur < wanted) {
+    rlimit raised = limit;
+    raised.rlim_cur = limit.rlim_max == RLIM_INFINITY ? wanted : std::min(wanted, limit.rlim_max);
+    if (::setrlimit(RLIMIT_NOFILE, &raised) == 0) limit = raised;
+  }
+  const size_t available = static_cast<size_t>(limit.rlim_cur);
+  return available > overhead + 1 ? std::min(queue_capacity, (available - overhead) / 2) : 1;
+}
+
 int main(int argc, char** argv) {
   if (argc < 4) {
     std::cerr << "usage: graphenedb_server <db_dir> <dimension> <port> [options]\n"
@@ -134,6 +147,7 @@ int main(int argc, char** argv) {
               << "  --max-bulk-nodes N\n"
               << "  --rate-limit-rps N --rate-limit-burst N\n"
               << "  --max-request-bytes N --socket-timeout-seconds N\n"
+              << "  --request-timeout-seconds N\n"
               << "  --vector-index auto|flat|kdtree|faiss\n"
               << "  --api-key KEY --trust-proxy --behind-tls-proxy\n"
               << "  --require-forwarded-https --allow-insecure-public-bind\n"

@@ -1,0 +1,3 @@
+```json
+{"decision": "status", "selection": "answer", "options": "targets", "identifier": "id", "label": "content"}
+```

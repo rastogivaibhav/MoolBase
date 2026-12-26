@@ -12,7 +12,9 @@ Default behavior:
 graphenedb_cli inspect /path/to/db 384 --json
 ```
 
-If `LOCK` contains a dead process ID, open removes the stale lock and proceeds. If the process is alive, open fails with `LockBusy`.
+An open database holds an operating-system lock on `LOCK`, which the kernel releases when the process exits or crashes. While it is held, every other open fails with `LockBusy`, including from another container sharing the directory. A `LOCK` left by a crash is recovered on the next open.
+
+A `LOCK` written by an earlier version has no `os-lock` line. For those, open still checks the recorded process ID: a dead owner is recovered and a live one fails with `LockBusy`. Earlier versions do not take the operating-system lock, so stop them before opening the same directory with this version. The filesystem must support file locks; open fails with an error if it does not.
 
 Strict behavior:
 
@@ -21,6 +23,10 @@ graphenedb_cli inspect /path/to/db 384 --no-recover-stale-lock
 ```
 
 Use strict mode in automation when an operator wants to detect any leftover lock file before deciding whether to recover.
+
+## Failed Writes
+
+A write that fails is removed from the WAL again. If that removal also fails, the database refuses further writes with `IoError`, keeps serving reads, and reports `maintenance_required=true` from `inspect`. Fix the storage problem, then run a checkpoint (`compact`), which replaces the WAL with the acknowledged state. Reopening also restores writes, but the failed write may then appear, because its bytes may be complete in the WAL.
 
 ## Suspected Corruption
 

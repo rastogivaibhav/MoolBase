@@ -1,0 +1,80 @@
+{
+ "hypotheses": [
+  "The unit was damaged in transit",
+  "The unit has a manufacturing defect"
+ ],
+ "events": [
+  {
+   "id": "retailer-notice",
+   "content": "Jun 1 - A retailer notice says the cracked unit was damaged in transit.",
+   "family": "retailer",
+   "target": 0,
+   "kind": "support",
+   "verified": true,
+   "retire": ""
+  },
+  {
+   "id": "retailer-repost",
+   "content": "Jun 2 - A reseller repeats the same retailer notice word for word.",
+   "family": "retailer",
+   "target": 0,
+   "kind": "support",
+   "verified": true,
+   "retire": ""
+  },
+  {
+   "id": "customer-photo",
+   "content": "Jun 3 - An unverified photo post suggests a factory flaw.",
+   "family": "social-post",
+   "target": 1,
+   "kind": "support",
+   "verified": false,
+   "retire": ""
+  },
+  {
+   "id": "carrier-scan",
+   "content": "Jun 4 - The carrier's verified scan shows the box was crushed in the depot.",
+   "family": "carrier",
+   "target": 0,
+   "kind": "support",
+   "verified": true,
+   "retire": ""
+  },
+  {
+   "id": "lab-report",
+   "content": "Jun 5 - A verified lab report finds a casting defect, not impact damage.",
+   "family": "lab",
+   "target": 0,
+   "kind": "refute",
+   "verified": true,
+   "retire": ""
+  },
+  {
+   "id": "batch-recall",
+   "content": "Jun 6 - The maker's verified recall notice covers this production batch.",
+   "family": "maker-recall",
+   "target": 1,
+   "kind": "support",
+   "verified": true,
+   "retire": ""
+  },
+  {
+   "id": "retailer-withdrawn",
+   "content": "Jun 7 - The retailer withdraws its notice.",
+   "family": "retailer-audit",
+   "target": 0,
+   "kind": "revoke",
+   "verified": true,
+   "retire": "retailer-notice"
+  },
+  {
+   "id": "reseller-withdrawn",
+   "content": "Jun 8 - The reseller removes its repost.",
+   "family": "reseller-audit",
+   "target": 0,
+   "kind": "revoke",
+   "verified": true,
+   "retire": "retailer-repost"
+  }
+ ]
+}
