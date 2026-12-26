@@ -17,6 +17,7 @@ class IntegrationHarnessTests(unittest.TestCase):
 
     def test_windows_path(self):
         self.assertEqual(wsl_path("C:/Users/x/a.py"), "/mnt/c/Users/x/a.py")
+        self.assertEqual(wsl_path(Path(r"D:\data files\old\..\a.py")), "/mnt/d/data files/a.py")
 
 
 class InfrastructureTests(unittest.TestCase):
