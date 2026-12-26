@@ -1,0 +1,164 @@
+[
+  {
+    "url": "https://moolbase.rasvai.com/",
+    "final": "https://moolbase.rasvai.com/",
+    "canonical": "https://moolbase.rasvai.com/",
+    "description": "MoolBase is an embedded C++20 database for agent memory. Compare conflicting evidence, correct stale records and explain how a decision changed.",
+    "og": "MoolBase \u2014 Build answers you can revise",
+    "schema": true,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/learn",
+    "final": "https://moolbase.rasvai.com/learn",
+    "canonical": "https://moolbase.rasvai.com/learn",
+    "description": "Learn how MoolBase groups sources and revises a decision as observations change.",
+    "og": "How an answer changes \u2014 MoolBase tutorial",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/INSTALL",
+    "final": "https://moolbase.rasvai.com/INSTALL",
+    "canonical": "https://moolbase.rasvai.com/INSTALL",
+    "description": "Install MoolBase audit.4 on Linux or build from source. Verify the archives and run a local memory correction.",
+    "og": "MoolBase 0.6.0-audit.4 \u2014 start with one example | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/AGENT_INTEGRATION",
+    "final": "https://moolbase.rasvai.com/AGENT_INTEGRATION",
+    "canonical": "https://moolbase.rasvai.com/AGENT_INTEGRATION",
+    "description": "Connect a local application to the MoolBase evidence engine with the native adapter or pilot HTTP server.",
+    "og": "Integrate MoolBase from a coding agent | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/API_EXAMPLE",
+    "final": "https://moolbase.rasvai.com/API_EXAMPLE",
+    "canonical": "https://moolbase.rasvai.com/API_EXAMPLE",
+    "description": "Follow one observation through the MoolBase adapter and inspect the resulting evidence receipt.",
+    "og": "One observation, one inspectable result | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/CAPABILITIES",
+    "final": "https://moolbase.rasvai.com/CAPABILITIES",
+    "canonical": "https://moolbase.rasvai.com/CAPABILITIES",
+    "description": "Check which MoolBase capabilities are available in the embedded database, pilot server and Evidence Lab.",
+    "og": "Capabilities and maturity | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/VALIDATION",
+    "final": "https://moolbase.rasvai.com/VALIDATION",
+    "canonical": "https://moolbase.rasvai.com/VALIDATION",
+    "description": "Review the tests behind MoolBase and the limits of its evaluation results.",
+    "og": "audit.3 verification \u2014 6 October 2026 | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4",
+    "final": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4",
+    "canonical": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4",
+    "description": "Read the server and storage fixes included in the audit.4 evaluation packages.",
+    "og": "MoolBase 0.6.0-audit.4 \u2014 evaluation-build notes | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3",
+    "final": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3",
+    "canonical": "https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.3",
+    "description": "Reproduce the Evidence Lab with audit.3 and review known defects before selecting a version.",
+    "og": "0.6.0-audit.3 evaluation build | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/PACKAGE_ERRATA",
+    "final": "https://moolbase.rasvai.com/PACKAGE_ERRATA",
+    "canonical": "https://moolbase.rasvai.com/PACKAGE_ERRATA",
+    "description": "Check corrections and limitations of historical MoolBase packages.",
+    "og": "audit.2 package documentation errata | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/explore",
+    "final": "https://moolbase.rasvai.com/explore",
+    "canonical": "https://moolbase.rasvai.com/explore",
+    "description": "Run the Evidence Lab in your browser and inspect changing answers, alternatives and supporting observations.",
+    "og": "Evidence Lab | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/agents",
+    "final": "https://moolbase.rasvai.com/agents",
+    "canonical": "https://moolbase.rasvai.com/agents",
+    "description": "Choose a MoolBase integration path and see what provenance and verification your application supplies.",
+    "og": "Start here, agents | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/developers",
+    "final": "https://moolbase.rasvai.com/developers",
+    "canonical": "https://moolbase.rasvai.com/developers",
+    "description": "Start the local MoolBase server and send a first evidence request from your application.",
+    "og": "Build with MoolBase | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/api",
+    "final": "https://moolbase.rasvai.com/api",
+    "canonical": "https://moolbase.rasvai.com/api",
+    "description": "Inspect the MoolBase pilot HTTP endpoints, request fields and response contracts.",
+    "og": "HTTP API reference | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE",
+    "final": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE",
+    "canonical": "https://moolbase.rasvai.com/TEMPORAL_EXAMPLE",
+    "description": "Use validity metadata to retrieve evidence for a specific point in time.",
+    "og": "When time changes the answer | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/lab",
+    "final": "https://moolbase.rasvai.com/lab",
+    "canonical": "https://moolbase.rasvai.com/lab",
+    "description": "Inspect evidence and decision states in the table view of the MoolBase Evidence Lab.",
+    "og": "Evidence Lab: table view | MoolBase",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/architecture",
+    "final": "https://moolbase.rasvai.com/architecture",
+    "canonical": "https://moolbase.rasvai.com/architecture",
+    "description": "Explore MoolBase storage, retrieval and reasoning boundaries and common developer questions.",
+    "og": "MoolBase Architecture & Enterprise Q&A \u2014 Why, where and how",
+    "schema": false,
+    "robots": null
+  },
+  {
+    "url": "https://moolbase.rasvai.com/REAL_INCIDENT",
+    "final": "https://moolbase.rasvai.com/REAL_INCIDENT",
+    "canonical": "https://moolbase.rasvai.com/REAL_INCIDENT",
+    "description": "Replay Cloudflare\u2019s November 2025 outage from a single published report and see why repeated claims do not count as independent sources.",
+    "og": "A real outage, replayed one observation at a time | MoolBase",
+    "schema": false,
+    "robots": null
+  }
+]

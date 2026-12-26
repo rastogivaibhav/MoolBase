@@ -1,0 +1,82 @@
+[
+  {
+    "url": "https://api.github.com/search/repositories?q=embedded+agent+memory&per_page=10",
+    "status": 200,
+    "total": 970,
+    "results": [
+      "memvid/memvid",
+      "okf-memory/okf-agent-memory",
+      "0xK3vin/MegaMemory",
+      "Wuesteon/lean-memory",
+      "relatedb/relate",
+      "project-minigraf/minigraf",
+      "auxten/clickmem",
+      "ruvnet/agenticow",
+      "coddy-project/coddy-agent",
+      "Sibyl-Labs/Sibyl-Memory"
+    ]
+  },
+  {
+    "url": "https://api.github.com/search/repositories?q=evidence+provenance+database&per_page=10",
+    "status": 200,
+    "total": 33,
+    "results": [
+      "doiito/CogniviumDB",
+      "gobengo-dev/australasian_education_research_database",
+      "FactsFirstKing-AI/Quadruple-Database-System--The-Universal-Evidence-First-System-",
+      "Devrajj-Singh/Evidentia",
+      "scalingx666-ai/target-validation-evidence",
+      "LIMwhatnameisavailable/BATTER-Transcription-Terminator-Database",
+      "KingLouis237/O67940-EvidenceChain-BioInfo",
+      "VitamOrdinatio/variant_database",
+      "SB-Chalmers/epsm_db",
+      "h-dot-seo/persona-for-research"
+    ]
+  },
+  {
+    "url": "https://api.github.com/search/repositories?q=agent+memory+correction&per_page=10",
+    "status": 200,
+    "total": 281,
+    "results": [
+      "Goldentrii/AgentRecall-X",
+      "rohitg00/pro-workflow",
+      "PraxWorks/prax-agent",
+      "joshuaswarren/remnic",
+      "agentralabs/agentic-memory",
+      "hsusul/lore",
+      "memengine/memory-api",
+      "itechmeat/open-second-brain",
+      "thekaifansari01/Jarvis-OS-Agent",
+      "Overbrilliant/ob-1"
+    ]
+  },
+  {
+    "url": "https://api.github.com/search/repositories?q=embedded+database+competing+hypotheses&per_page=10",
+    "status": 200,
+    "total": 0,
+    "results": []
+  },
+  {
+    "url": "https://api.github.com/search/repositories?q=moolbase&per_page=10",
+    "status": 200,
+    "total": 1,
+    "results": [
+      "rastogivaibhav/MoolBase"
+    ]
+  },
+  {
+    "url": "https://pypi.org/pypi/moolbase/json",
+    "status": 404,
+    "project": null
+  },
+  {
+    "url": "https://registry.npmjs.org/moolbase",
+    "status": 404,
+    "project": null
+  },
+  {
+    "url": "https://crates.io/api/v1/crates/moolbase",
+    "status": 404,
+    "project": null
+  }
+]
