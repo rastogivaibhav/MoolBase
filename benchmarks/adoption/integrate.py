@@ -3,7 +3,9 @@ its output with a reference run. Generated code runs in a WSL sandbox (see sandb
 import argparse
 import ast
 import json
-from pathlib import Path
+import ntpath
+import os
+from pathlib import Path, PureWindowsPath
 import re
 import subprocess
 import tempfile
@@ -47,8 +49,13 @@ def disallowed(code):
 
 
 def wsl_path(path):
-    path = Path(path).resolve()
-    return f"/mnt/{path.drive[0].lower()}{path.as_posix()[2:]}"
+    """Map a Windows drive path to WSL, even when replaying tests on Linux."""
+    if os.name == "nt":
+        path = Path(path).resolve()
+    windows = PureWindowsPath(ntpath.normpath(path))
+    if not windows.is_absolute() or not re.fullmatch(r"[A-Za-z]:", windows.drive):
+        raise ValueError("Expected an absolute Windows drive path")
+    return f"/mnt/{windows.drive[0].lower()}{windows.as_posix()[2:]}"
 
 
 def reference(task, binary):
