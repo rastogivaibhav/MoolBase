@@ -1,6 +1,6 @@
-This Lab uses evaluation commit `dab6772e6493bd4301761e2bdd1726c4b337a745`. Use the [current installation guide](DEVELOPER_QUICKSTART.md) and its 0.6.0-audit.3 packages only for exact replay parity: they have [known defects](DEVELOPER_QUICKSTART.md) that are fixed in the checkout below. The original alpha.2 release remains unchanged.
-
 # Integrate MoolBase from a coding agent
+
+Use [audit.4](DEVELOPER_QUICKSTART.md) for new installations, integrations and the HTTP server. Use [audit.3](DEVELOPER_QUICKSTART.md#evidence-lab-parity) only to reproduce the Evidence Lab.
 
 MoolBase stores evidence and exposes competing hypotheses, opposition and decision receipts. Applications establish provenance and verification; the database does not authenticate a source or discover independence from prose.
 
@@ -8,12 +8,12 @@ Before integrating, [compare storage options and replay three decisions](CHOOSIN
 
 ## Supported newcomer checkout
 
-For your own integration, build commit `9e3b1e86d1a56c795c4e574a8f4da9e013d8c37c`, which includes the server and storage fixes in the [changelog](../CHANGELOG.md). For exact parity with the Lab, use `dab6772e6493bd4301761e2bdd1726c4b337a745` instead.
+To build audit.4 from Git, check out commit `2b9c9228352a029bcd0f95002a0ae75f4d30b718`, which includes the server and storage fixes in the [changelog](../CHANGELOG.md).
 
 ```bash
 git clone https://github.com/rastogivaibhav/MoolBase.git
 cd MoolBase
-git checkout 9e3b1e86d1a56c795c4e574a8f4da9e013d8c37c
+git checkout 2b9c9228352a029bcd0f95002a0ae75f4d30b718
 cmake -S . -B build-showcase -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_TESTS=OFF -DGRAPHENEDB_BUILD_BENCH=OFF -DGRAPHENEDB_BUILD_SERVER=ON
 cmake --build build-showcase --target moolbase_customer_showcase graphenedb_server -j2
 python3 examples/customer_showcase/python_memory.py --binary build-showcase/moolbase_customer_showcase
