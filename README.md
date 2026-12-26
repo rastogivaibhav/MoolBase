@@ -1,22 +1,35 @@
-> **Install [0.6.0-audit.4](docs/DEVELOPER_QUICKSTART.md)** for new applications and integrations. The Evidence Lab still runs audit.3.
-
 # MoolBase by RASVAI
 
-> **Experimental cognitive research:** The L00–L14 C++ research programme is documented in [Native cognitive cycle](docs/NATIVE_COGNITIVE_CYCLE.md) and [L15 closure and limitations](docs/COGNITIVE_RESEARCH_CLOSURE.md). These source capabilities are not included in the previously published audit.3 binaries. No new public release or GA claim is made here.
+**An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
 
-**Evidence-aware memory for agents whose answers must change when the evidence changes.**
+[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
 
-MoolBase keeps observations, competing explanations and an inspectable record of why a decision changed. Its embedded C++20 database stores nodes with content, vectors and provenance metadata, connected by typed relationships. Optional reasoning layers expose alternatives, opposition and decision receipts. Try a customer-memory correction before exploring the architecture.
+## What happens when a user corrects a preference?
+
+In the [runnable memory example](examples/customer_showcase/python_memory.py), replacing the original EU preference leaves other records supporting EU. The decision then changes as new evidence arrives.
+
+| Evidence | Answer | Status |
+| --- | --- | --- |
+| Original record replaced, older copies still active | EU | Resolved |
+| Equal support for EU and US | No selection | Open |
+| Independent order confirms the change | US | Resolved |
+| Stale records retired and files reopened | US | Resolved |
+
+The example uses synthetic data. Resolved means the configured evidence policy was satisfied.
+
+## Which database fits?
+
+Use [SQLite for a local change log](docs/CORRECTED_EVIDENCE.md) if a simple update rule is enough. Evaluate MoolBase when a decision can become contested and the application needs to show why. [Compare SQLite, Graphiti and MoolBase on the same corrections](benchmarks/comparison/README.md) or [choose by workload](docs/CHOOSING_A_DATABASE.md).
+
+## Evaluation builds
 
 **New installs and HTTP server:** [audit.4](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4.html) includes the [server and storage fixes](CHANGELOG.md). Use the packages below or [build the same source](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source) at `2b9c9228352a029bcd0f95002a0ae75f4d30b718`.
 
 **Evidence Lab parity only:** Follow the [audit.3 replay instructions](docs/DEVELOPER_QUICKSTART.md#evidence-lab-parity). These older packages have known defects. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) remains the original developer preview. Audit builds are evaluation packages, not GA releases.
 
+> **Experimental cognitive research:** The L00–L14 C++ research programme is documented in [Native cognitive cycle](docs/NATIVE_COGNITIVE_CYCLE.md) and [L15 closure and limitations](docs/COGNITIVE_RESEARCH_CLOSURE.md). These source capabilities are not included in the previously published audit.3 binaries. No new public release or GA claim is made here.
+
 **Local Docker setup:** Run `moolbase init` after installing the optional [developer CLI](docs/MOOLBASE_INIT.md); it creates a separate local API key and starts a versioned native Docker image (once published).
-
-[How to keep an agent's answer correct when its evidence changes](docs/CORRECTED_EVIDENCE.md), with a runnable SQLite recipe.
-
-[Choosing between MoolBase, SQLite and PostgreSQL with pgvector](docs/CHOOSING_A_DATABASE.md) for agent memory, incident investigation and conflicting reports.
 
 **Start:** [Five-minute path](https://moolbase.rasvai.com/INSTALL.html) · [Interactive tutorial](https://moolbase.rasvai.com/learn.html) · [Observation/receipt exchange](https://moolbase.rasvai.com/API_EXAMPLE.html) · [Capabilities and maturity](https://moolbase.rasvai.com/CAPABILITIES.html) · [Integration guide](docs/AGENT_INTEGRATION.md).
 
