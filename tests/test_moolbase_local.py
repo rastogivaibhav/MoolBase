@@ -9,6 +9,19 @@ import unittest
 
 
 class InstalledMemory(unittest.IsolatedAsyncioTestCase):
+    def test_changed_launch_settings_are_never_executed(self):
+        from unittest.mock import patch
+        from moolbase_installer.cli import SetupError
+        from moolbase_installer.verification import check_launch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mcp.json"
+            path.write_text('{"mcpServers":{"moolbase":{"command":"unexpected"}}}')
+            with patch("moolbase_installer.verification.run_check") as launch:
+                with self.assertRaises(SetupError):
+                    check_launch(path, "mcpServers", {"command": "expected"})
+                launch.assert_not_called()
+
     async def test_setup_and_persistence(self):
         import tomlkit
         from mcp import ClientSession, StdioServerParameters
@@ -45,6 +58,12 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(doc["keep"])
                 self.assertIn("moolbase", doc["servers" if path == files[-1] else "mcpServers"])
             before = [p.read_bytes() for p in files + [codex]]
+            verified = run("setup", "--verify", "--client", "codex", "--client", "claude-code")
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            self.assertEqual(verified.stdout.count("MCP server started"), 2)
+            self.assertIn("cannot grant or verify client permissions", verified.stdout)
+            self.assertIn("Claude Code: review folder trust", verified.stdout)
+            self.assertIn("Codex: check /mcp", verified.stdout)
             self.assertEqual(run("setup").returncode, 0)
             self.assertEqual(before, [p.read_bytes() for p in files + [codex]])
             self.assertEqual(run("doctor").returncode, 0)
@@ -54,6 +73,14 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
             for replay in (False, True):
                 async with stdio_client(params) as streams, ClientSession(*streams) as client:
                     await client.initialize()
+                    tools = {tool.name: tool.annotations for tool in (await client.list_tools()).tools}
+                    self.assertTrue(tools["recall"].readOnlyHint)
+                    self.assertFalse(tools["remember"].readOnlyHint)
+                    self.assertTrue(tools["remember"].idempotentHint)
+                    self.assertFalse(tools["remember"].destructiveHint)
+                    if not replay:
+                        empty = await client.call_tool("recall", {"query": "verification"})
+                        self.assertEqual(json.loads(empty.content[0].text)["results"], [])
                     saved = await client.call_tool("remember", {"text": note})
                     self.assertFalse(saved.isError, saved)
                     result = json.loads(saved.content[0].text)
@@ -66,3 +93,70 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 files[0].write_text(invalid)
                 self.assertNotEqual(run("setup", "--client", "cursor").returncode, 0)
                 self.assertEqual(files[0].read_text(), invalid)
+
+    async def test_structured_memories_across_sessions(self):
+        from moolbase_installer.integration import server_settings
+        from moolbase_installer.verification import session
+
+        async def call(tool, **kwargs):
+            result = await client.call_tool(tool, kwargs)
+            self.assertFalse(result.isError, result)
+            return json.loads(result.content[0].text)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            params = server_settings(Path(tmp), "local")
+            attrs = {"city": "Oslo", "active": True, "rank": 3, "label": "Q\n\u2603=ok"}
+            customer = dict(workspace="harbor", collection="customers", text="Iris pickup", attributes=attrs)
+            view = dict(workspace="harbor", name="active", collection="customers", attributes={"active": True})
+            async with session(params) as client:
+                self.assertEqual((await call("remember", **customer))["id"], 0)
+                self.assertTrue((await call("remember", **customer))["replayed"])
+                order = await call("remember", workspace="harbor", collection="orders", text="Iris pickup")
+                self.assertNotEqual(order["id"], 0)
+                link = dict(workspace="harbor", from_id=order["id"], to_id=0, relation="supports")
+                edge = await call("link", **link)
+                self.assertEqual(edge["origin"], "hypothetical")
+                self.assertTrue((await call("link", **link))["replayed"])
+                original = await call("get_memory", workspace="harbor", id=0)
+                self.assertEqual(original["relationships"][0]["status"], "current")
+                self.assertFalse((await call("save_view", **view))["replayed"])
+                self.assertTrue((await call("save_view", **view))["replayed"])
+                self.assertEqual((await call("recall", workspace="harbor", view="active"))["results"][0]["attributes"], attrs)
+                self.assertEqual((await call("recall", workspace="harbor", attributes={"active": "true"}))["results"], [])
+                other = await call("remember", workspace="inland", text="Iris delivery")
+                self.assertEqual(other["id"], 0)
+                self.assertEqual((await call("recall", query="Iris"))["results"], [])
+
+            async with session(params) as client:
+                info = await call("catalog", workspace="harbor")
+                self.assertEqual(info["workspaces"], ["default", "harbor", "inland"])
+                self.assertEqual(info["views"][0]["name"], "active")
+                self.assertEqual(len(info["collections"]), 2)
+                edit = dict(workspace="harbor", id=0, text="Iris delivery", expected_revision=1,
+                            attributes={"active": False})
+                self.assertEqual((await call("revise", **edit))["revision"], 2)
+                self.assertTrue((await call("revise", **edit))["replayed"])
+                self.assertEqual((await call("recall", workspace="harbor", view="active"))["results"], [])
+                self.assertEqual((await call("recall", workspace="harbor", query="pickup", limit=1))["results"][0]["id"], order["id"])
+                current = await call("get_memory", workspace="harbor", id=0)
+                self.assertEqual(current["relationships"][0]["edge_id"], edge["edge_id"])
+                self.assertEqual(current["relationships"][0]["status"], "needs_review")
+                self.assertEqual(current["relationships"][0]["to_revision"], 1)
+                incoming = await call("get_memory", workspace="harbor", id=order["id"])
+                self.assertEqual(incoming["relationships"][0]["status"], "needs_review")
+                self.assertEqual(current["content"], "Iris delivery")
+                self.assertEqual(current["attributes"], {"active": False})
+                history = (await call("history", workspace="harbor", id=0))["revisions"]
+                self.assertEqual([m["revision"] for m in history], [2, 1])
+                self.assertEqual(history[1]["attributes"], attrs)
+                for tool, args in [
+                    ("revise", dict(edit, text="Stale")),
+                    ("link", dict(link, workspace="inland")),
+                    ("link", dict(link, to_id=order["id"])),
+                    ("save_view", dict(view, query="different")),
+                    ("get_memory", {"id": 2, "workspace": "harbor"}),
+                    ("remember", {"text": "Invalid", "workspace": "../escape"}),
+                    ("recall", {"view": "active", "query": "extra"}),
+                    ("recall", {"workspace": "missing"}),
+                ]:
+                    self.assertTrue((await client.call_tool(tool, args)).isError, tool)

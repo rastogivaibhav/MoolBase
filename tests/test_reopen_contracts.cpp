@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <locale>
 #include <stdexcept>
 
@@ -311,6 +312,51 @@ void every_write_path_validates_lattice_bonds_alike(const fs::path& dir) {
 
 // If a failed append cannot be removed, the log ends in bytes nobody
 // acknowledged. Appending after them could change what replay means.
+void portable_line_endings(const fs::path& dir) {
+  auto read = [](const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    check(in.good(), "read fixture");
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  auto replace = [](const fs::path& path, const std::string& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << bytes;
+    out.close();
+    check(out.good(), "write fixture");
+  };
+  GrapheneDB db;
+  check(db.open(dir, options()), "create");
+  auto first = put(db, "one\r\ntwo\nthree");
+  auto second = put(db, "two");
+  auto edge = link(db, first, second);
+  check(db.compact(), "checkpoint");
+  auto tail = put(db, "wal");
+  check(db.close(), "close");
+  for (const auto* name : {"MANIFEST", "graphene.data"}) {
+    auto raw = read(dir / name);
+    check(!raw.empty() && raw.find('\r') == std::string::npos, "canonical LF");
+    std::string legacy;
+    for (char c : raw) {
+      if (c == '\n') legacy += '\r';
+      legacy += c;
+    }
+    replace(dir / name, legacy);
+  }
+  check(db.open(dir, options()), "open legacy CRLF manifest and checkpoint");
+  check(db.get_node(first).value().content == "one\r\ntwo\nthree", "literal newlines");
+  check(db.get_edge(edge).value().to == second, "checkpoint edge");
+  check(db.get_node(tail).value().content == "wal", "recover WAL");
+  check(db.validate(), "validate");
+  check(db.close(), "close normalized");
+  auto manifest = read(dir / "MANIFEST");
+  check(manifest.find('\r') == std::string::npos, "canonical rewrite");
+  manifest.at(manifest.find("dimension=") + 10) = '3';
+  replace(dir / "MANIFEST", manifest);
+  auto status = db.open(dir, options());
+  check(status.code == ErrorCode::DataCorrupt && status.message.find("checksum") != std::string::npos,
+        "changed field must still fail checksum validation");
+}
+
 void writes_stop_after_a_failed_log_rollback(const fs::path& dir) {
   for (bool checkpoint : {true, false}) {
     const auto path = dir / (checkpoint ? "checkpoint" : "reopen");
@@ -354,6 +400,7 @@ int main() {
   const auto root = fs::temp_directory_path() /
       ("graphenedb_reopen_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   const std::pair<const char*, std::function<void(const fs::path&)>> cases[] = {
+      {"portable_line_endings", portable_line_endings},
       {"extraction_replays_after_reopen", extraction_replays_after_reopen},
       {"extraction_replays_against_six_decimal_records", extraction_replays_against_six_decimal_records},
       {"ids_and_snapshots_are_not_reused", ids_and_snapshots_are_not_reused},

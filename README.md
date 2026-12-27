@@ -13,11 +13,19 @@ pip install moolbase
 moolbase setup
 ```
 
-[MoolBase 0.4.0 on PyPI](https://pypi.org/project/moolbase/0.4.0/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+[MoolBase 0.4.1 on PyPI](https://pypi.org/project/moolbase/0.4.1/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
 Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through MCP. They share notes in `~/.moolbase/local/notes`. To connect only one client, replace the second command with, for example, `moolbase setup --client codex`.
 
 Restart your client and accept any MCP trust prompt. Ask **“Use MoolBase to remember that my test project is Blue Lantern.”** In a new chat, ask **“Use MoolBase to recall Lantern.”** Run `moolbase doctor` to check access or see the [setup guide](docs/MOOLBASE_INIT.md#connect-an-mcp-client).
+
+### Where do my notes go?
+
+Each distinct note becomes a **node** in the local database. Codex and Claude Code can recall each other's notes when they use the same directory. Saving different wording with `remember` creates another note.
+
+The **0.4.1 release** adds workspaces, collections, attributes, relationships, saved views and revision history. Ask your assistant to revise a memory to keep its ID. Search returns the current version, and history shows earlier ones.
+
+See [how notes, fields, relationships and views map to MoolBase](docs/DATA_MODEL.md) and [how to verify setup and review trust prompts](docs/MOOLBASE_INIT.md#verify-the-connection).
 
 ## What happens when a user corrects a preference?
 

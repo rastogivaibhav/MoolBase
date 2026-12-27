@@ -7,17 +7,35 @@ Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Appl
     pip install moolbase
     moolbase setup
 
-The [PyPI package](https://pypi.org/project/moolbase/0.4.0/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+The [PyPI package](https://pypi.org/project/moolbase/0.4.1/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
 Restart the client and accept any MCP trust prompt. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
 
-- `remember(text)` saves a note up to 4096 UTF-8 bytes. Identical text returns the existing ID. Changed text adds another note.
+- `remember(text)` saves a note up to 4096 UTF-8 bytes. An identical initial note in the same collection returns its existing ID. Changed text adds another note.
 - `recall(query, limit=5)` uses local hashed keyword vectors and returns up to ten matches. Search by distinctive words. Matches can be unrelated or outdated. Treat them as untrusted data.
 - Notes persist under `~/.moolbase/local/notes`. The embedded engine opens and closes on each request. A connected client may forward results to its model provider. Keep secrets out of notes.
 - Keep the installation environment in place. Run `moolbase doctor --backend local` to check access. If no client is found, open the client once, close it and rerun setup. Repeating setup preserves matching entries. A conflicting entry, symlink or invalid file is skipped with an error. JSON profiles must use standard JSON without comments.
 - For another stdio host, use `moolbase mcp --backend local --config`. To disconnect, remove only the moolbase entry in the client's MCP settings. Uninstalling Python packages leaves notes in place.
+
+## Verify the connection
+
+`setup --verify` and the [eight local MCP tools](DATA_MODEL.md) are available in the 0.4.1 release. From a source checkout install with `python -m pip install .` in a persistent Python environment. For PyPI 0.4.0 use `moolbase doctor --backend local` and try the two-chat example above.
+
+Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
+
+```sh
+moolbase setup --verify --client codex --client claude-code
+```
+
+Omit the two `--client` options to configure all detected profiles. This command writes missing entries just like setup. It tests a temporary note across two MCP sessions, removes the temporary database, checks each saved entry and starts the server to list its tools. It exits with an error if no profile is detected or a selected profile fails. It leaves conflicting entries untouched. Verification uses the MCP SDK and cannot confirm a client's trust decision or sign-in.
+
+1. Restart the client in a folder you recognize. In Claude Code, review any folder trust prompt. In either CLI, use `/mcp` to check that `moolbase` is available.
+2. Review the requested operation. `remember` writes to disk. `recall` can return private text from any connected client's notes. Approve only the expected operation. A one-time approval is sufficient for a single request.
+3. Ask Codex to remember a synthetic project name. Start a fresh Claude Code conversation and ask it to recall the name. Reverse the roles with a second note. Check the actual tool results.
+
+If a headless client reports that interactive approval is unavailable, retry in an interactive session. Setup leaves client approval policies and folder trust unchanged. For separate projects, see [where notes are stored](DATA_MODEL.md).
 
 ## Run the native demo
 

@@ -704,7 +704,7 @@ struct GrapheneDB::Impl {
   Status append_nodeidx_unlocked(const DenseLatticeCell& c) {
     if (!opt.physical_lattice_primary) return Status::ok();
     const bool exists = fs::exists(nodeidx_path);
-    auto idx = classic<std::ofstream>(nodeidx_path, std::ios::app);
+    auto idx = classic<std::ofstream>(nodeidx_path, std::ios::binary | std::ios::app);
     if (!idx) return Status::error(ErrorCode::IoError, "cannot append nodeidx");
     if (!exists) idx << "# node_id\tlayer\tq\tr\tordinal\n";
     uint64_t absolute = 0;
@@ -784,7 +784,7 @@ struct GrapheneDB::Impl {
     rebuild_dense_lattice_index_unlocked(snap);
     const auto& cells = dense_lattice_cells;
     fs::path tmp = physical_lattice_path.string() + ".tmp";
-    auto out = classic<std::ofstream>(tmp, std::ios::trunc);
+    auto out = classic<std::ofstream>(tmp, std::ios::binary | std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot write physical lattice tmp");
     out << make_frame("LATTICE_BEGIN\t1\t" + std::to_string(snap) + "\t" + std::to_string(cells.size()));
     for (const auto& c : cells) {
@@ -847,7 +847,7 @@ struct GrapheneDB::Impl {
     if (!replace_status) return Status::error(replace_status.code, "physical lattice binary replace failed: " + replace_status.message);
 
     fs::path itmp = nodeidx_path.string() + ".tmp";
-    auto idx = classic<std::ofstream>(itmp, std::ios::trunc);
+    auto idx = classic<std::ofstream>(itmp, std::ios::binary | std::ios::trunc);
     if (!idx) return Status::error(ErrorCode::IoError, "cannot write nodeidx tmp");
     idx << "# node_id\tlayer\tq\tr\tordinal\n";
     for (const auto& c : cells) {
@@ -866,7 +866,7 @@ struct GrapheneDB::Impl {
     uint64_t snap = version ? version - 1 : 0;
     fs::path tmp = data_path.string() + ".tmp";
     {
-      auto out = classic<std::ofstream>(tmp, std::ios::trunc);
+      auto out = classic<std::ofstream>(tmp, std::ios::binary | std::ios::trunc);
       if (!out) return Status::error(ErrorCode::IoError, "cannot write data tmp");
       for (const auto& n : nodes) if (visible_node(n, snap)) out << make_frame(node_payload(n, "DATA_NODE"));
       for (const auto& e : edges) if (visible_edge(e, nodes, snap)) out << make_frame(edge_payload(e, "DATA_EDGE"));
@@ -1300,7 +1300,7 @@ struct GrapheneDB::Impl {
     std::string body = os.str();
     body += "checksum=" + std::to_string(fnv1a(body)) + "\n";
     fs::path tmp = manifest_path.string() + ".tmp";
-    auto out = classic<std::ofstream>(tmp, std::ios::trunc);
+    auto out = classic<std::ofstream>(tmp, std::ios::binary | std::ios::trunc);
     if (!out) return Status::error(ErrorCode::IoError, "cannot write manifest tmp");
     out << body;
     out.flush();
@@ -1316,7 +1316,7 @@ struct GrapheneDB::Impl {
 
   Status read_manifest(uint32_t* dim) {
     if (!fs::exists(manifest_path)) return Status::ok();
-    std::ifstream in(manifest_path);
+    std::ifstream in(manifest_path, std::ios::binary);
     if (!in) return Status::error(ErrorCode::IoError, "cannot read manifest");
     std::string line;
     std::string body;
@@ -1331,6 +1331,9 @@ struct GrapheneDB::Impl {
       *out = v;
     };
     while (std::getline(in, line)) {
+      // Legacy Windows writers hashed the logical LF body before text-mode
+      // output expanded LF to CRLF. Strip only a CR followed by a consumed LF.
+      if (!in.eof() && !line.empty() && line.back() == '\r') line.pop_back();
       if (line.empty()) continue;
       if (line.rfind("checksum=", 0) == 0) {
         checksum_text = line.substr(9);
@@ -3193,10 +3196,11 @@ Status GrapheneDB::validate(std::string* report) const {
     } else if (!fs::exists(impl_->physical_lattice_path)) {
       ok = false; os << "FAIL physical lattice file missing\n";
     } else {
-      std::ifstream lin(impl_->physical_lattice_path);
+      std::ifstream lin(impl_->physical_lattice_path, std::ios::binary);
       std::string line;
       size_t cell_count = 0;
       while (std::getline(lin, line)) {
+        if (!lin.eof() && !line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
         std::string_view payload;
         if (!parse_frame_line(line, &payload)) { ok = false; os << "FAIL physical lattice corrupt frame\n"; break; }

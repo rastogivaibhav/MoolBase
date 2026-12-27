@@ -7,6 +7,12 @@ GrapheneDB stores an embedded database directory with these files:
 - `graphene.wal`
 - `LOCK`
 
+### Line endings and portability
+
+Starting with the 0.4.1 Python package, the embedded writer uses LF on every OS for the manifest, checkpoint frames and text lattice files. Earlier Windows builds could emit CRLF after computing the manifest checksum over an LF body. Readers accept both terminators and reconstruct the logical LF body before checking the original checksum. A CR is removed only immediately before a consumed LF. Framed payload lengths, checksums, escaped user text and physical WAL byte offsets retain their existing meaning.
+
+The manifest stays at version 1. No migration or manual conversion is required. The next successful manifest write emits canonical LF. Transfer an entire closed database directory as binary files. Never apply newline conversion to arbitrary database bytes.
+
 Current format versions:
 
 | Component | Version | Meaning |

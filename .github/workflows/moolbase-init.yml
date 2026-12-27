@@ -6,6 +6,9 @@ on:
       - 'moolbase_installer/**'
       - 'tests/test_moolbase_*.py'
       - tools/moolbase_local.cpp
+      - src/db.cpp
+      - scripts/check_wheel_portability.py
+      - tests/test_reopen_contracts.cpp
       - CMakeLists.txt
       - docs/MOOLBASE_INIT.md
       - .github/workflows/moolbase-init.yml
@@ -16,11 +19,14 @@ on:
       - 'moolbase_installer/**'
       - 'tests/test_moolbase_*.py'
       - tools/moolbase_local.cpp
+      - src/db.cpp
+      - scripts/check_wheel_portability.py
+      - tests/test_reopen_contracts.cpp
       - CMakeLists.txt
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested 0.4.0 wheels to PyPI
+        description: Publish the tested 0.4.1 wheels to PyPI
         type: boolean
         required: false
         default: false
@@ -28,7 +34,6 @@ permissions:
   contents: read
 jobs:
   cli:
-    if: github.event_name != 'workflow_dispatch' || !inputs.publish
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -36,12 +41,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-latest]
-        python-version: ['3.10', '3.13']
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: '3.13'
       - name: Build platform wheel and install it
         shell: bash
         run: |
@@ -61,46 +66,75 @@ jobs:
           moolbase --help
           moolbase demo --help
           python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
+      - name: Test recovery and create closed databases
+        shell: bash
+        run: |
+          cmake -S . -B native -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_TESTS=ON -DGRAPHENEDB_BUILD_SERVER=OFF -DGRAPHENEDB_BUILD_BENCH=OFF
+          cmake --build native --config Release --target graphenedb_reopen_contract_tests graphenedb_rc5_fault_injection_tests
+          ctest --test-dir native -C Release --output-on-failure -R 'reopen_contract|rc5_fault_injection'
+          python -I scripts/check_wheel_portability.py create fixture
       - uses: actions/upload-artifact@v4
-        if: matrix.python-version == '3.13'
+        with:
+          name: fixture-${{ matrix.os }}
+          path: fixture/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         with:
           name: moolbase-${{ matrix.os }}
           path: wheels/*.whl
+          if-no-files-found: error
+
+  exchange:
+    needs: cli
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - uses: actions/download-artifact@v4
+        with:
+          name: moolbase-${{ matrix.os }}
+          path: wheels
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fixture-*
+          path: fixtures
+      - name: Verify installed wheel and all three source platforms
+        working-directory: wheels
+        shell: bash
+        run: |
+          python -m pip install ./*.whl
+          python -m pip check
+          python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
+          python -I ../scripts/check_wheel_portability.py verify ../fixtures
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.0'
+    needs: [cli, exchange]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.1'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/moolbase/0.4.0/
+      url: https://pypi.org/project/moolbase/0.4.1/
     permissions:
-      actions: read
       id-token: write
       contents: read
     steps:
-      - name: Verify the successful six-job build of 0.4.0
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          run="repos/$GITHUB_REPOSITORY/actions/runs/52126386377"
-          gh api "$run" | jq -e '.head_sha == "87d610d17cc5e49fc48324533633b5c6836c6470" and .conclusion == "success"'
-          gh api "$run/jobs" | jq -e '.jobs | length == 6 and all(.[]; .conclusion == "success")'
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 52126386377
           pattern: moolbase-*
           merge-multiple: true
           path: dist
-      - name: Require all three tested platform wheels
+      - name: Require the exact tested release on all three platforms
         run: |
           set -eu
           test "$(find dist -type f | wc -l)" -eq 3
-          cd dist
-          sha256sum --check <<'SUMS'
-          25b01907f07ee399b7f85284c3da823b619ec8deb825763ec1840dc0d40a164d  moolbase-0.4.0-py3-none-manylinux_2_34_x86_64.whl
-          3008ab287733376e6fc761e3dfb47ba4f783bc932aa3b51c83535c8af034d6ef  moolbase-0.4.0-py3-none-macosx_26_0_arm64.whl
-          36d00f088cbc1f73129189b06a5aa55c4801d56de2fb33bed3c056ccabf52b56  moolbase-0.4.0-py3-none-win_amd64.whl
-          SUMS
+          test -f dist/moolbase-0.4.1-py3-none-manylinux*_x86_64.whl
+          test -f dist/moolbase-0.4.1-py3-none-macosx_*_arm64.whl
+          test -f dist/moolbase-0.4.1-py3-none-win_amd64.whl
+          sha256sum dist/*.whl
       - uses: pypa/gh-action-pypi-publish@release/v1
