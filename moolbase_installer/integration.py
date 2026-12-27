@@ -66,7 +66,7 @@ def register(path, section, settings):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if original is None:
         _store_exclusive(path, body)
-        return "connected"
+        return "configured"
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -76,7 +76,7 @@ def register(path, section, settings):
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
-    return "connected"
+    return "configured"
 
 
 def setup(args):
@@ -88,8 +88,16 @@ def setup(args):
                             if (path.exists() if name == "claude-code" else path.parent.is_dir())
                             or (name == "codex" and shutil.which("codex"))]
     if not names:
+        if args.verify:
+            raise SetupError("No MCP profile to verify. Open a supported client first or specify --client.")
         print("No supported client detected. Run moolbase setup again after opening your client.")
         return
+    print(f"Clients sharing this database: {', '.join(names)}. Only allow access from trusted clients.", flush=True)
+    if args.verify:
+        from .verification import check_launch, check_persistence
+        print("Testing MCP persistence in a temporary database...", flush=True)
+        check_persistence()
+        print("Verified temporary note across two MCP sessions. Test data removed.")
     failed = False
     for name in names:
         path, section = targets[name]
@@ -97,10 +105,18 @@ def setup(args):
         if name in ("vscode", "claude-code"):
             settings["type"] = "stdio"
         try:
-            print(f"{name}: {register(path, section, settings)}")
+            result = register(path, section, settings)
+            if args.verify:
+                check_launch(path, section, settings)
+                result += " | MCP server started, all 8 local tools available"
+            print(f"{name}: {result}")
         except (OSError, SetupError) as exc:
             failed = True
             print(f"{name}: {exc}", file=sys.stderr)
-    print("Restart connected clients and ask them to remember a test note.")
+    print("Restart configured clients in a folder you trust. Setup cannot grant or verify client permissions.")
+    if "codex" in names:
+        print("Codex: check /mcp. Review the request to save a note and allow it once if expected.")
+    if "claude-code" in names:
+        print("Claude Code: review folder trust, then check /mcp and approve only expected tool calls.")
     if failed:
         raise SetupError("Some clients were skipped. Review the messages above.")

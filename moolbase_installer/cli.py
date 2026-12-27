@@ -198,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     setup = sub.add_parser("setup", help="Prepare local notes and connect installed MCP clients")
     setup.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
+    setup.add_argument("--verify", action="store_true",
+                       help="Test saved MCP launch settings and temporary note persistence")
     setup.add_argument("--client", action="append", choices=["codex", "cursor", "claude-desktop", "claude-code", "vscode"],
                        help="Connect only this client (repeatable). Default: all detected clients.")
     init = sub.add_parser("init", help="Create a unique local key and start the native Docker server")
