@@ -21,7 +21,33 @@ Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code p
 
 **What verification checks**
 
-MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all eight tools. Restart your client and review its trust prompts. Setup cannot grant client permissions.
+MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all eight tools. Setup cannot grant client permissions or verify sign-in.
+
+### First run and manual approvals
+
+Version 0.4.2 detects Claude Code on your `PATH` even before its first launch. If you use a custom profile, run setup and your client with the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. Setup leaves your permission rules unchanged.
+
+Open a terminal in a folder you trust. Choose the command for your client. These options apply only to this session.
+
+**Codex** — Request approval for each MoolBase call, including reads.
+
+```sh
+codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt
+```
+
+Complete any Windows sandbox setup before entering a prompt. If the bundled executable reports an incomplete local package, use the standalone Codex CLI.
+
+**Claude Code** — Start in default permission mode.
+
+```sh
+claude --permission-mode default
+```
+
+Complete sign-in if prompted, review the folder trust request and check that manual mode is active. Existing permission rules can affect which calls prompt you.
+
+In either client, run `/mcp` and look for `moolbase`. Ask “Use MoolBase to remember that my test project is Blue Lantern.” Check the note and workspace before selecting **Allow** in Codex or **Yes** in Claude Code. Skip any “don't ask again” option.
+
+In a new chat, ask “Use MoolBase to recall Lantern.” Review the read request too. If both clients share the same installation, try the second step in the other client.
 
 ## How local memory works
 
