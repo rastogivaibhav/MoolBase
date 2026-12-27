@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested 0.4.1 wheels to PyPI
+        description: Publish the tested 0.4.2 wheels to PyPI
         type: boolean
         required: false
         default: false
@@ -115,11 +115,11 @@ jobs:
 
   publish:
     needs: [cli, exchange]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.1'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.2'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/moolbase/0.4.1/
+      url: https://pypi.org/project/moolbase/0.4.2/
     permissions:
       id-token: write
       contents: read
@@ -133,8 +133,8 @@ jobs:
         run: |
           set -eu
           test "$(find dist -type f | wc -l)" -eq 3
-          test -f dist/moolbase-0.4.1-py3-none-manylinux*_x86_64.whl
-          test -f dist/moolbase-0.4.1-py3-none-macosx_*_arm64.whl
-          test -f dist/moolbase-0.4.1-py3-none-win_amd64.whl
+          test -f dist/moolbase-0.4.2-py3-none-manylinux*_x86_64.whl
+          test -f dist/moolbase-0.4.2-py3-none-macosx_*_arm64.whl
+          test -f dist/moolbase-0.4.2-py3-none-win_amd64.whl
           sha256sum dist/*.whl
       - uses: pypa/gh-action-pypi-publish@release/v1
