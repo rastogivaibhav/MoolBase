@@ -2,7 +2,7 @@
 
 **An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
 
-[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+[Connect an MCP client](docs/MOOLBASE_INIT.md#connect-an-mcp-client) · [Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
 
 ## What happens when a user corrects a preference?
 

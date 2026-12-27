@@ -4,8 +4,9 @@ on:
     paths:
       - pyproject.toml
       - 'moolbase_installer/**'
-      - tests/test_moolbase_init.py
-      - tests/test_moolbase_demo.py
+      - 'tests/test_moolbase_*.py'
+      - tools/moolbase_local.cpp
+      - CMakeLists.txt
       - docs/MOOLBASE_INIT.md
       - .github/workflows/moolbase-init.yml
   push:
@@ -13,30 +14,48 @@ on:
     paths:
       - pyproject.toml
       - 'moolbase_installer/**'
-      - tests/test_moolbase_init.py
-      - tests/test_moolbase_demo.py
+      - 'tests/test_moolbase_*.py'
+      - tools/moolbase_local.cpp
+      - CMakeLists.txt
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   cli:
-    # Python 3.9 is not available on newer runner images.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ['3.9','3.13']
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+        python-version: ['3.10', '3.13']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Test setup
-        run: python -m unittest discover -s tests -p 'test_moolbase_*.py' -v
-      - name: Verify installable command
+      - name: Build platform wheel and install it
+        shell: bash
         run: |
-          python -m pip install .
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python -m pip install auditwheel patchelf
+            python -m pip wheel --no-deps --wheel-dir raw .
+            auditwheel repair raw/*.whl -w wheels
+          else
+            python -m pip wheel --no-deps --wheel-dir wheels .
+          fi
+          python -m pip install twine
+          python -m twine check --strict wheels/*.whl
+          python -m pip install wheels/*.whl
+      - name: Test installed package away from source tree
+        working-directory: wheels
+        run: |
           moolbase --help
           moolbase demo --help
-          moolbase init --dir "$RUNNER_TEMP/moolbase-install" --no-start
-          test -f "$RUNNER_TEMP/moolbase-install/.env"
-          test -f "$RUNNER_TEMP/moolbase-install/compose.yaml"
+          python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.13'
+        with:
+          name: moolbase-${{ matrix.os }}
+          path: wheels/*.whl

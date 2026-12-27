@@ -64,7 +64,7 @@ class InitTests(unittest.TestCase):
         self.assertFalse(self.home.exists())
 
     def test_download_and_start_use_saved_secret(self):
-        self.init("--no-start")
+        self.init("--no-start", "--image", "example:test")
         calls = []
         def fake_run(command, **kwargs):
             calls.append((command, kwargs))
@@ -78,7 +78,7 @@ class InitTests(unittest.TestCase):
         self.assertNotIn(key, out + err + repr(calls[0][0]))
 
     def test_failed_pull_retains_key(self):
-        self.init("--no-start")
+        self.init("--no-start", "--image", "example:test")
         key = _parse_env(self.home / ".env")["GRAPHENEDB_API_KEY"]
         fail = type("Result", (), {"returncode": 1, "stdout": "", "stderr": "manifest unknown"})()
         with patch("moolbase_installer.cli.shutil.which", return_value="/fake/docker"), patch("moolbase_installer.cli.subprocess.run", return_value=fail):

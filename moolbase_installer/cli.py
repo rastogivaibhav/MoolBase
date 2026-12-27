@@ -1,7 +1,4 @@
-"""Local first-run Docker setup for MoolBase.
-
-The actual reasoning engine is the native C++ MoolBase server in its container.
-"""
+"""MoolBase embedded memory, demos and optional Docker pilot setup."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +10,8 @@ import shutil
 import subprocess
 import sys
 
-DEFAULT_IMAGE = "docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3"
+DEFAULT_IMAGE = "moolbase:audit.4"
+PINNED_SOURCE = "https://github.com/rastogivaibhav/MoolBase.git#2b9c9228352a029bcd0f95002a0ae75f4d30b718"
 DEFAULT_HOME = Path.home() / ".moolbase"
 IMAGE_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._/-]*:[a-zA-Z0-9_.-]+$")
 KEY_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
@@ -51,7 +49,7 @@ def _store_exclusive(path: Path, body: str) -> None:
         path.chmod(0o600)
 
 
-def _compose_yaml(build_source: Path | None) -> str:
+def _compose_yaml(build_source: Path | str | None) -> str:
     build = ""
     if build_source:
         import json
@@ -89,7 +87,7 @@ def _validate_home(home: Path) -> None:
         raise SetupError("Installation path exists but is not a directory.")
 
 
-def _ensure_config(home: Path, image: str, port: int, build_source: Path | None) -> tuple[dict[str, str], bool]:
+def _ensure_config(home: Path, image: str, port: int, build_source: Path | str | None) -> tuple[dict[str, str], bool]:
     _validate_home(home)
     env_path, compose_path = home / ".env", home / "compose.yaml"
     if env_path.is_symlink() or compose_path.is_symlink():
@@ -114,7 +112,7 @@ def _ensure_config(home: Path, image: str, port: int, build_source: Path | None)
     key = secrets.token_hex(32)
     values = {
         "GRAPHENEDB_API_KEY": key,
-        "MOOLBASE_IMAGE": "moolbase:local" if build_source else image,
+        "MOOLBASE_IMAGE": "moolbase:local" if isinstance(build_source, Path) else image,
         "MOOLBASE_PORT": str(port),
         "MOOLBASE_MODE": "source" if build_source else "registry",
     }
@@ -155,17 +153,23 @@ def _run_init(options: argparse.Namespace) -> None:
         raise SetupError("--build-source requires a MoolBase directory with Dockerfile.")
     if source and not (source / "CMakeLists.txt").is_file():
         raise SetupError("--build-source requires the MoolBase source checkout.")
-    if not IMAGE_PATTERN.fullmatch(options.image):
+    if source is None and options.image is None:
+        source = PINNED_SOURCE
+    if not IMAGE_PATTERN.fullmatch(options.image or DEFAULT_IMAGE):
         raise SetupError("--image requires an explicitly version-tagged Docker image.")
     if not options.no_start and not shutil.which("docker"):
         raise SetupError("Docker CLI not found. Install and start Docker Desktop or use --no-start.")
-    values, created = _ensure_config(home, options.image, options.port, source)
+    values, created = _ensure_config(home, options.image or DEFAULT_IMAGE, options.port, source)
     print(f"{'Created' if created else 'Reusing'} private MoolBase configuration in {home} (key hidden).")
     if options.no_start:
         print("Configuration only; Docker was not started (--no-start).")
         return
     if values.get("MOOLBASE_MODE", "registry") == "source":
-        _docker(["up", "-d", "--build"], values, home)
+        command = ["up", "-d", "--build"]
+        if values["MOOLBASE_IMAGE"] == DEFAULT_IMAGE:
+            print("Building audit.4 and waiting for Docker health. First startup can take several minutes.", flush=True)
+            command.extend(["--wait", "--wait-timeout", "120"])
+        _docker(command, values, home)
     else:
         try:
             _docker(["pull", "moolbase"], values, home)
@@ -190,11 +194,15 @@ def _run_status(options: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="moolbase", description="MoolBase native demo and Docker setup")
+    parser = argparse.ArgumentParser(prog="moolbase", description="Local agent memory. Start with moolbase setup.")
     sub = parser.add_subparsers(dest="command", required=True)
+    setup = sub.add_parser("setup", help="Prepare local notes and connect installed MCP clients")
+    setup.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
+    setup.add_argument("--client", action="append", choices=["codex", "cursor", "claude-desktop", "claude-code", "vscode"],
+                       help="Connect only this client (repeatable). Default: all detected clients.")
     init = sub.add_parser("init", help="Create a unique local key and start the native Docker server")
     init.add_argument("--dir", type=Path, default=DEFAULT_HOME, help="Private installation directory")
-    init.add_argument("--image", default=DEFAULT_IMAGE, help="Explicit Docker image and tag")
+    init.add_argument("--image", help="Explicit Docker image and tag")
     init.add_argument("--port", type=int, default=8080, choices=range(1024, 65536), metavar="1024..65535")
     init.add_argument("--build-source", type=Path, help="Build the native engine from a local source checkout")
     init.add_argument("--no-start", action="store_true", help="Write configuration only, without Docker")
@@ -202,14 +210,26 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument("--dir", type=Path, default=DEFAULT_HOME)
     demo = sub.add_parser("demo", help="Download verified audit.4 packages, compile and replay three examples on Linux x86_64")
     demo.add_argument("--output", type=Path, help="Save synthetic JSON receipts in a new directory")
+    for name, help_text in [("doctor", "Check memory access"),
+                            ("mcp", "Serve memory tools over stdio")]:
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument("--dir", type=Path)
+        command.add_argument("--backend", choices=["local", "http"])
+    command.add_argument("--config", action="store_true", help="Print client JSON and exit")
     args = parser.parse_args(argv)
     try:
-        if args.command == "demo":
+        if args.command == "setup":
+            from .integration import setup as configure_clients
+            configure_clients(args)
+        elif args.command == "demo":
             from .demo import run
             try:
                 run(args.output)
             except (ValueError, subprocess.CalledProcessError) as exc:
                 raise SetupError(str(exc)) from exc
+        elif args.command in ("doctor", "mcp"):
+            from .memory import run
+            run(args)
         elif args.command == "init":
             _run_init(args)
         else:

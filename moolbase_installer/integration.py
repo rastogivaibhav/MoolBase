@@ -1,0 +1,106 @@
+"""Discover user-level MCP configurations without touching project files."""
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+import tomlkit
+
+from .cli import SetupError, _store_exclusive
+from .local import LocalMemory
+
+
+def clients():
+    home = Path.home()
+    if sys.platform == "win32":
+        config = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))
+    elif sys.platform == "darwin":
+        config = home / "Library/Application Support"
+    else:
+        config = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
+    return {
+        "codex": (Path(os.environ.get("CODEX_HOME", home / ".codex")) / "config.toml", "mcp_servers"),
+        "cursor": (home / ".cursor/mcp.json", "mcpServers"),
+        "claude-desktop": (config / "Claude/claude_desktop_config.json", "mcpServers"),
+        "claude-code": (home / ".claude.json", "mcpServers"),
+        "vscode": (config / "Code/User/mcp.json", "servers"),
+    }
+
+
+def server_settings(home, backend):
+    # Avoid importing packages from a client project's working directory.
+    return {"command": sys.executable, "args": [
+        "-P" if sys.version_info >= (3, 11) else "-I", "-m", "moolbase_installer",
+        "mcp", "--backend", backend, "--dir", str(home)]}
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate keys")
+    return result
+
+
+def register(path, section, settings):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise SetupError("Refusing a symlinked configuration.")
+    original = path.read_bytes() if path.exists() else None
+    is_toml = path.suffix == ".toml"
+    try:
+        text = original.decode("utf-8-sig") if original is not None else ("" if is_toml else "{}")
+        doc = tomlkit.parse(text) if is_toml else json.loads(text, object_pairs_hook=unique_object)
+        if section not in doc:
+            doc[section] = {}
+        servers = doc[section]
+        if "moolbase" in servers:
+            if servers["moolbase"] == settings:
+                return "already configured"
+            raise SetupError("Existing moolbase entry differs. Left it unchanged.")
+        servers["moolbase"] = settings
+        body = tomlkit.dumps(doc) if is_toml else json.dumps(doc, indent=2) + "\n"
+    except (ValueError, TypeError, KeyError, tomlkit.exceptions.TOMLKitError):
+        raise SetupError("Cannot safely edit this configuration. Check its syntax.") from None
+
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if original is None:
+        _store_exclusive(path, body)
+        return "connected"
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(body.encode())
+        if path.read_bytes() != original:
+            raise SetupError("Configuration changed during setup. Retry with the client closed.")
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+    return "connected"
+
+
+def setup(args):
+    home = args.dir.expanduser().absolute()
+    LocalMemory(home).recall("connectivity", 1)
+    print(f"Local notes ready in {home / 'notes'}")
+    targets = clients()
+    names = args.client or [name for name, (path, _) in targets.items()
+                            if (path.exists() if name == "claude-code" else path.parent.is_dir())
+                            or (name == "codex" and shutil.which("codex"))]
+    if not names:
+        print("No supported client detected. Run moolbase setup again after opening your client.")
+        return
+    failed = False
+    for name in names:
+        path, section = targets[name]
+        settings = server_settings(home, "local")
+        if name in ("vscode", "claude-code"):
+            settings["type"] = "stdio"
+        try:
+            print(f"{name}: {register(path, section, settings)}")
+        except (OSError, SetupError) as exc:
+            failed = True
+            print(f"{name}: {exc}", file=sys.stderr)
+    print("Restart connected clients and ask them to remember a test note.")
+    if failed:
+        raise SetupError("Some clients were skipped. Review the messages above.")

@@ -443,3 +443,13 @@ if(GRAPHENEDB_BUILD_EGPM)
     set_tests_properties(egpm_qualification PROPERTIES LABELS egpm TIMEOUT 120)
   endif()
 endif()
+
+# The Python wheel ships only this local adapter and the Python package.
+if(SKBUILD OR MOOLBASE_BUILD_LOCAL)
+  add_executable(moolbase_local tools/moolbase_local.cpp)
+  target_link_libraries(moolbase_local PRIVATE graphenedb)
+  if(MINGW)
+    target_link_options(moolbase_local PRIVATE -static)
+  endif()
+  install(TARGETS moolbase_local RUNTIME DESTINATION moolbase_installer COMPONENT local_memory)
+endif()
