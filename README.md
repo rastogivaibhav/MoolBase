@@ -2,7 +2,22 @@
 
 **An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
 
-[Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+[Connect an MCP client](docs/MOOLBASE_INIT.md#connect-an-mcp-client) · [Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+
+## Install local memory for your AI assistant
+
+With Python 3.10 or newer, run these commands in a terminal. Keep the Python environment installed so your assistant can start MoolBase.
+
+```sh
+pip install moolbase
+moolbase setup
+```
+
+[MoolBase 0.4.0 on PyPI](https://pypi.org/project/moolbase/0.4.0/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+
+Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through MCP. They share notes in `~/.moolbase/local/notes`. To connect only one client, replace the second command with, for example, `moolbase setup --client codex`.
+
+Restart your client and accept any MCP trust prompt. Ask **“Use MoolBase to remember that my test project is Blue Lantern.”** In a new chat, ask **“Use MoolBase to recall Lantern.”** Run `moolbase doctor` to check access or see the [setup guide](docs/MOOLBASE_INIT.md#connect-an-mcp-client).
 
 ## What happens when a user corrects a preference?
 
@@ -23,7 +38,7 @@ Use [SQLite for a local change log](docs/CORRECTED_EVIDENCE.md) if a simple upda
 
 ## Evaluation builds
 
-**New installs and HTTP server:** [audit.4](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4.html) includes the [server and storage fixes](CHANGELOG.md). Use the packages below or [build the same source](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source) at `2b9c9228352a029bcd0f95002a0ae75f4d30b718`.
+**C++ integration and HTTP server:** [audit.4](https://moolbase.rasvai.com/RELEASE_v0.6.0-audit.4.html) includes the [server and storage fixes](CHANGELOG.md). Use the packages below or [build the same source](docs/DEVELOPER_QUICKSTART.md#build-the-fixed-source) at `2b9c9228352a029bcd0f95002a0ae75f4d30b718`.
 
 **Evidence Lab parity only:** Follow the [audit.3 replay instructions](docs/DEVELOPER_QUICKSTART.md#evidence-lab-parity). These older packages have known defects. [v0.6.0-alpha.2](https://github.com/rastogivaibhav/MoolBase/releases/tag/v0.6.0-alpha.2) remains the original developer preview. Audit builds are evaluation packages, not GA releases.
 

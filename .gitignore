@@ -45,3 +45,4 @@ reports/storage-reduction/
 .env
 .env.*
 !.env.example
+moolbase_installer.egg-info/

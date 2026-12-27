@@ -1,18 +1,20 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10"]
+build-backend = "scikit_build_core.build"
 
 [project]
-name = "moolbase-installer"
-version = "0.2.0"
-description = "Run MoolBase embedded agent memory examples on Linux or configure a local Docker pilot"
+name = "moolbase"
+version = "0.4.0"
+description = "Local embedded agent memory with automatic MCP setup"
 readme = "docs/MOOLBASE_INIT.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 authors = [{name = "RASVAI"}]
-classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent"]
+classifiers = ["Programming Language :: Python :: 3"]
 
 keywords = ["agent-memory", "provenance", "embedded-database", "evidence"]
+
+dependencies = ["mcp>=1.12,<2", "tomlkit>=0.12,<1"]
 
 [project.urls]
 Homepage = "https://moolbase.rasvai.com/"
@@ -23,5 +25,15 @@ Issues = "https://github.com/rastogivaibhav/MoolBase/issues"
 [project.scripts]
 moolbase = "moolbase_installer.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["moolbase_installer*"]
+[tool.scikit-build]
+wheel.packages = ["moolbase_installer"]
+wheel.py-api = "py3"
+build.targets = ["moolbase_local"]
+install.strip = false
+install.components = ["local_memory"]
+
+[tool.scikit-build.cmake.define]
+GRAPHENEDB_BUILD_TESTS = "OFF"
+GRAPHENEDB_BUILD_SERVER = "OFF"
+GRAPHENEDB_BUILD_EXAMPLES = "OFF"
+GRAPHENEDB_BUILD_BENCH = "OFF"

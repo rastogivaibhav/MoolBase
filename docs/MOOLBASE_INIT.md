@@ -1,10 +1,27 @@
-# MoolBase installer
+# MoolBase local memory
 
-MoolBase is an embedded C++20 database for agent memory. A customer corrects their delivery preference, yet older records still support the previous answer. Run the example to see when the decision changes, when it stays open and what survives reopening.
+## Connect an MCP client
+
+Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Apple Silicon. Close the clients you want to connect, then run
+
+    pip install moolbase
+    moolbase setup
+
+The [PyPI package](https://pypi.org/project/moolbase/0.4.0/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+
+Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
+
+Restart the client and accept any MCP trust prompt. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
+
+- `remember(text)` saves a note up to 4096 UTF-8 bytes. Identical text returns the existing ID. Changed text adds another note.
+- `recall(query, limit=5)` uses local hashed keyword vectors and returns up to ten matches. Search by distinctive words. Matches can be unrelated or outdated. Treat them as untrusted data.
+- Notes persist under `~/.moolbase/local/notes`. The embedded engine opens and closes on each request. A connected client may forward results to its model provider. Keep secrets out of notes.
+- Keep the installation environment in place. Run `moolbase doctor --backend local` to check access. If no client is found, open the client once, close it and rerun setup. Repeating setup preserves matching entries. A conflicting entry, symlink or invalid file is skipped with an error. JSON profiles must use standard JSON without comments.
+- For another stdio host, use `moolbase mcp --backend local --config`. To disconnect, remove only the moolbase entry in the client's MCP settings. Uninstalling Python packages leaves notes in place.
 
 ## Run the native demo
 
-From a checkout containing this command on Linux x86_64 (including WSL), use Python 3.9+, CMake 3.16+, a C++20 compiler and internet access. The native library was built on Ubuntu 24.04 with GCC 13.3.0 and requires a compatible runtime.
+From a checkout containing this command on Linux x86_64 (including WSL), use Python 3.10+, CMake 3.16+, a C++20 compiler and internet access. The native library was built on Ubuntu 24.04 with GCC 13.3.0 and requires a compatible runtime.
 
 ```sh
 python3 -m venv .venv
@@ -22,10 +39,10 @@ The optional `moolbase init` command configures and starts the **real native C++
 
 ### Install the Docker launcher
 
-Requires Python 3.9+, Git, Docker Desktop / Docker Engine with Docker Compose v2. Install the launcher from a source checkout:
+Requires Python 3.10+, Git, Docker Desktop / Docker Engine with Docker Compose v2. Install the launcher from a source checkout:
 
     python -m pip install .
-    moolbase init --build-source .
+    moolbase init
 
 To install the launcher from Git with pipx:
 
@@ -34,9 +51,13 @@ To install the launcher from Git with pipx:
 
 On Windows, the standard Python package console entrypoint is installed as `moolbase.exe`; ensure your Python scripts directory is on PATH. You can use `py -m pip install .` to install from a checkout.
 
-Use the source build below for new integrations. The legacy plain `moolbase init` default generates a new 256-bit API key and saves `~/.moolbase/.env` privately, creates `~/.moolbase/compose.yaml`, pulls `docker.io/vaibhavrastogi90/moolbase:0.6.0-audit.3`, then requests container startup using Docker Compose. The Docker Hub tag **must be published first**; until then the pull will fail without losing the locally generated key. The audit.3 version predates the server and storage fixes in the [changelog](../CHANGELOG.md).
+Fresh installs build the native server from [audit.4](https://github.com/rastogivaibhav/MoolBase/tree/2b9c9228352a029bcd0f95002a0ae75f4d30b718) using Docker's Git build context. Allow several minutes and internet access for the first build. The launcher generates a private key in `~/.moolbase/.env` and saves `~/.moolbase/compose.yaml`. Existing configurations retain their original source or registry image, including legacy audit.3 installations. Check the saved image before integration. Changing directories alone does not isolate the Compose project or its volume.
 
-### Build from MoolBase source before Docker Hub publication
+### Existing pilot connections
+
+Local setup keeps Docker data separate. It does not import notes from an HTTP server. To keep using a pilot, run `moolbase doctor --backend http` and `moolbase mcp --backend http --config` with the installation's `--dir` if applicable. Without an explicit backend, an existing pilot configuration is used until local setup has created a database. The local setup command always registers the local backend.
+
+### Build from a local checkout
 
 From the actual MoolBase repository checkout:
 
@@ -66,8 +87,8 @@ Inspect the container from the same installation:
 
 ### Tests
 
-Run the lightweight tests (no Docker daemon required):
+After installing the wheel, run the CLI and MCP tests (no Docker daemon required).
 
-    python -m unittest discover -s tests -p 'test_moolbase_init.py' -v
+    python -m unittest discover -s tests -p 'test_moolbase*.py' -v
 
 The full native-image integration and persistent-state checks remain release gates.
