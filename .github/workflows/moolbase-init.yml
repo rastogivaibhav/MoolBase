@@ -18,6 +18,12 @@ on:
       - tools/moolbase_local.cpp
       - CMakeLists.txt
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested 0.4.0 wheels to PyPI
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -59,3 +65,29 @@ jobs:
         with:
           name: moolbase-${{ matrix.os }}
           path: wheels/*.whl
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.0'
+    needs: cli
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/moolbase/0.4.0/
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: moolbase-*
+          merge-multiple: true
+          path: dist
+      - name: Require all three tested platform wheels
+        run: |
+          set -eu
+          test "$(find dist -type f | wc -l)" -eq 3
+          for platform in manylinux macosx win_amd64; do
+            test -f dist/moolbase-0.4.0-py3-none-"$platform"*.whl
+          done
+          sha256sum dist/*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
