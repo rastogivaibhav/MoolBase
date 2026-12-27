@@ -28,13 +28,14 @@ permissions:
   contents: read
 jobs:
   cli:
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-15]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
         python-version: ['3.10', '3.13']
     steps:
       - uses: actions/checkout@v4
@@ -68,17 +69,27 @@ jobs:
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.0'
-    needs: cli
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/project/moolbase/0.4.0/
     permissions:
+      actions: read
       id-token: write
       contents: read
     steps:
+      - name: Verify the successful six-job build of 0.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          run="repos/$GITHUB_REPOSITORY/actions/runs/52126386377"
+          gh api "$run" | jq -e '.head_sha == "87d610d17cc5e49fc48324533633b5c6836c6470" and .conclusion == "success"'
+          gh api "$run/jobs" | jq -e '.jobs | length == 6 and all(.[]; .conclusion == "success")'
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 52126386377
           pattern: moolbase-*
           merge-multiple: true
           path: dist
@@ -86,8 +97,10 @@ jobs:
         run: |
           set -eu
           test "$(find dist -type f | wc -l)" -eq 3
-          for platform in manylinux macosx win_amd64; do
-            test -f dist/moolbase-0.4.0-py3-none-"$platform"*.whl
-          done
-          sha256sum dist/*.whl
+          cd dist
+          sha256sum --check <<'SUMS'
+          25b01907f07ee399b7f85284c3da823b619ec8deb825763ec1840dc0d40a164d  moolbase-0.4.0-py3-none-manylinux_2_34_x86_64.whl
+          3008ab287733376e6fc761e3dfb47ba4f783bc932aa3b51c83535c8af034d6ef  moolbase-0.4.0-py3-none-macosx_26_0_arm64.whl
+          36d00f088cbc1f73129189b06a5aa55c4801d56de2fb33bed3c056ccabf52b56  moolbase-0.4.0-py3-none-win_amd64.whl
+          SUMS
       - uses: pypa/gh-action-pypi-publish@release/v1
