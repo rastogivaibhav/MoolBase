@@ -7,7 +7,7 @@ Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Appl
     pip install moolbase
     moolbase setup --verify
 
-The [PyPI package](https://pypi.org/project/moolbase/0.4.1/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+The [PyPI package](https://pypi.org/project/moolbase/0.4.2/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
@@ -21,7 +21,7 @@ Restart the client and review its MCP trust prompts. Ask **Remember that my test
 
 ## Verify the connection
 
-If you have 0.4.0, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). The optional HTTP adapter still exposes only `remember` and `recall`.
+If you have an earlier release, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). The optional HTTP adapter still exposes only `remember` and `recall`.
 
 Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
 
@@ -31,7 +31,27 @@ moolbase setup --verify --client codex --client claude-code
 
 Omit the two `--client` options to configure all detected profiles. This command writes missing entries just like setup. It tests a temporary note across two MCP sessions, removes the temporary database, checks each saved entry and starts the server to list its tools. It exits with an error if no profile is detected or a selected profile fails. It leaves conflicting entries untouched. Verification uses the MCP SDK and cannot confirm a client's trust decision or sign-in.
 
-1. Restart the client in a folder you recognize. In Claude Code, review any folder trust prompt. In either CLI, use `/mcp` to check that `moolbase` is available.
+### First session with manual approvals
+
+Open a terminal in a folder you recognize. Start the client you want to test. These options apply to this session only.
+
+**Codex**
+
+```sh
+codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt
+```
+
+This asks Codex to prompt for MoolBase calls, including reads. Keep your usual sandbox settings. On Windows, if the desktop app's bundled executable reports an incomplete local package, start the standalone Codex CLI instead. Complete any Windows sandbox setup before entering your prompt.
+
+**Claude Code**
+
+```sh
+claude --permission-mode default
+```
+
+Complete any sign-in and folder trust prompts. Check that manual mode is active. Existing permission rules may still apply. If you use a custom profile, run setup and the client with the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. Version 0.4.2 detects Claude Code on PATH before first launch and respects its custom configuration directory.
+
+1. In either CLI, use `/mcp` to check that `moolbase` is available.
 2. Review the requested operation. `remember` writes to disk. `recall` can return private text from any connected client's notes. Approve only the expected operation. A one-time approval is sufficient for a single request.
 3. Ask Codex to remember a synthetic project name. Start a fresh Claude Code conversation and ask it to recall the name. Reverse the roles with a second note. Check the actual tool results.
 

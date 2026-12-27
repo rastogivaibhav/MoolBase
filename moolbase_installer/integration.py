@@ -14,6 +14,8 @@ from .local import LocalMemory
 
 def clients():
     home = Path.home()
+    claude_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    claude_home = Path(claude_dir).expanduser() if claude_dir else home
     if sys.platform == "win32":
         config = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))
     elif sys.platform == "darwin":
@@ -24,7 +26,7 @@ def clients():
         "codex": (Path(os.environ.get("CODEX_HOME", home / ".codex")) / "config.toml", "mcp_servers"),
         "cursor": (home / ".cursor/mcp.json", "mcpServers"),
         "claude-desktop": (config / "Claude/claude_desktop_config.json", "mcpServers"),
-        "claude-code": (home / ".claude.json", "mcpServers"),
+        "claude-code": (claude_home / ".claude.json", "mcpServers"),
         "vscode": (config / "Code/User/mcp.json", "servers"),
     }
 
@@ -86,7 +88,8 @@ def setup(args):
     targets = clients()
     names = args.client or [name for name, (path, _) in targets.items()
                             if (path.exists() if name == "claude-code" else path.parent.is_dir())
-                            or (name == "codex" and shutil.which("codex"))]
+                            or (name == "codex" and shutil.which("codex"))
+                            or (name == "claude-code" and shutil.which("claude"))]
     if not names:
         if args.verify:
             raise SetupError("No MCP profile to verify. Open a supported client first or specify --client.")
@@ -99,6 +102,7 @@ def setup(args):
         check_persistence()
         print("Verified temporary note across two MCP sessions. Test data removed.")
     failed = False
+    connected = []
     for name in names:
         path, section = targets[name]
         settings = server_settings(home, "local")
@@ -110,13 +114,22 @@ def setup(args):
                 check_launch(path, section, settings)
                 result += " | MCP server started, all 8 local tools available"
             print(f"{name}: {result}")
+            connected.append(name)
         except (OSError, SetupError) as exc:
             failed = True
             print(f"{name}: {exc}", file=sys.stderr)
-    print("Restart configured clients in a folder you trust. Setup cannot grant or verify client permissions.")
-    if "codex" in names:
-        print("Codex: check /mcp. Review the request to save a note and allow it once if expected.")
-    if "claude-code" in names:
-        print("Claude Code: review folder trust, then check /mcp and approve only expected tool calls.")
+    if connected:
+        print("Restart configured clients in a folder you trust. Setup cannot grant or verify client permissions.")
+    if "codex" in connected:
+        print("Codex: check /mcp for moolbase. To request manual approvals, launch with:")
+        print("  codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt")
+        if sys.platform == "win32":
+            print("  If Codex reports an incomplete local package, use the standalone Codex CLI.")
+    if "claude-code" in connected:
+        print("Claude Code: review folder trust, then check /mcp for moolbase. For default permissions, launch with:")
+        print("  claude --permission-mode default")
+    if connected:
+        print("Try: Use MoolBase to remember Blue Lantern. In a new chat, ask it to recall Lantern.")
+        print("Review each request and approve once only if expected. Client policy controls prompts.")
     if failed:
         raise SetupError("Some clients were skipped. Review the messages above.")

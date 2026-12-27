@@ -9,6 +9,34 @@ import unittest
 
 
 class InstalledMemory(unittest.IsolatedAsyncioTestCase):
+    def test_custom_claude_profile_before_first_launch(self):
+        import tomlkit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = root / "custom profile"
+            codex = root / "codex profile"
+            # Simulate installed clients on PATH. Setup must never run them.
+            for name in ("codex", "claude"):
+                stub = root / (name + (".cmd" if os.name == "nt" else ""))
+                stub.write_text("exit 1\\n")
+                stub.chmod(0o700)
+            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, APPDATA=tmp,
+                       XDG_CONFIG_HOME=tmp, CODEX_HOME=str(codex),
+                       CLAUDE_CONFIG_DIR=str(profile), PATH=tmp + os.pathsep + os.environ["PATH"])
+            result = subprocess.run([sys.executable, "-m", "moolbase_installer", "setup",
+                                     "--verify", "--dir", str(root / "local")],
+                                    cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.count("MCP server started"), 2)
+            doc = tomlkit.parse((codex / "config.toml").read_text(encoding="utf-8"))
+            self.assertEqual(set(doc), {"mcp_servers"})
+            self.assertEqual(set(doc["mcp_servers"]["moolbase"]), {"command", "args"})
+            config = json.loads((profile / ".claude.json").read_text())
+            self.assertEqual(set(config), {"mcpServers"})
+            self.assertEqual(config["mcpServers"]["moolbase"]["type"], "stdio")
+            self.assertFalse((root / ".claude.json").exists())
+
     def test_changed_launch_settings_are_never_executed(self):
         from unittest.mock import patch
         from moolbase_installer.cli import SetupError
@@ -41,7 +69,8 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('{"keep": true}')
             env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, APPDATA=str(config),
-                       XDG_CONFIG_HOME=str(config), CODEX_HOME=str(codex.parent))
+                       XDG_CONFIG_HOME=str(config), CODEX_HOME=str(codex.parent),
+                       CLAUDE_CONFIG_DIR="")
 
             def run(*args):
                 return subprocess.run([sys.executable, "-m", "moolbase_installer", *args],
@@ -64,6 +93,8 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
             self.assertIn("cannot grant or verify client permissions", verified.stdout)
             self.assertIn("Claude Code: review folder trust", verified.stdout)
             self.assertIn("Codex: check /mcp", verified.stdout)
+            self.assertIn("default_tools_approval_mode=prompt", verified.stdout)
+            self.assertIn("claude --permission-mode default", verified.stdout)
             self.assertEqual(run("setup").returncode, 0)
             self.assertEqual(before, [p.read_bytes() for p in files + [codex]])
             self.assertEqual(run("doctor").returncode, 0)
