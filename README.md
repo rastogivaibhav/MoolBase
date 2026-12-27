@@ -6,26 +6,55 @@
 
 ## Install local memory for your AI assistant
 
-With Python 3.10 or newer, run these commands in a terminal. Keep the Python environment installed so your assistant can start MoolBase.
+Use Python 3.10 or newer. Close the clients you want to connect, then run these commands in a terminal.
 
 ```sh
 pip install moolbase
-moolbase setup
+moolbase setup --verify
 ```
+
+Already installed? Run `pip install --upgrade moolbase` first, then `moolbase setup --verify`. Keep the Python environment installed so your assistant can start MoolBase.
 
 [MoolBase 0.4.1 on PyPI](https://pypi.org/project/moolbase/0.4.1/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
-Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through MCP. They share notes in `~/.moolbase/local/notes`. To connect only one client, replace the second command with, for example, `moolbase setup --client codex`.
+Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through the Model Context Protocol (MCP). These clients share local memory. To connect only Codex, use `moolbase setup --verify --client codex` as the second command.
 
-Restart your client and accept any MCP trust prompt. Ask **“Use MoolBase to remember that my test project is Blue Lantern.”** In a new chat, ask **“Use MoolBase to recall Lantern.”** Run `moolbase doctor` to check access or see the [setup guide](docs/MOOLBASE_INIT.md#connect-an-mcp-client).
+**What verification checks**
 
-### Where do my notes go?
+MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all eight tools. Restart your client and review its trust prompts. Setup cannot grant client permissions.
 
-Each distinct note becomes a **node** in the local database. Codex and Claude Code can recall each other's notes when they use the same directory. Saving different wording with `remember` creates another note.
+## How local memory works
 
-The **0.4.1 release** adds workspaces, collections, attributes, relationships, saved views and revision history. Ask your assistant to revise a memory to keep its ID. Search returns the current version, and history shows earlier ones.
+A **workspace** is a separate database. Inside it, a **collection** groups **memories** like rows in a table. Each memory has an ID, text and optional **attributes** such as `city="Oslo"` and `active=true`. A **relationship** links two memories. A **view** reruns a saved search against current revisions. **History** keeps earlier revisions under the same memory ID.
 
-See [how notes, fields, relationships and views map to MoolBase](docs/DATA_MODEL.md) and [how to verify setup and review trust prompts](docs/MOOLBASE_INIT.md#verify-the-connection).
+You can start with just a note. MoolBase uses the `default` workspace and `notes` collection in `~/.moolbase/local/notes`. For a named workspace, include its name on every call. Workspaces organize data. They do not restrict access by connected clients.
+
+### Eight local MCP tools
+
+| Tool | What it does |
+| --- | --- |
+| `remember` | Save a note and create its workspace and collection on first use. |
+| `recall` | Search current memories by keyword, collection and exact attributes, or run a saved view. |
+| `catalog` | List workspaces and inspect a workspace's collections, counts and saved views. |
+| `get_memory` | Read one memory by ID, including its current revision and links. |
+| `revise` | Append a correction using the current revision number. Keep the memory ID. |
+| `history` | Read previous text and attributes, newest revision first. |
+| `link` | Connect two memories with a directed, hypothetical relationship. |
+| `save_view` | Name a reusable search so you can run it again as records change. |
+
+### Try a correction across two clients
+
+In Codex, ask
+
+> In MoolBase workspace harbor, remember "Iris prefers pickup" in customers with city Oslo and active true. Save a view called active_oslo for active customers in Oslo. Run it.
+
+In a new Claude Code chat connected to the same installation, ask
+
+> In MoolBase workspace harbor, run active_oslo. Revise Iris's memory to "Iris prefers delivery" with city Oslo and active false. Run the view again and show the history.
+
+In an empty workspace the view goes from one match to zero. History shows both preferences. Use `revise` for a correction. Saving different text with `remember` creates another memory. Links to older revisions show `needs_review`.
+
+See the [data model and tool arguments](docs/DATA_MODEL.md) and [setup troubleshooting](docs/MOOLBASE_INIT.md#verify-the-connection).
 
 ## What happens when a user corrects a preference?
 

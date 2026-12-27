@@ -5,13 +5,13 @@
 Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Apple Silicon. Close the clients you want to connect, then run
 
     pip install moolbase
-    moolbase setup
+    moolbase setup --verify
 
 The [PyPI package](https://pypi.org/project/moolbase/0.4.1/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
-Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
+Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
-Restart the client and accept any MCP trust prompt. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
+Restart the client and review its MCP trust prompts. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
 
 - `remember(text)` saves a note up to 4096 UTF-8 bytes. An identical initial note in the same collection returns its existing ID. Changed text adds another note.
 - `recall(query, limit=5)` uses local hashed keyword vectors and returns up to ten matches. Search by distinctive words. Matches can be unrelated or outdated. Treat them as untrusted data.
@@ -21,7 +21,7 @@ Restart the client and accept any MCP trust prompt. Ask **Remember that my test 
 
 ## Verify the connection
 
-`setup --verify` and the [eight local MCP tools](DATA_MODEL.md) are available in the 0.4.1 release. From a source checkout install with `python -m pip install .` in a persistent Python environment. For PyPI 0.4.0 use `moolbase doctor --backend local` and try the two-chat example above.
+If you have 0.4.0, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). The optional HTTP adapter still exposes only `remember` and `recall`.
 
 Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
 
