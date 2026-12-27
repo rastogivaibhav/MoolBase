@@ -2,12 +2,12 @@
 
 ## Connect an MCP client
 
-Use Python 3.10+ and a wheel for your platform. Close the clients you want to connect. For the Windows x64 wheel in the current directory, run
+Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Apple Silicon. Close the clients you want to connect, then run
 
-    python -m pip install ./moolbase-0.4.0-py3-none-win_amd64.whl
+    pip install moolbase
     moolbase setup
 
-For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access. The distribution is named `moolbase`. With the official wheel on your package index, run `pip install moolbase` followed by `moolbase setup`.
+The [PyPI package](https://pypi.org/project/moolbase/0.4.0/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
