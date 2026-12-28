@@ -25,11 +25,11 @@ MoolBase writes a temporary note, recalls it in a second MCP session and removes
 
 ### First run and manual approvals
 
-Version 0.4.2 detects Claude Code on your `PATH` even before its first launch. If you use a custom profile, run setup and your client with the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. Setup leaves your permission rules unchanged.
+Setup detects Claude Code on your `PATH` even before its first launch. If you use a custom profile, run setup and your client with the same `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. Setup leaves your permission rules unchanged.
 
 Open a terminal in a folder you trust. Choose the command for your client. These options apply only to this session.
 
-**Codex** — Request approval for each MoolBase call, including reads.
+**Codex without administrator rights** — Request approval for each MoolBase call, including reads.
 
 ```sh
 codex --sandbox read-only -c mcp_servers.moolbase.default_tools_approval_mode=prompt
@@ -67,6 +67,8 @@ You can start with just a note. MoolBase uses the `default` workspace and `notes
 | `history` | Read previous text and attributes, newest revision first. |
 | `link` | Connect two memories with a directed, hypothetical relationship. |
 | `save_view` | Name a reusable search so you can run it again as records change. |
+
+**Recall limits in 0.4.3** — Local `recall` returns up to 5 matches by default. A request like `limit=50` now returns up to 10 matches with `applied_limit: 10` instead of failing. Use a positive limit.
 
 ### Try a correction across two clients
 
