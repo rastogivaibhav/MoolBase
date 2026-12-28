@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "moolbase"
-version = "0.4.2"
+version = "0.4.3"
 description = "Local embedded agent memory with automatic MCP setup"
 readme = "docs/MOOLBASE_INIT.md"
 requires-python = ">=3.10"

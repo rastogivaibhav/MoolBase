@@ -93,7 +93,7 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
             self.assertIn("cannot grant or verify client permissions", verified.stdout)
             self.assertIn("Claude Code: review folder trust", verified.stdout)
             self.assertIn("Codex: check /mcp", verified.stdout)
-            self.assertIn("default_tools_approval_mode=prompt", verified.stdout)
+            self.assertIn("codex --sandbox read-only -c mcp_servers.moolbase.default_tools_approval_mode=prompt", verified.stdout)
             self.assertIn("claude --permission-mode default", verified.stdout)
             self.assertEqual(run("setup").returncode, 0)
             self.assertEqual(before, [p.read_bytes() for p in files + [codex]])
@@ -124,6 +124,25 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 files[0].write_text(invalid)
                 self.assertNotEqual(run("setup", "--client", "cursor").returncode, 0)
                 self.assertEqual(files[0].read_text(), invalid)
+
+    async def test_recall_limit(self):
+        from moolbase_installer.integration import server_settings
+        from moolbase_installer.verification import session
+
+        async def call(tool, **kwargs):
+            result = await client.call_tool(tool, kwargs)
+            self.assertFalse(result.isError, result)
+            return json.loads(result.content[0].text)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            params = server_settings(Path(tmp), "local")
+            async with session(params) as client:
+                for i in range(11):
+                    await call("remember", workspace="caps", text=f"Note {i}")
+                capped = await call("recall", workspace="caps", limit=50)
+                self.assertEqual(capped["applied_limit"], 10)
+                self.assertEqual(len(capped["results"]), 10)
+                self.assertTrue((await client.call_tool("recall", {"limit": 0})).isError)
 
     async def test_structured_memories_across_sessions(self):
         from moolbase_installer.integration import server_settings

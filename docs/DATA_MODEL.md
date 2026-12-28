@@ -37,7 +37,7 @@ The examples use Python-style notation to show the MCP arguments. Supply the wor
 | Tool | Use |
 | --- | --- |
 | `remember(text, workspace, collection, attributes)` | Creates missing groups. The default collection is `notes`. Replaying the original text, collection and attributes returns the same ID. It never rolls back later revisions. |
-| `recall(query, limit, workspace, collection, attributes, view)` | Searches current text by keywords. Omit the query to browse recent memories. Omit the collection to search the entire workspace. All supplied attributes must match. Use a view instead of other filters. Returns up to 10 matches, default 5. |
+| `recall(query, limit, workspace, collection, attributes, view)` | Searches current text by keywords. Omit the query to browse recent memories. Omit the collection to search the entire workspace. All supplied attributes must match. Use a view instead of other filters. Defaults to 5. Requests above 10 are capped at 10 and report the applied limit in the response. |
 | `catalog(workspace)` | Lists workspaces, collection sizes and view definitions. Check `truncated` for lists larger than 100 entries. |
 | `get_memory(id, workspace)` | Reads the current memory and up to 50 incoming and outgoing links. Check `more_links`. |
 | `revise(id, expected_revision, workspace, text, attributes)` | Use the revision returned by a read. Omitted fields stay unchanged. Supplied attributes replace the entire map. Use `{}` to clear them. A conflicting edit requires a fresh read. |

@@ -121,8 +121,8 @@ def setup(args):
     if connected:
         print("Restart configured clients in a folder you trust. Setup cannot grant or verify client permissions.")
     if "codex" in connected:
-        print("Codex: check /mcp for moolbase. To request manual approvals, launch with:")
-        print("  codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt")
+        print("Codex: check /mcp for moolbase. For manual approvals without admin setup, use a read-only shell. Approved MCP writes still work:")
+        print("  codex --sandbox read-only -c mcp_servers.moolbase.default_tools_approval_mode=prompt")
         if sys.platform == "win32":
             print("  If Codex reports an incomplete local package, use the standalone Codex CLI.")
     if "claude-code" in connected:
