@@ -125,6 +125,31 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 self.assertNotEqual(run("setup", "--client", "cursor").returncode, 0)
                 self.assertEqual(files[0].read_text(), invalid)
 
+    def test_identifier_recall(self):
+        from moolbase_installer.local import LocalMemory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = LocalMemory(Path(tmp))
+            code = "AB-12"
+            a = db.remember("east", collection="orders", attributes={"sku": code, "active": True})
+            b = db.remember("west", attributes={"product": code})
+            db.remember("AB-12 unrelated", attributes={"sku": "AB-123"})
+            db.remember("case variant", attributes={"sku": "ab-12"})
+            db.remember("other", workspace="other", attributes={"sku": code})
+            def ids(**kwargs):
+                return [r["id"] for r in db.recall(**kwargs)["results"]]
+
+            self.assertEqual(ids(query=code), [b["id"], a["id"]])
+            self.assertEqual(ids(query=code, limit=1), [b["id"]])
+            self.assertEqual(ids(query=code, collection="orders"), [a["id"]])
+            self.assertEqual(ids(query=code, attributes={"active": True}), [a["id"]])
+            db.save_view("bycode", query=code)
+            db.revise(b["id"], 1, attributes={"product": "XY-99"})
+            self.assertEqual(ids(view="bycode"), [a["id"]])
+            self.assertEqual(ids(query="XY-99"), [b["id"]])
+            plain = db.remember("ZX765 text only")
+            self.assertIn(plain["id"], ids(query="ZX765"))
+
     async def test_recall_limit(self):
         from moolbase_installer.integration import server_settings
         from moolbase_installer.verification import session
@@ -143,6 +168,17 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(capped["applied_limit"], 10)
                 self.assertEqual(len(capped["results"]), 10)
                 self.assertTrue((await client.call_tool("recall", {"limit": 0})).isError)
+                await call("remember", text="Café", attributes={"sku": "AB-12"})
+                await call("remember", text="Second", attributes={"sku": "XY-99"})
+                terms = ["XY-99", "AB-12"]
+                batch = await call("recall", query=terms, limit=50)
+                self.assertEqual(batch["queries"], terms)
+                self.assertEqual(batch["applied_limit"], 10)
+                for term, group in zip(terms, batch["results"], strict=True):
+                    self.assertEqual([dict(zip(batch["columns"], row)) for row in group],
+                                     (await call("recall", query=term))["results"])
+                for invalid in ([], ["x"] * 4, ["x", " "]):
+                    self.assertTrue((await client.call_tool("recall", {"query": invalid})).isError)
 
     async def test_structured_memories_across_sessions(self):
         from moolbase_installer.integration import server_settings

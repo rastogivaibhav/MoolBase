@@ -38,11 +38,31 @@ graphenedb_cli inspect /path/to/db 384 --vector-index faiss --json
 graphenedb_cli search /path/to/db 384 0.1,0.2,... 131074 --vector-index kdtree
 ```
 
+## Filtered search
+
+`GrapheneDB::vector_search_filtered(query, k, filter, snapshot)` returns the best `k` visible nodes that the filter accepts. The flat index applies the filter during its scan. FAISS applies it during graph traversal; when the matching rows number at most `faiss_exact_threshold` or a sixteenth of the index, it scans just those rows exactly. The KD-tree widens its candidate window until `k` rows pass or the index is exhausted, so a very selective filter there can cost a full search. Every filtered search evaluates the filter over the rows first. The filter runs under the database read lock and must not call back into the database.
+
+## FAISS settings (unreleased)
+
+| `DBOptions` field | Default | Meaning |
+|---|---:|---|
+| `faiss_m` | 32 | HNSW links per node, 4 to 128. |
+| `faiss_ef_construction` | 128 | Candidate list while building. |
+| `faiss_ef_search` | 512 | Candidate list while searching. Raise it for recall, at the cost of latency. |
+| `faiss_exact_threshold` | 4096 | With fewer rows than this and no graph yet, search scans exactly. |
+| `persist_vector_index` | true | Save built graphs on close and reuse them on open. |
+
+In a FAISS database the index holds the only unnormalized copy of each live vector, plus the normalized copy inside the graph.
+
+The default rose from 192 to 512 because 192 missed the 0.95 recall gate on 20,000 random 384-dimensional vectors (200 queries, k=10): mean recall 0.856, against 0.99 at 512. It costs latency: in the 512 run, p95 was 5.2 ms against 3.1 ms for the exact flat scan, so at that size flat was both faster and exact. Random vectors are a hard case; measure with your own embeddings.
+
+## Graph cache
+
+`graphene.hnsw` is a derived cache, never a source of truth. On open, each saved graph slot is used only if the loaded row still has the same value, and other rows are indexed as new writes. A file that fails its checksum or was built with a different dimension, `faiss_m` or `faiss_ef_construction` is ignored. Retired vectors are zeroed when it is saved, and every checkpoint removes it until the next close. After a crash, or a delete without compaction, an older cache can still contain the deleted vector until then.
+
 ## Current Limitation
 
-The current indexes are still rebuilt on open from durable node records. The optional FAISS backend adds an ANN implementation, but GrapheneDB does not yet persist the index structure itself, so enterprise GA still needs index-persistence work and target-hardware evidence.
-
-For enterprise GA, GrapheneDB still needs vector-index persistence, recall/latency regression evidence on target hardware, and a final decision on whether the FAISS path is sufficient as the release backend.
+Flat and KD-tree indexes are still rebuilt on open from node records, and a FAISS database without a usable cache rebuilds its graph on first search while holding the index lock. Enterprise GA still needs recall and latency evidence on target hardware, and a decision on whether the FAISS path is sufficient as the release backend.
 
 ## Recall Regression Gate
 

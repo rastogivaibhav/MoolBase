@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased - Local memory management and filtered search
+
+- The local MCP server adds `forget`, `unlink`, `delete_view` and `health`, and
+  cursor pagination for `recall`, `history` and `catalog`.
+- New commands: `moolbase backup`, `validate`, `export` and `import`.
+- `remember` now compares against a memory's current revision. Saving text that
+  was later corrected creates a new memory instead of reporting a replay.
+- The local store checkpoints its WAL past 256 KiB and records writes, without
+  note text, in `audit.log`.
+- Optional semantic retrieval through `MOOLBASE_EMBEDDER`.
+- New `GrapheneDB::vector_search_filtered`.
+- `vector_search` on an old snapshot no longer drops results with cosine below
+  -0.5.
+- The storage format is unchanged.
+
+FAISS builds (`GRAPHENEDB_USE_FAISS=ON`, still off by default):
+
+- HNSW `M`, `efConstruction` and `efSearch` are configurable.
+- The default `efSearch` rose from 192 to 512: better recall, slower searches.
+- Below `faiss_exact_threshold` rows (default 4096) search is exact and no graph is built.
+- Filtered search filters during graph traversal, with an exact scan for selective filters.
+- Built graphs are cached in `graphene.hnsw` and reused on open.
+- Each live vector is held twice instead of three times. Process memory growth for 40,000 vectors of 768 dimensions fell from 391 MB to 273 MB in one measurement.
+
 ## Unreleased - Critical server and recovery fixes
 
 - HTTP workers no longer share one status object. Concurrent requests could

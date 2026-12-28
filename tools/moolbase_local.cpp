@@ -2,9 +2,13 @@
 #include "graphene/db.hpp"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
+#include <optional>
+#include <set>
 #include <stdexcept>
 #include <iostream>
+#include <sstream>
 #include <string>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -12,7 +16,13 @@
 #endif
 
 namespace {
-constexpr unsigned dimension = 256;
+constexpr unsigned default_dimension = 256;
+constexpr unsigned max_dimension = 2048;
+// Checkpoint once committed WAL bytes pass this, so reopening stays cheap.
+constexpr uint64_t wal_rotate_bytes = 256 * 1024;
+unsigned dimension = default_dimension;
+// A caller-supplied embedding for this request. Empty means keyword features.
+std::vector<float> supplied;
 
 // Stable bag of words for local keyword retrieval, without an embedding service.
 std::vector<float> features(const std::string& text) {
@@ -35,6 +45,22 @@ std::vector<float> features(const std::string& text) {
   return v;
 }
 
+std::vector<float> embedding(const std::string& text) {
+  return supplied.empty() ? features(text) : supplied;
+}
+
+std::vector<float> parse_embedding(const std::string& text) {
+  std::vector<float> v;
+  std::istringstream in(text);
+  in.imbue(std::locale::classic());
+  for (float x; in >> x;) {
+    if (!std::isfinite(x)) throw std::invalid_argument("bad vector");
+    v.push_back(x);
+  }
+  if (!in.eof() || v.size() != dimension) throw std::invalid_argument("bad vector");
+  return v;
+}
+
 // One bounded request per process, one line per result. Hex framing keeps
 // arbitrary UTF-8, tabs and newlines out of the field/record separators.
 using Fields = std::map<std::string, std::string>;
@@ -50,7 +76,7 @@ Fields request() {
   while (std::getline(std::cin, line)) {
     total += line.size();
     auto sep = line.find('=');
-    if (total > 32768 || sep == string::npos || (line.size() - sep) % 2 == 0)
+    if (total > 262144 || sep == string::npos || (line.size() - sep) % 2 == 0)
       throw std::invalid_argument("bad request");
     auto& value = fields[line.substr(0, sep)];
     for (size_t i = sep + 1; i < line.size(); i += 2)
@@ -106,10 +132,14 @@ std::vector<uint32_t> versions(GrapheneDB& db, uint32_t id) {
   return ids;
 }
 
+bool unlinked(GrapheneDB& db, uint32_t edge) {
+  return !db.metadata_search("local_unlink", to_string(edge)).empty();
+}
+
 int store(GrapheneDB& db, const string& text, Fields metadata, uint32_t& id) {
   graphene::NodeInput input;
   input.content = text;
-  input.vector = features(text);
+  input.vector = embedding(text);
   input.metadata = std::move(metadata);
   return db.put_node(input, &id) ? 0 : 3;
 }
@@ -120,12 +150,20 @@ int remember(GrapheneDB& db, const Fields& req) {
   for (unsigned char c : text) hash = (hash ^ c) * 1099511628211ULL;
   auto key = to_string(hash);
   auto attrs = attributes(req);
-  for (auto id : db.metadata_search("local_note", key)) {
-    auto n = db.get_node(id);
-    if (n && n->content == text && collection(*n) == req.at("collection") &&
-        attributes(n->metadata) == attrs) {
-      emit({{"id", to_string(id)}, {"revision", to_string(versions(db, id).size())}, {"replayed", "1"}});
-      return 0;
+  if (!req.contains("force")) {
+    std::set<uint32_t> candidates;
+    for (auto id : db.metadata_search("local_note", key)) candidates.insert(id);
+    for (auto id : db.metadata_search("local_text", key))
+      if (auto n = db.get_node(id))
+        candidates.insert(std::stoul(field(n->metadata, "revision_of", to_string(id))));
+    for (auto id : candidates) {
+      const auto ids = versions(db, id);
+      auto n = db.get_node(ids.back());
+      if (n && n->content == text && collection(*n) == req.at("collection") &&
+          attributes(n->metadata) == attrs) {
+        emit({{"id", to_string(id)}, {"revision", to_string(ids.size())}, {"replayed", "1"}});
+        return 0;
+      }
     }
   }
   attrs["collection"] = req.at("collection");
@@ -154,6 +192,9 @@ int revise(GrapheneDB& db, const Fields& req, const Node& root) {
   attrs["collection"] = collection(root);
   attrs["revision_of"] = to_string(root.id);
   attrs["revision"] = to_string(base + 1);
+  uint64_t hash = 14695981039346656037ULL;
+  for (unsigned char c : text) hash = (hash ^ c) * 1099511628211ULL;
+  attrs["local_text"] = to_string(hash);
   uint32_t id = 0;
   if (store(db, text, attrs, id)) return 3;
   emit({{"id", to_string(root.id)}, {"revision", to_string(base + 1)}, {"replayed", "0"}});
@@ -170,7 +211,7 @@ int link(GrapheneDB& db, const Fields& req, uint32_t from) {
   const auto source_version = to_string(versions(db, from).size());
   const auto target_version = to_string(versions(db, target->id).size());
   for (auto& e : db.outgoing_edges(from)) {
-    if (e.to == target->id && field(e.metadata, "local_relation") == label) {
+    if (e.to == target->id && field(e.metadata, "local_relation") == label && !unlinked(db, e.id)) {
       emit({{"edge_id", to_string(e.id)}, {"replayed", "1"},
             {"from_revision", field(e.metadata, "from_revision", "1")},
             {"to_revision", field(e.metadata, "to_revision", "1")}});
@@ -183,34 +224,161 @@ int link(GrapheneDB& db, const Fields& req, uint32_t from) {
   input.origin = graphene::EdgeOrigin::Hypothetical;
   input.role = roles.at(label);
   input.metadata["local_relation"] = label;
-  input.metadata["from_revision"] = source_version;
-  input.metadata["to_revision"] = target_version;
+  // Import restores the revisions a link was originally made against.
+  input.metadata["from_revision"] = field(req, "from_revision", source_version);
+  input.metadata["to_revision"] = field(req, "to_revision", target_version);
   uint32_t id = 0;
   if (!db.put_edge(input, &id)) return 3;
   emit({{"edge_id", to_string(id)}, {"replayed", "0"},
-        {"from_revision", source_version}, {"to_revision", target_version}});
+        {"from_revision", input.metadata["from_revision"]}, {"to_revision", input.metadata["to_revision"]}});
   return 0;
 }
 
+int unlink(GrapheneDB& db, const Fields& req, uint32_t from) {
+  const auto to = std::stoul(req.at("target"));
+  size_t removed = 0;
+  for (auto& e : db.outgoing_edges(from)) {
+    if (e.to != to || field(e.metadata, "local_relation") != req.at("relation") || unlinked(db, e.id)) continue;
+    uint32_t id = 0;
+    if (store(db, "unlink", {{"local_unlink", to_string(e.id)}}, id)) return 3;
+    ++removed;
+  }
+  emit({{"removed", to_string(removed)}});
+  return 0;
+}
+
+// Delete every revision, then checkpoint so the text leaves the WAL.
+int forget(GrapheneDB& db, uint32_t id) {
+  auto root = db.get_node(id);
+  if (!root && id < db.next_node_id()) {
+    // Already deleted. A retry after a failed checkpoint must still erase the
+    // leftover records, and succeeds so the caller knows they are gone.
+    if (!db.compact()) return 9;
+    emit({{"id", to_string(id)}, {"revisions_removed", "0"}});
+    return 0;
+  }
+  if (!root || !is_root(*root)) return 4;
+  graphene::BatchInput batch;
+  batch.delete_node_ids = versions(db, id);
+  const auto count = batch.delete_node_ids.size();
+  if (!db.put_batch(batch)) return 3;
+  if (!db.compact()) return 9;
+  emit({{"id", to_string(id)}, {"revisions_removed", to_string(count)}});
+  return 0;
+}
+
+std::vector<std::pair<uint32_t, graphene::Edge>> live_links(GrapheneDB& db, uint32_t root) {
+  std::vector<std::pair<uint32_t, graphene::Edge>> result;
+  for (const auto& e : db.outgoing_edges(root))
+    if (e.metadata.contains("local_relation") && !unlinked(db, e.id)) result.emplace_back(e.id, e);
+  return result;
+}
+
+Fields counts(GrapheneDB& db) {
+  size_t memories = 0, revisions = 0, links = 0, views = 0;
+  for (uint32_t i = 0, end = db.next_node_id(); i < end; ++i) {
+    auto n = db.get_node(i);
+    if (!n) continue;
+    if (is_root(*n)) {
+      ++memories;
+      ++revisions;
+      links += live_links(db, i).size();
+    } else if (n->metadata.contains("revision_of")) ++revisions;
+    else if (n->metadata.contains("local_view")) ++views;
+  }
+  return {{"memories", to_string(memories)}, {"revisions", to_string(revisions)},
+          {"links", to_string(links)}, {"views", to_string(views)}};
+}
+
+int check(GrapheneDB& db, bool totals) {
+  Fields row = totals ? counts(db) : Fields{};
+  string report;
+  const bool valid = static_cast<bool>(db.validate(&report));
+  row["valid"] = valid ? "1" : "0";
+  row["report"] = report.substr(0, 4096);
+  if (totals) {
+    std::error_code ec;
+    for (const auto& [key, file] : {std::pair<string, string>{"wal_bytes", "graphene.wal"},
+                                    {"data_bytes", "graphene.data"}}) {
+      const auto size = std::filesystem::file_size(std::filesystem::path("notes") / file, ec);
+      row[key] = to_string(ec ? 0 : size);
+    }
+  }
+  emit(row);
+  return 0;
+}
+
+int export_all(GrapheneDB& db) {
+  std::map<string, Fields> views;
+  std::vector<Fields> links;
+  for (uint32_t i = 0, end = db.next_node_id(); i < end; ++i) {
+    auto n = db.get_node(i);
+    if (!n) continue;
+    if (n->metadata.contains("local_view")) {
+      Fields row = n->metadata;
+      row["type"] = "view";
+      views[n->metadata.at("local_view")] = row;
+    }
+    if (!is_root(*n)) continue;
+    for (auto id : versions(db, i)) {
+      Fields row = memory(db.get_node(id).value());
+      row["type"] = "memory";
+      emit(row);
+    }
+    for (const auto& [edge, e] : live_links(db, i))
+      links.push_back({{"type", "link"}, {"from_id", to_string(e.from)}, {"to_id", to_string(e.to)},
+                       {"relation", e.metadata.at("local_relation")},
+                       {"from_revision", field(e.metadata, "from_revision", "1")},
+                       {"to_revision", field(e.metadata, "to_revision", "1")}});
+  }
+  for (const auto& row : links) emit(row);
+  for (const auto& [name, row] : views) emit(row);
+  return 0;
+}
+
+// A single mixed letter/digit code can identify an entity without a schema.
+// Restrict punctuation so the JSON string value needs no escaping.
+bool identifier(const string& query) {
+  bool letter = false, digit = false;
+  for (char c : query) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) letter = true;
+    else if (c >= '0' && c <= '9') digit = true;
+    else if (c != '-' && c != '_' && c != '.' && c != '/') return false;
+  }
+  return letter && digit;
+}
+
 int search(GrapheneDB& db, Fields req, int limit) {
+  size_t skip = std::stoul(field(req, "offset", "0"));
+  std::optional<std::vector<float>> stored;
   if (req.contains("view")) {
     auto ids = db.metadata_search("local_view", req.at("view"));
     if (ids.empty()) return 6;
-    req = db.get_node(ids.front()).value().metadata;
+    const auto view = db.get_node(ids.front()).value();
+    req = view.metadata;
+    // An embedded store saved the view's query vector with the view.
+    if (supplied.empty() && view.metadata.contains("local_semantic")) stored = view.vector;
   }
   const auto query = field(req, "query");
   const auto filters = attributes(req);
   const auto group = field(req, "collection");
   // Only current nodes participate in results. Grow the ranked candidate
   // window when filters reject hits, keeping ordinary queries inexpensive.
-  auto match = [&](uint32_t id, double score) {
+  size_t matched = 0;
+  auto match = [&](uint32_t id, double score, const string& exact = "") {
     auto n = db.get_node(id);
     if (!n || (!group.empty() && collection(*n) != group)) return;
     if (!is_root(*n) && !n->metadata.contains("revision_of")) return;
+    if (!exact.empty() && std::none_of(n->metadata.begin(), n->metadata.end(),
+        [&](const auto& entry) {
+          return entry.first.starts_with("attr.") && entry.second == exact;
+        })) return;
     for (const auto& [key, value] : filters)
       if (field(n->metadata, key) != value) return;
     auto row = memory(*n);
     if (versions(db, std::stoul(row.at("id"))).back() != id) return;
+    ++matched;
+    if (skip) { --skip; return; }
     if (score > 0) row["score"] = to_string(score);
     emit(row);
     --limit;
@@ -218,7 +386,13 @@ int search(GrapheneDB& db, Fields req, int limit) {
   if (query.empty()) {
     for (uint32_t i = db.next_node_id(); i && limit; --i) match(i - 1, 0);
   } else {
-    const auto vector = features(query);
+    if (identifier(query)) {
+      const string exact = "\"" + query + "\"";
+      for (uint32_t i = db.next_node_id(); i && limit; --i) match(i - 1, 0, exact);
+      // Never fill an exact result set with unrelated keyword hits.
+      if (matched) return 0;
+    }
+    const auto vector = stored ? *stored : embedding(query);
     const size_t count = db.node_count();
     size_t seen = 0;
     while (limit && seen < count) {
@@ -242,10 +416,29 @@ int execute(GrapheneDB& db, const string& op, Fields req, int limit) {
     auto ids = db.metadata_search("local_view", name);
     if (!ids.empty() && db.get_node(ids.front()).value().metadata != req) return 7;
     uint32_t id = 0;
+    // With an embedder the node carries the query vector, not one for the name.
     if (ids.empty() && store(db, name, req, id)) return 3;
     emit({{"view", name}, {"replayed", ids.empty() ? "0" : "1"}});
     return 0;
   }
+  if (op == "delete_view") {
+    auto ids = db.metadata_search("local_view", req.at("local_view"));
+    for (auto id : ids)
+      if (!db.delete_node(id)) return 3;
+    emit({{"view", req.at("local_view")}, {"removed", to_string(ids.size())}});
+    return 0;
+  }
+  if (op == "export") return export_all(db);
+  if (op == "validate") return check(db, false);
+  if (op == "health") return check(db, true);
+  if (op == "compact") return db.compact() ? 0 : 3;
+  if (op == "backup") {
+    const std::filesystem::path destination = std::filesystem::u8path(req.at("destination"));
+    if (!db.backup(destination / "notes")) return 3;
+    emit({{"destination", req.at("destination")}});
+    return 0;
+  }
+  if (op == "forget") return forget(db, std::stoul(req.at("id")));
   if (op == "catalog") {
     std::map<string, size_t> counts;
     std::map<string, Fields> views;
@@ -255,12 +448,15 @@ int execute(GrapheneDB& db, const string& op, Fields req, int limit) {
       if (is_root(*n)) ++counts[collection(*n)];
       if (n->metadata.contains("local_view")) views[n->metadata.at("local_view")] = n->metadata;
     }
+    size_t skip = std::stoul(field(req, "offset", "0"));
     for (const auto& [name, count] : counts) {
+      if (skip) { --skip; continue; }
       if (!limit) break;
       emit({{"collection", name}, {"count", to_string(count)}});
       --limit;
     }
     for (const auto& [name, view] : views) {
+      if (skip) { --skip; continue; }
       if (!limit) break;
       emit(view);
       --limit;
@@ -270,18 +466,23 @@ int execute(GrapheneDB& db, const string& op, Fields req, int limit) {
   auto root = db.get_node(std::stoul(req.at("id")));
   if (!root || !is_root(*root)) return 4;
   if (op == "link") return link(db, req, root->id);
+  if (op == "unlink") return unlink(db, req, root->id);
   if (op == "revise") return revise(db, req, *root);
   auto ids = versions(db, root->id);
   if (op == "history") {
-    for (auto it = ids.rbegin(); it != ids.rend() && limit; ++it, --limit)
+    size_t skip = std::stoul(field(req, "offset", "0"));
+    for (auto it = ids.rbegin(); it != ids.rend() && limit; ++it) {
+      if (skip) { --skip; continue; }
       emit(memory(db.get_node(*it).value()));
+      --limit;
+    }
     return 0;
   }
   if (op != "get") return 1;
   emit(memory(db.get_node(ids.back()).value()));
   for (const auto& edges : {db.outgoing_edges(root->id), db.incoming_edges(root->id)}) {
     for (const auto& e : edges) {
-      if (!e.metadata.contains("local_relation")) continue;
+      if (!e.metadata.contains("local_relation") || unlinked(db, e.id)) continue;
       if (!limit) return 0;
       const auto source = field(e.metadata, "from_revision", "1");
       const auto target = field(e.metadata, "to_revision", "1");
@@ -306,9 +507,20 @@ int main(int argc, char** argv) try {
   int limit = std::stoi(argv[2]);
   if (limit < 1 || limit > 101) return 1;
   auto req = request();
+  if (req.contains("dim")) {
+    dimension = std::stoul(req.at("dim"));
+    req.erase("dim");
+    if (dimension < 2 || dimension > max_dimension) return 1;
+  }
+  if (req.contains("vector")) {
+    supplied = parse_embedding(req.at("vector"));
+    req.erase("vector");
+    if (string(argv[1]) == "save_view") req["local_semantic"] = "1";
+  }
   graphene::GrapheneDB db;
   graphene::DBOptions options;
   options.dimension = dimension;
+  options.wal_rotate_bytes = wal_rotate_bytes;
   if (!db.open("notes", options)) return 2;
   int result = execute(db, argv[1], req, limit);
   return db.close() ? result : 3;

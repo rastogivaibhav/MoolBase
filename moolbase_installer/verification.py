@@ -22,7 +22,8 @@ async def session(settings):
         async with stdio_client(params, errlog=log) as streams, ClientSession(*streams) as client:
             await client.initialize()
             tools = {tool.name for tool in (await client.list_tools()).tools}
-            required = {"remember", "recall", "catalog", "get_memory", "revise", "history", "link", "save_view"}
+            required = {"remember", "recall", "catalog", "get_memory", "revise", "history", "link", "save_view",
+                        "forget", "unlink", "delete_view", "health"}
             if not required <= tools:
                 raise ValueError("Missing MCP tools")
             yield client

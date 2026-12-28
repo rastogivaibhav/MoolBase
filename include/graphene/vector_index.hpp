@@ -2,6 +2,7 @@
 #include "graphene/types.hpp"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <new>
@@ -25,6 +26,22 @@ public:
   virtual Status remove(uint32_t id) = 0;
   virtual std::vector<SearchResult> search(const std::vector<float>& query, size_t k) const = 0;
   virtual const char* name() const = 0;
+
+  // Best k rows that pass the predicate. Backends without a filtered scan widen
+  // their candidate window until enough rows pass or the index is exhausted.
+  virtual std::vector<SearchResult> search_filtered(
+      const std::vector<float>& query, size_t k,
+      const std::function<bool(uint32_t)>& allowed) const {
+    std::vector<SearchResult> out;
+    if (k == 0) return out;
+    for (size_t window = std::max<size_t>(k, 16);; window *= 4) {
+      const auto hits = search(query, window);
+      out.clear();
+      for (const auto& hit : hits)
+        if (out.size() < k && allowed(hit.node_id)) out.push_back(hit);
+      if (out.size() == k || hits.size() < window) return out;
+    }
+  }
 };
 
 class FlatVectorIndex final : public VectorIndex {
@@ -75,6 +92,18 @@ public:
   }
 
   std::vector<SearchResult> search(const std::vector<float>& query, size_t k) const override {
+    return scan(query, k, nullptr);
+  }
+
+  std::vector<SearchResult> search_filtered(
+      const std::vector<float>& query, size_t k,
+      const std::function<bool(uint32_t)>& allowed) const override {
+    return scan(query, k, &allowed);
+  }
+
+private:
+  std::vector<SearchResult> scan(const std::vector<float>& query, size_t k,
+                                 const std::function<bool(uint32_t)>* allowed) const {
     if (query.size() != dimension_ || k == 0) return {};
     const double query_norm = norm(query);
     if (query_norm == 0) return {};
@@ -108,6 +137,7 @@ public:
         ++block;
       }
       if (row.length == 0) continue;
+      if (allowed && !(*allowed)(row.id)) continue;
       const double denominator = query_norm * row.length;
 #ifdef GRAPHENEDB_FLAT_AVX2_DISPATCH
       // Only reject clear losers. Score every contender in the original order
@@ -138,6 +168,7 @@ public:
     return scored;
   }
 
+public:
   const char* name() const override { return "flat"; }
 
 private:

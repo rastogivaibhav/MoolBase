@@ -4,6 +4,7 @@
 #include "graphene/cognitive.hpp"
 #endif
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <shared_mutex>
@@ -87,6 +88,13 @@ public:
   size_t edge_count(uint64_t snapshot_version = kInfVersion) const;
 
   std::vector<SearchResult> vector_search(const std::vector<float>& query, size_t k, uint64_t snapshot_version = kInfVersion) const;
+  // Best k visible nodes accepted by filter. The filter runs under the database
+  // read lock, so it must not call back into this database. Node::vector may be
+  // empty in the argument.
+  std::vector<SearchResult> vector_search_filtered(
+      const std::vector<float>& query, size_t k,
+      const std::function<bool(const Node&)>& filter,
+      uint64_t snapshot_version = kInfVersion) const;
   MemoryBundle causal_search(const std::vector<float>& query, uint64_t query_signature, QueryMode mode = QueryMode::Empirical, uint64_t snapshot_version = kInfVersion) const;
   std::vector<uint32_t> metadata_search(const std::string& key, const std::string& value, uint64_t snapshot_version = kInfVersion) const;
   std::vector<uint32_t> lattice_neighbors(uint32_t node_id, uint32_t max_hops = 1, uint64_t snapshot_version = kInfVersion) const;

@@ -6,6 +6,8 @@
 
 #include <faiss/IndexFlatCodes.h>
 #include <faiss/IndexHNSW.h>
+#include <faiss/impl/io.h>
+#include <faiss/index_io.h>
 #include <faiss/clone_index.h>
 #include <functional>
 #include <stdexcept>
@@ -16,6 +18,9 @@
 #include <condition_variable>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <span>
+#include <string>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -47,9 +52,18 @@ inline thread_local GraphProbe* benchmark_probe = nullptr;
 inline thread_local std::chrono::nanoseconds benchmark_wait{};
 #endif
 
+struct FaissIndexOptions {
+  int m{32};
+  int ef_construction{128};
+  int ef_search{512};
+  // Below this many rows no graph is built and search scans exactly.
+  size_t exact_threshold{0};
+};
+
 class FaissVectorIndex final : public VectorIndex {
 public:
-  explicit FaissVectorIndex(uint32_t dim) : dim_(dim) {}
+  explicit FaissVectorIndex(uint32_t dim, FaissIndexOptions options = {})
+      : dim_(dim), opt_(options) {}
 
   ~FaissVectorIndex() override {
     std::unique_lock lock(mu_);
@@ -128,6 +142,8 @@ public:
     benchmark_trace.start = SearchTrace::Clock::now();
 #endif
     std::shared_lock lock(mu_);
+    if (graphs_.empty() && !raw_.empty() && raw_.size() < opt_.exact_threshold)
+      return exact(unit(query), std::min(k, raw_.size()));
     while (graphs_.empty()) {
       if (raw_.empty()) return {};
       lock.unlock();
@@ -157,7 +173,7 @@ public:
       const size_t take = std::min(k, graph->live_size());
       if (!take) continue;
       faiss::SearchParametersHNSW params;
-      params.efSearch = kEfSearch;
+      params.efSearch = opt_.ef_search;
 #ifdef GRAPHENEDB_HNSW_SWEEP
       params.efSearch = benchmark_ef_search;
 #endif
@@ -166,7 +182,7 @@ public:
         // translation pass and translate only the returned slots below.
         params.sel = filter && graph->retired ? graph.get() : nullptr;
         graph->index->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(),
-                                    labels.data(), params.sel || params.efSearch != kEfSearch ? &params : nullptr);
+                                    labels.data(), params.sel || params.efSearch != opt_.ef_search ? &params : nullptr);
       };
 #ifdef GRAPHENEDB_HNSW_SWEEP
       // Time a discarded traversal on the same retired graph. Always
@@ -202,6 +218,177 @@ public:
     return out;
   }
 
+  // Best k rows that pass the predicate. Selective filters are answered by an
+  // exact scan of the matching rows; broad ones filter during graph traversal.
+  std::vector<SearchResult> search_filtered(
+      const std::vector<float>& query, size_t k,
+      const std::function<bool(uint32_t)>& allowed) const override {
+    if (query.size() != dim_ || k == 0) return {};
+    std::shared_lock lock(mu_);
+    std::unordered_set<uint32_t> ids;
+    for (;;) {
+      ids.clear();
+      for (const auto& entry : raw_)
+        if (allowed(entry.first)) ids.insert(entry.first);
+      if (ids.empty()) return {};
+      if (ids.size() <= std::max(opt_.exact_threshold, raw_.size() / 16))
+        return exact(unit(query), std::min(k, ids.size()), &ids);
+      if (!graphs_.empty()) break;
+      lock.unlock();
+      {
+        std::unique_lock init(mu_);
+        if (graphs_.empty() && !raw_.empty()) graphs_.push_back(build(raw_));
+      }
+      lock.lock();
+    }
+    const auto q = unit(query);
+    k = std::min(k, ids.size());
+    std::vector<SearchResult> out;
+    out.reserve(k);
+    std::vector<float> distances(k);
+    std::vector<faiss::idx_t> labels(k);
+    const size_t graph_count = graphs_.size() + (prefix_ ? 1 : 0);
+    for (size_t i_graph = 0; i_graph < graph_count; ++i_graph) {
+      const auto& graph = i_graph == graphs_.size() ? prefix_ : graphs_[i_graph];
+      const size_t take = std::min(k, graph->live_size());
+      if (!take) continue;
+      Matching selector(*graph, ids);
+      faiss::SearchParametersHNSW params;
+      params.efSearch = opt_.ef_search;
+      params.sel = &selector;
+      graph->index->index->search(1, q.data(), static_cast<faiss::idx_t>(take), distances.data(),
+                                  labels.data(), &params);
+      for (size_t i = 0; i < take; ++i) {
+        if (!selector.is_member(labels[i])) continue;
+        auto id = graph->index->id_map[static_cast<size_t>(labels[i])];
+        retain(out, k, {static_cast<uint32_t>(id), static_cast<double>(distances[i])});
+      }
+    }
+    for (const auto& segment : pending_) segment.scan(q, k, out, &ids);
+    if (out.size() < k) return exact(q, k, &ids);
+    std::sort_heap(out.begin(), out.end(), better);
+    return out;
+  }
+
+  // The row exactly as added. Valid until that ID is replaced or removed, so
+  // the caller must serialize this view against writers.
+  std::span<const float> stored_vector(uint32_t id) const { return *raw_.at(id); }
+
+  // Derived cache of the built graphs, or empty when none exist. Retired
+  // vectors are zeroed so a saved cache never carries deleted values.
+  std::string serialize() const {
+    std::shared_lock lock(mu_);
+    std::vector<const Graph*> saved;
+    for (const auto& g : graphs_)
+      if (g->live_size()) saved.push_back(g.get());
+    if (prefix_ && prefix_->live_size()) saved.push_back(prefix_.get());
+    if (saved.empty()) return {};
+    std::string out(kCacheMagic, sizeof(kCacheMagic));
+    put(out, dim_);
+    put(out, static_cast<uint32_t>(opt_.m));
+    put(out, static_cast<uint32_t>(opt_.ef_construction));
+    put(out, static_cast<uint32_t>(saved.size()));
+    for (const Graph* g : saved) {
+      const size_t slots = g->index->id_map.size();
+      put(out, static_cast<uint64_t>(slots));
+      for (size_t slot = 0; slot < slots; ++slot) {
+        const auto id = static_cast<uint32_t>(g->index->id_map[slot]);
+        put(out, g->is_member(static_cast<faiss::idx_t>(slot)) ? row_hash(*raw_.at(id)) : uint64_t{0});
+      }
+      const faiss::Index* source = g->index.get();
+      std::unique_ptr<faiss::Index> clean;
+      if (g->retired) {
+        clean.reset(faiss::clone_index(source));
+        auto* map = dynamic_cast<faiss::IndexIDMap2*>(clean.get());
+        auto* hnsw = map ? dynamic_cast<faiss::IndexHNSW*>(map->index) : nullptr;
+        auto* flat = hnsw ? dynamic_cast<faiss::IndexFlatCodes*>(hnsw->storage) : nullptr;
+        if (!flat) throw std::runtime_error("FAISS graph clone failed");
+        for (size_t slot = 0; slot < slots; ++slot)
+          if (!g->is_member(static_cast<faiss::idx_t>(slot)))
+            std::memset(flat->codes.data() + slot * flat->code_size, 0, flat->code_size);
+        source = clean.get();
+      }
+      faiss::VectorIOWriter writer;
+      faiss::write_index(source, &writer);
+      put(out, static_cast<uint64_t>(writer.data.size()));
+      out.append(reinterpret_cast<const char*>(writer.data.data()), writer.data.size());
+    }
+    put(out, fnv(out.data(), out.size()));
+    return out;
+  }
+
+  // Adopt a cache after the rows were loaded and before the first search.
+  // Each saved slot is kept only if its row still has the same value; other
+  // rows are indexed as new writes. Returns false if the cache is unusable.
+  bool restore(const std::string& bytes) {
+    std::unique_lock lock(mu_);
+    if (!graphs_.empty() || raw_.empty()) return false;
+    if (bytes.size() < sizeof(kCacheMagic) + sizeof(uint64_t) ||
+        std::memcmp(bytes.data(), kCacheMagic, sizeof(kCacheMagic)) != 0)
+      return false;
+    const size_t end = bytes.size() - sizeof(uint64_t);
+    size_t at = end;
+    uint64_t checksum = 0;
+    if (!get(bytes, at, bytes.size(), checksum) || checksum != fnv(bytes.data(), end)) return false;
+    at = sizeof(kCacheMagic);
+    uint32_t dim = 0, m = 0, ef_construction = 0, count = 0;
+    if (!get(bytes, at, end, dim) || !get(bytes, at, end, m) ||
+        !get(bytes, at, end, ef_construction) || !get(bytes, at, end, count))
+      return false;
+    if (dim != dim_ || m != static_cast<uint32_t>(opt_.m) ||
+        ef_construction != static_cast<uint32_t>(opt_.ef_construction) || count > kMaxGraphs)
+      return false;
+    try {
+      std::vector<std::unique_ptr<Graph>> loaded;
+      std::unordered_set<uint32_t> covered;
+      for (uint32_t i = 0; i < count; ++i) {
+        uint64_t slots = 0, size = 0;
+        if (!get(bytes, at, end, slots) || slots > (end - at) / sizeof(uint64_t)) return false;
+        std::vector<uint64_t> hashes(slots);
+        for (auto& hash : hashes)
+          if (!get(bytes, at, end, hash)) return false;
+        if (!get(bytes, at, end, size) || size > end - at) return false;
+        faiss::VectorIOReader reader;
+        reader.data.assign(bytes.begin() + at, bytes.begin() + at + size);
+        at += size;
+        std::unique_ptr<faiss::Index> index(faiss::read_index(&reader));
+        auto* map = dynamic_cast<faiss::IndexIDMap2*>(index.get());
+        auto* hnsw = map ? dynamic_cast<faiss::IndexHNSW*>(map->index) : nullptr;
+        if (!hnsw || map->id_map.size() != slots || map->d != static_cast<int>(dim_)) return false;
+        hnsw->hnsw.efSearch = opt_.ef_search;
+        auto graph = std::make_unique<Graph>();
+        index.release();
+        graph->index.reset(map);
+        graph->mask.resize((slots + 63) / 64);
+        for (size_t slot = 0; slot < slots; ++slot) {
+          const auto id = static_cast<uint32_t>(map->id_map[slot]);
+          const auto row = raw_.find(id);
+          if (hashes[slot] && row != raw_.end() && row_hash(*row->second) == hashes[slot] &&
+              covered.insert(id).second)
+            continue;
+          graph->mask[slot / 64] |= uint64_t{1} << (slot % 64);
+          ++graph->retired;
+        }
+        if (graph->live_size()) loaded.push_back(std::move(graph));
+      }
+      if (loaded.empty()) return false;
+      Rows missing;
+      for (const auto& [id, row] : raw_)
+        if (!covered.count(id)) missing.emplace(id, row);
+      graphs_ = std::move(loaded);
+      if (missing.size() > kMaxBuffered) {
+        graphs_.push_back(build(missing));
+      } else {
+        for (const auto& [id, row] : missing) writable_block().append(id, unit(*row));
+      }
+      schedule();
+      return true;
+    } catch (const std::exception&) {
+      invalidate();
+      return false;
+    }
+  }
+
   const char* name() const override { return "faiss"; }
 
 #ifdef GRAPHENEDB_HNSW_SWEEP
@@ -219,9 +406,7 @@ public:
 #endif
 
 private:
-  static constexpr int kHnswM = 32;
-  static constexpr int kEfConstruction = 128;
-  static constexpr int kEfSearch = 192;
+  static constexpr char kCacheMagic[8] = {'M', 'B', 'H', 'N', 'S', 'W', '0', '1'};
   static constexpr size_t kMaxBuffered = 4096;
   static constexpr size_t kMaxGraphs = 8;
 
@@ -248,9 +433,21 @@ private:
     }
   };
 
+  // Live slots of one graph that also match the caller's filter.
+  struct Matching final : faiss::IDSelector {
+    Matching(const Graph& g, const std::unordered_set<uint32_t>& i) : graph(g), ids(i) {}
+    bool is_member(faiss::idx_t slot) const override {
+      return graph.is_member(slot) &&
+             ids.count(static_cast<uint32_t>(graph.index->id_map[static_cast<size_t>(slot)]));
+    }
+    const Graph& graph;
+    const std::unordered_set<uint32_t>& ids;
+  };
+
   using Row = std::shared_ptr<const std::vector<float>>;
   using Rows = std::unordered_map<uint32_t, Row>;
   const uint32_t dim_;
+  const FaissIndexOptions opt_;
   mutable std::shared_mutex mu_;
   Rows raw_;
   mutable std::vector<std::unique_ptr<Graph>> graphs_;
@@ -292,8 +489,10 @@ private:
       values.resize(values.size() - width);
     }
 
-    void scan(const std::vector<float>& q, size_t k, std::vector<SearchResult>& out) const {
+    void scan(const std::vector<float>& q, size_t k, std::vector<SearchResult>& out,
+              const std::unordered_set<uint32_t>* only = nullptr) const {
       for (size_t i = 0; i < size(); ++i) {
+        if (only && !only->count(ids[i])) continue;
         double score = 0;
         const size_t offset = i * q.size();
 #ifdef _OPENMP
@@ -383,18 +582,48 @@ private:
     return out;
   }
 
-  std::vector<SearchResult> exact(const std::vector<float>& q, size_t k) const {
+  // Cosine over the stored rows without copying them.
+  std::vector<SearchResult> exact(const std::vector<float>& q, size_t k,
+                                  const std::unordered_set<uint32_t>* only = nullptr) const {
     std::vector<SearchResult> hits;
-    hits.reserve(raw_.size());
-    for (const auto& [id, vec] : raw_) {
-      auto v = unit(*vec);
-      hits.push_back({id, std::inner_product(v.begin(), v.end(), q.begin(), 0.0)});
+    hits.reserve(std::min(k, raw_.size()));
+    for (const auto& [id, row] : raw_) {
+      if (only && !only->count(id)) continue;
+      double dot = 0, norm = 0;
+      for (size_t i = 0; i < q.size(); ++i) {
+        const double v = (*row)[i];
+        dot += v * q[i];
+        norm += v * v;
+      }
+      norm = std::sqrt(norm);
+      retain(hits, k, {id, norm < 1e-12 ? dot : dot / norm});
     }
-    std::partial_sort(hits.begin(), hits.begin() + k, hits.end(), [](const auto& a, const auto& b) {
-      return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
-    });
-    hits.resize(k);
+    std::sort_heap(hits.begin(), hits.end(), better);
     return hits;
+  }
+
+  template <class T>
+  static void put(std::string& out, const T& value) {
+    out.append(reinterpret_cast<const char*>(&value), sizeof(T));
+  }
+  template <class T>
+  static bool get(const std::string& in, size_t& at, size_t end, T& value) {
+    if (at > end || end - at < sizeof(T)) return false;
+    std::memcpy(&value, in.data() + at, sizeof(T));
+    at += sizeof(T);
+    return true;
+  }
+  static uint64_t fnv(const char* data, size_t size) {
+    uint64_t hash = 1469598103934665603ULL;
+    for (size_t i = 0; i < size; ++i) {
+      hash ^= static_cast<unsigned char>(data[i]);
+      hash *= 1099511628211ULL;
+    }
+    return hash;
+  }
+  // Zero marks a retired slot in the cache, so a live row never hashes to it.
+  static uint64_t row_hash(const std::vector<float>& v) {
+    return fnv(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(float)) | 1;
   }
 
   // Reserve before bulk construction so the next write need not copy the
@@ -412,12 +641,13 @@ private:
     }
   }
 
-  static void reserve_graph(faiss::IndexHNSWFlat& base, faiss::IndexIDMap2& map, size_t count) {
+  static void reserve_graph(faiss::IndexHNSWFlat& base, faiss::IndexIDMap2& map, size_t count,
+                            size_t m) {
     auto* storage = dynamic_cast<faiss::IndexFlatCodes*>(base.storage);
     if (!storage || !count) return;
     // At M=32 the expected degree capacity is about 65 slots per row.
     // Reserve an extra eighth, capped by a 32 MiB vector/link budget.
-    constexpr size_t links = 2 * kHnswM + 2;
+    const size_t links = 2 * m + 2;
     const size_t row_bytes = storage->code_size + links * sizeof(faiss::HNSW::storage_idx_t);
     const size_t extra = std::min(count / 8, (size_t{32} << 20) / row_bytes);
     const size_t capacity = count + extra;
@@ -433,12 +663,12 @@ private:
   std::unique_ptr<Graph> build(const Rows& rows, std::stop_token stop = {},
                                const Publish& publish = {}, int thread_limit = 1) const {
     auto base = std::make_unique<faiss::IndexHNSWFlat>(
-      static_cast<int>(dim_), kHnswM, faiss::METRIC_INNER_PRODUCT);
-    base->hnsw.efConstruction = kEfConstruction;
-    base->hnsw.efSearch = kEfSearch;
+      static_cast<int>(dim_), opt_.m, faiss::METRIC_INNER_PRODUCT);
+    base->hnsw.efConstruction = opt_.ef_construction;
+    base->hnsw.efSearch = opt_.ef_search;
 
     auto idmap = std::make_unique<faiss::IndexIDMap2>(base.get());
-    reserve_graph(*base, *idmap, rows.size());
+    reserve_graph(*base, *idmap, rows.size(), static_cast<size_t>(opt_.m));
     idmap->own_fields = true;
     base.release();  // Transfer only after the wrapper constructed successfully.
     // Preserve the original single bulk build on first use. Background work

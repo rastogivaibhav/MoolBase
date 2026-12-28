@@ -218,6 +218,19 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--dir", type=Path)
         command.add_argument("--backend", choices=["local", "http"])
     command.add_argument("--config", action="store_true", help="Print client JSON and exit")
+    for name, help_text in [("backup", "Copy all local workspaces to an empty directory"),
+                            ("validate", "Check the integrity of local workspaces"),
+                            ("export", "Write one workspace to a JSON file"),
+                            ("import", "Load a JSON export into a new workspace")]:
+        data = sub.add_parser(name, help=help_text)
+        data.add_argument("--dir", type=Path, help="Local notes directory")
+        if name == "backup":
+            data.add_argument("destination", type=Path)
+        elif name == "validate":
+            data.add_argument("--workspace", help="Default: every workspace")
+        else:
+            data.add_argument("file", type=Path)
+            data.add_argument("--workspace", default="default")
     args = parser.parse_args(argv)
     try:
         if args.command == "setup":
@@ -229,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
                 run(args.output)
             except (ValueError, subprocess.CalledProcessError) as exc:
                 raise SetupError(str(exc)) from exc
+        elif args.command in ("backup", "validate", "export", "import"):
+            from .data import run
+            run(args)
         elif args.command in ("doctor", "mcp"):
             from .memory import run
             run(args)

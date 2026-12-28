@@ -91,6 +91,10 @@ The compatibility contract is:
 - Uncommitted WAL transactions are ignored.
 - Future incompatible format changes must bump `kStorageFormatVersion` and add fixture coverage before release.
 
+## Local adapter conventions
+
+The local memory adapter adds no record type and no format version. Removing a relationship writes an ordinary node whose `local_unlink` metadata names the hidden edge. Earlier adapters open the database and ignore that node, so they still show the removed relationship. Forgetting a memory uses `DELETE_NODE` records followed by a checkpoint. A workspace created with an embedder uses that vector dimension and can be opened only by an adapter that supplies it.
+
 ## Manifest Validation
 
 Open validates:
@@ -109,3 +113,7 @@ Corrupt manifests fail with `DataCorrupt`; unsupported future formats fail with 
 The format is currently an embedded text/framed storage format, not a stable cross-language binary wire format. It is designed for local durability, testability, and compatibility gates first.
 
 Atomic lifecycle batches use the existing `DELETE_NODE`, `PUT_NODE` and `PUT_EDGE` WAL records inside one `BEGIN`/`COMMIT` transaction. There is no durable-format version change. Uncommitted lifecycle batches are ignored by existing replay.
+
+## Derived vector-graph cache
+
+FAISS databases may hold `graphene.hnsw` (magic `MBHNSW01`), a host-local cache of the built graphs. It is not part of the durable format: the manifest, data and WAL versions are unchanged, `backup` does not copy it, and deleting it only costs a rebuild. Older builds ignore it and do not remove it, so delete it by hand if you downgrade and then erase data. See [Vector index](VECTOR_INDEX.md).

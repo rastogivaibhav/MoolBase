@@ -460,7 +460,9 @@ struct GrapheneDB::Impl {
     VectorIndexKind kind = resolve_vector_index_kind();
     if (kind == VectorIndexKind::Faiss) {
 #ifdef GRAPHENEDB_HAS_FAISS
-      return std::make_unique<FaissVectorIndex>(opt.dimension);
+      return std::make_unique<FaissVectorIndex>(
+          opt.dimension, FaissIndexOptions{opt.faiss_m, opt.faiss_ef_construction,
+                                           opt.faiss_ef_search, opt.faiss_exact_threshold});
 #else
       return std::make_unique<FlatVectorIndex>(opt.dimension);
 #endif
@@ -499,21 +501,86 @@ struct GrapheneDB::Impl {
     }
   }
 
-  // Under mu, live flat nodes use the index as their sole vector owner.
+  // Under mu, live flat and FAISS nodes use the index as their vector owner.
   // Staged, recovered and retired nodes retain their own data. Views never
   // escape the lock or survive changes to the index.
   std::span<const float> vector_of(const Node& n) const {
     if (n.vector.empty() && opt.dimension != 0) {
       if (auto* flat = dynamic_cast<const FlatVectorIndex*>(vector_index.get()))
         return flat->stored_vector(n.id);
+#ifdef GRAPHENEDB_HAS_FAISS
+      if (auto* graph = dynamic_cast<const FaissVectorIndex*>(vector_index.get()))
+        return graph->stored_vector(n.id);
+#endif
     }
     return n.vector;
   }
 
+  bool index_owns_vectors() const {
+#ifdef GRAPHENEDB_HAS_FAISS
+    if (dynamic_cast<const FaissVectorIndex*>(vector_index.get())) return true;
+#endif
+    return dynamic_cast<const FlatVectorIndex*>(vector_index.get()) != nullptr;
+  }
+
   void index_node_vector(Node& n) {
-    if (vector_index && vector_index->add(n.id, n.vector) &&
-        dynamic_cast<FlatVectorIndex*>(vector_index.get()))
+    if (vector_index && vector_index->add(n.id, n.vector) && index_owns_vectors())
       std::vector<float>().swap(n.vector);
+  }
+
+  // The graph cache is derived and never authoritative. Save and load failures
+  // only cost a rebuild.
+  fs::path vector_cache_path() const { return dir / "graphene.hnsw"; }
+  bool vector_cache_restored{false};
+
+  void remove_vector_cache() {
+    std::error_code ignored;
+    fs::remove(vector_cache_path(), ignored);
+    fs::remove(fs::path(vector_cache_path().string() + ".tmp"), ignored);
+  }
+
+  void load_vector_cache() {
+    vector_cache_restored = false;
+#ifdef GRAPHENEDB_HAS_FAISS
+    auto* graph = dynamic_cast<FaissVectorIndex*>(vector_index.get());
+    if (!graph || !opt.persist_vector_index) return;
+    try {
+      std::ifstream in(vector_cache_path(), std::ios::binary);
+      if (!in) return;
+      const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      vector_cache_restored = graph->restore(bytes);
+    } catch (const std::exception&) {
+    }
+#endif
+  }
+
+  void save_vector_cache() {
+    std::string bytes;
+#ifdef GRAPHENEDB_HAS_FAISS
+    auto* graph = dynamic_cast<FaissVectorIndex*>(vector_index.get());
+    if (graph && opt.persist_vector_index) {
+      try {
+        bytes = graph->serialize();
+      } catch (const std::exception&) {
+        bytes.clear();
+      }
+    }
+#endif
+    if (bytes.empty()) {
+      remove_vector_cache();
+      return;
+    }
+    const fs::path tmp(vector_cache_path().string() + ".tmp");
+    {
+      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+      out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      out.flush();
+      if (!out) {
+        remove_vector_cache();
+        return;
+      }
+    }
+    if (!platform::durable_replace(tmp, vector_cache_path())) remove_vector_cache();
   }
 
   void apply_committed_node(const Node& n, bool index_vector = true) {
@@ -532,7 +599,10 @@ struct GrapheneDB::Impl {
     if (batch.size() > 1) {
       if (auto* graph = dynamic_cast<FaissVectorIndex*>(vector_index.get())) {
         if (graph->add_batch(batch)) {
-          for (const auto& n : batch) apply_committed_node(n, false);
+          for (const auto& n : batch) {
+            apply_committed_node(n, false);
+            std::vector<float>().swap(nodes[n.id].vector);
+          }
           return;
         }
       }
@@ -864,6 +934,8 @@ struct GrapheneDB::Impl {
 
   Status checkpoint_unlocked() {
     uint64_t snap = version ? version - 1 : 0;
+    // The cache may still hold vectors this checkpoint is about to erase.
+    remove_vector_cache();
     fs::path tmp = data_path.string() + ".tmp";
     {
       auto out = classic<std::ofstream>(tmp, std::ios::binary | std::ios::trunc);
@@ -1576,6 +1648,10 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
     while (nonce == 0) nonce = (static_cast<uint64_t>(entropy()) << 32) ^ entropy();
     impl_->authority_nonce = nonce;
   }
+  if (impl_->resolve_vector_index_kind() == VectorIndexKind::Faiss &&
+      (options.faiss_m < 4 || options.faiss_m > 128 || options.faiss_ef_construction < 1 ||
+       options.faiss_ef_search < 1))
+    return Status::error(ErrorCode::InvalidOption, "FAISS HNSW settings out of range");
   auto vst = impl_->validate_vector_index_support();
   if (!vst) return vst;
   std::error_code ec;
@@ -1632,6 +1708,7 @@ Status GrapheneDB::open(const fs::path& path, const DBOptions& options) {
   auto endpoint_status = impl_->check_replayed_endpoints();
   if (!endpoint_status) { impl_->release_lock(); return endpoint_status; }
   impl_->rebuild_indexes();
+  impl_->load_vector_cache();
   if (impl_->opt.physical_lattice_primary) {
     auto pst = impl_->write_physical_lattice_binary_unlocked(impl_->dense_lattice_cells);
     if (!pst) { impl_->release_lock(); return pst; }
@@ -1662,6 +1739,7 @@ Status GrapheneDB::close() {
   std::unique_lock lock(impl_->mu);
   if (!impl_->open) return Status::ok();
   auto st = impl_->write_manifest();
+  if (!impl_->wal_damaged) impl_->save_vector_cache();
 #ifdef GRAPHENEDB_ENABLE_COGNITION
   impl_->reusable.reset();
 #endif
@@ -2958,11 +3036,34 @@ std::vector<SearchResult> GrapheneDB::vector_search(const std::vector<float>& qu
   std::vector<SearchResult> scored;
   for (const auto& n : impl_->nodes) {
     if (!visible_node(n, snap)) continue;
-    double s = cosine(query, impl_->vector_of(n));
-    if (s >= -0.5) scored.push_back({n.id, s});
+    scored.push_back({n.id, cosine(query, impl_->vector_of(n))});
   }
   size_t kk = std::min(k, scored.size());
   std::partial_sort(scored.begin(), scored.begin() + kk, scored.end(), [](auto& a, auto& b) { return a.score > b.score; });
+  scored.resize(kk);
+  return scored;
+}
+
+std::vector<SearchResult> GrapheneDB::vector_search_filtered(
+    const std::vector<float>& query, size_t k,
+    const std::function<bool(const Node&)>& filter, uint64_t snap) const {
+  std::shared_lock lock(impl_->mu);
+  std::string reason;
+  if (!filter || !impl_->vector_valid(query, &reason) || k == 0) return {};
+  const uint64_t current = impl_->version - 1;
+  if (snap == kInfVersion) snap = current;
+  if (snap == current && impl_->vector_index) {
+    return impl_->vector_index->search_filtered(query, k, [&](uint32_t id) {
+      return id < impl_->nodes.size() && visible_node(impl_->nodes[id], snap) && filter(impl_->nodes[id]);
+    });
+  }
+  std::vector<SearchResult> scored;
+  for (const auto& n : impl_->nodes)
+    if (visible_node(n, snap) && filter(n)) scored.push_back({n.id, cosine(query, impl_->vector_of(n))});
+  const size_t kk = std::min(k, scored.size());
+  std::partial_sort(scored.begin(), scored.begin() + kk, scored.end(), [](auto& a, auto& b) {
+    return a.score == b.score ? a.node_id < b.node_id : a.score > b.score;
+  });
   scored.resize(kk);
   return scored;
 }
@@ -3112,6 +3213,13 @@ Status GrapheneDB::inspect(std::string* out) const {
   os << "data_bytes=" << data_bytes << "\n";
   os << "vector_index_requested=" << vector_index_kind_name(impl_->opt.vector_index_kind) << "\n";
   os << "vector_index=" << (impl_->vector_index ? impl_->vector_index->name() : "none") << "\n";
+  if (impl_->resolve_vector_index_kind() == VectorIndexKind::Faiss) {
+    os << "faiss_m=" << impl_->opt.faiss_m << "\n";
+    os << "faiss_ef_construction=" << impl_->opt.faiss_ef_construction << "\n";
+    os << "faiss_ef_search=" << impl_->opt.faiss_ef_search << "\n";
+    os << "faiss_exact_threshold=" << impl_->opt.faiss_exact_threshold << "\n";
+    os << "vector_index_cache=" << (impl_->vector_cache_restored ? "restored" : "none") << "\n";
+  }
 #ifdef GRAPHENEDB_HNSW_SWEEP
   if (auto* graph = dynamic_cast<FaissVectorIndex*>(impl_->vector_index.get())) {
     os << "faiss_buffered=" << graph->benchmark_buffered() << "\n";

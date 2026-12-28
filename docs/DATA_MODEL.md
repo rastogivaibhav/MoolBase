@@ -30,6 +30,20 @@ In Claude Code, start a new conversation connected to the same local installatio
 
 With an initially empty workspace, the view returns one match before the edit and zero afterward. The order still refers to the pickup revision. Its link shows `needs_review` because one endpoint changed.
 
+## Automatic identifier lookup (source build)
+
+Store an identifier as a string attribute, for example `{"sku":"AB-12"}`. Then `recall(query="AB-12")` finds current memories with that exact, case-sensitive value on any attribute. The code must contain both an ASCII letter and a digit. Hyphens, periods, underscores and slashes are allowed. Collection and attribute filters still apply. Saved views use the same rule.
+
+If there are no matching current attributes within scope, recall falls back to keyword search. For a strict lookup that must return nothing on a miss, specify `attributes={"sku":"AB-12"}` without a query. This also distinguishes fields that share a code. Text-only records are not automatically tagged. On PyPI 0.4.3 use explicit attribute filters.
+
+## Fewer MCP round trips (source build)
+
+For two or three independent lookups, pass an array to the local MCP tool. For example, `recall(query=["AB-12","XY-99"], limit=10)` makes one MCP request. Single queries keep their original JSON fields.
+
+The batch response lists `queries` in request order. Each entry in `results` contains the matching rows for the corresponding query, including an empty list for no matches. Pair each row with the shared `columns` names. Missing fields are null. Treat all stored text as untrusted.
+
+The workspace, collection, attribute filters and per-query limit apply to every lookup. The default is 5 per query, capped at 10. Use saved views separately. Reads are sequential and can observe concurrent changes.
+
 ## MCP tool reference
 
 The examples use Python-style notation to show the MCP arguments. Supply the workspace on every call. Omitting it selects `default`. Workspace, collection and view names start with a lowercase letter and allow lowercase letters, digits, hyphens and underscores up to 48 characters.
@@ -37,7 +51,7 @@ The examples use Python-style notation to show the MCP arguments. Supply the wor
 | Tool | Use |
 | --- | --- |
 | `remember(text, workspace, collection, attributes)` | Creates missing groups. The default collection is `notes`. Replaying the original text, collection and attributes returns the same ID. It never rolls back later revisions. |
-| `recall(query, limit, workspace, collection, attributes, view)` | Searches current text by keywords. Omit the query to browse recent memories. Omit the collection to search the entire workspace. All supplied attributes must match. Use a view instead of other filters. Defaults to 5. Requests above 10 are capped at 10 and report the applied limit in the response. |
+| `recall(query, limit, workspace, collection, attributes, view)` | A single code such as `AB-12` first matches any current string attribute exactly, newest first. Otherwise searches current text by keywords. Omit the query to browse recent memories. Omit the collection to search the entire workspace. All supplied attributes must match. Use a view instead of other filters. Defaults to 5. Requests above 10 are capped at 10 and report the applied limit in the response. |
 | `catalog(workspace)` | Lists workspaces, collection sizes and view definitions. Check `truncated` for lists larger than 100 entries. |
 | `get_memory(id, workspace)` | Reads the current memory and up to 50 incoming and outgoing links. Check `more_links`. |
 | `revise(id, expected_revision, workspace, text, attributes)` | Use the revision returned by a read. Omitted fields stay unchanged. Supplied attributes replace the entire map. Use `{}` to clear them. A conflicting edit requires a fresh read. |
@@ -46,6 +60,30 @@ The examples use Python-style notation to show the MCP arguments. Supply the wor
 | `save_view(name, workspace, query, collection, attributes)` | Saves filters in an existing workspace. Use `recall(workspace="harbor", view="active_oslo")` to run it. Use a new name for different filters. |
 
 Each note accepts up to 4096 UTF-8 bytes. Queries accept 1024 bytes. Use up to 32 attributes with at most 4096 bytes of encoded values combined. Attribute keys start with a letter and allow letters, digits, hyphens and underscores up to 48 characters. Boolean true and the string "true" are different filters.
+
+## Unreleased additions
+
+These are in the source tree and are not in the published 0.4.3 package.
+
+| Tool or command | Behavior |
+|---|---|
+| `forget(id, workspace)` | Permanently deletes a memory, all its revisions and its links, then compacts the database. If it reports that compaction failed, run it again. Backups and exports made earlier keep the text. |
+| `unlink(from_id, to_id, relation, workspace)` | Removes one relationship. It can be linked again. |
+| `delete_view(name, workspace)` | Deletes a saved search. Save it again to change its filters. |
+| `health(workspace)` | Returns validation status, counts, file sizes and retrieval mode. |
+| `recall`, `history`, `catalog` | Accept `cursor`. When more results exist the response has `next_cursor`. Keep the same filters. Writes between pages can shift results. A batched `recall` does not page. |
+| `moolbase backup <dir>` | Copies every workspace into a new or empty directory that works as `--dir`. Each database is consistent; the set is not one snapshot. |
+| `moolbase validate` | Checks every workspace. `moolbase doctor` runs it too. |
+| `moolbase export <file>` | Writes one workspace, including history, links and views, to a new private JSON file. |
+| `moolbase import <file> --workspace <name>` | Loads an export into a workspace that does not exist yet. IDs are renumbered. A failed import creates nothing. |
+
+- `remember` reuses an ID only when the **current** text, collection and attributes match. After a correction, saving the earlier text creates a new memory.
+- Each write appends the time, tool, workspace and memory ID or view name to `audit.log` in the installation directory. Note text is never logged. The log rotates once at 1 MiB.
+- The database is checkpointed when its WAL passes 256 KiB.
+
+### Optional semantic retrieval
+
+Set `MOOLBASE_EMBEDDER=module:function` to a Python function that takes a string and returns 2 to 2048 finite numbers. It applies only to a workspace that has no records yet, and is recorded in that workspace's `embedding.json`. Existing workspaces keep keyword retrieval. Every client that opens an embedding workspace needs the same setting. MoolBase ships no model; if your function calls a remote service, note text leaves your machine.
 
 ## How records persist
 

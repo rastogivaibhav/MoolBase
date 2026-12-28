@@ -194,6 +194,15 @@ struct DBOptions {
   // Application-held secret needed by GrapheneDB::issue_authority(). Never
   // accept this value from a network request. Empty means no authority can be issued.
   std::string authority_key;
+  // FAISS HNSW settings. Ignored by the other index kinds.
+  int faiss_m{32};
+  int faiss_ef_construction{128};
+  int faiss_ef_search{512};
+  // With fewer rows than this no graph is built and search is exact.
+  size_t faiss_exact_threshold{4096};
+  // Save built graphs to graphene.hnsw on close and reuse them on open. The
+  // file is a derived cache: deleting it only costs a rebuild.
+  bool persist_vector_index{true};
 };
 
 struct NodeInput {

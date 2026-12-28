@@ -60,7 +60,7 @@ You can start with just a note. MoolBase uses the `default` workspace and `notes
 | Tool | What it does |
 | --- | --- |
 | `remember` | Save a note and create its workspace and collection on first use. |
-| `recall` | Search current memories by keyword, collection and exact attributes, or run a saved view. |
+| `recall` | Search keywords, filter attributes or run a saved view. The source build checks codes like `AB-12` against exact string attributes first. |
 | `catalog` | List workspaces and inspect a workspace's collections, counts and saved views. |
 | `get_memory` | Read one memory by ID, including its current revision and links. |
 | `revise` | Append a correction using the current revision number. Keep the memory ID. |

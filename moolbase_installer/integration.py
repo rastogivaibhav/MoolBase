@@ -112,7 +112,7 @@ def setup(args):
             result = register(path, section, settings)
             if args.verify:
                 check_launch(path, section, settings)
-                result += " | MCP server started, all 8 local tools available"
+                result += " | MCP server started, all 12 local tools available"
             print(f"{name}: {result}")
             connected.append(name)
         except (OSError, SetupError) as exc:

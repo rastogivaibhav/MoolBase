@@ -80,6 +80,12 @@ def run(args):
     if args.command == "doctor":
         memory.recall("connectivity", 1)
         print(f"Memory search succeeded ({backend}).")
+        if backend == "local":
+            report = memory.validate()
+            if not report["valid"]:
+                raise SetupError("Validation failed. Restore from a backup or inspect the report: "
+                                 + json.dumps(report))
+            print(f"Validated {len(report['workspaces'])} workspace(s).")
         return
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
@@ -89,8 +95,13 @@ def run(args):
     ))
     reads, writes = [memory.recall], [memory.remember]
     if backend == "local":
-        reads.extend([memory.catalog, memory.get_memory, memory.history])
+        server.add_tool(memory.mcp_recall, name="recall", structured_output=False,
+                        annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+        reads = [memory.catalog, memory.get_memory, memory.history, memory.health]
         writes.extend([memory.revise, memory.link, memory.save_view])
+        for tool in (memory.forget, memory.unlink, memory.delete_view):
+            server.add_tool(tool, annotations=ToolAnnotations(
+                readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     for tool in reads:
         server.add_tool(tool, annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
     for tool in writes:
