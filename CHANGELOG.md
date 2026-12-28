@@ -7,6 +7,8 @@
 - New commands: `moolbase backup`, `validate`, `export` and `import`.
 - `remember` now compares against a memory's current revision. Saving text that
   was later corrected creates a new memory instead of reporting a replay.
+- Backup of a directory with no notes fails; import rejects repeated or dangling
+  memory IDs; the first writes of a store are serialized across processes.
 - The local store checkpoints its WAL past 256 KiB and records writes, without
   note text, in `audit.log`.
 - Optional semantic retrieval through `MOOLBASE_EMBEDDER`.

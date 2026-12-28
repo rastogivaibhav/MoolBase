@@ -4,6 +4,7 @@
 
 #ifdef GRAPHENEDB_HAS_FAISS
 
+#include <faiss/IndexFlat.h>
 #include <faiss/IndexFlatCodes.h>
 #include <faiss/IndexHNSW.h>
 #include <faiss/impl/io.h>
@@ -354,7 +355,9 @@ public:
         std::unique_ptr<faiss::Index> index(faiss::read_index(&reader));
         auto* map = dynamic_cast<faiss::IndexIDMap2*>(index.get());
         auto* hnsw = map ? dynamic_cast<faiss::IndexHNSW*>(map->index) : nullptr;
-        if (!hnsw || map->id_map.size() != slots || map->d != static_cast<int>(dim_)) return false;
+        if (!hnsw || map->id_map.size() != slots || map->d != static_cast<int>(dim_) ||
+            map->ntotal != static_cast<faiss::idx_t>(slots) || !well_formed(*hnsw, slots))
+          return false;
         hnsw->hnsw.efSearch = opt_.ef_search;
         auto graph = std::make_unique<Graph>();
         index.release();
@@ -600,6 +603,43 @@ private:
     }
     std::sort_heap(hits.begin(), hits.end(), better);
     return hits;
+  }
+
+  // Traversal trusts these arrays, so a cache with any index out of range is
+  // rejected. The checksum only catches accidental damage.
+  bool well_formed(const faiss::IndexHNSW& index, size_t slots) const {
+    const auto* flat = dynamic_cast<const faiss::IndexFlat*>(index.storage);
+    const auto total = static_cast<faiss::idx_t>(slots);
+    const int dim = static_cast<int>(dim_);
+    if (!slots || !flat || index.d != dim || flat->d != dim || index.ntotal != total ||
+        flat->ntotal != total || index.metric_type != faiss::METRIC_INNER_PRODUCT ||
+        flat->metric_type != faiss::METRIC_INNER_PRODUCT ||
+        flat->code_size != dim_ * sizeof(float) || flat->codes.size() != slots * flat->code_size)
+      return false;
+    const auto& graph = index.hnsw;
+    const faiss::IndexHNSWFlat expected(dim, opt_.m, faiss::METRIC_INNER_PRODUCT);
+    const auto& cumulative = graph.cum_nneighbor_per_level;
+    if (cumulative != expected.hnsw.cum_nneighbor_per_level || graph.levels.size() != slots ||
+        graph.offsets.size() != slots + 1 || graph.offsets[0] != 0)
+      return false;
+    for (size_t i = 0; i < slots; ++i) {
+      const int levels = graph.levels[i];
+      if (levels < 1 || levels >= static_cast<int>(cumulative.size()) || levels > graph.max_level + 1 ||
+          graph.offsets[i + 1] != graph.offsets[i] + static_cast<size_t>(cumulative[levels]))
+        return false;
+    }
+    if (graph.neighbors.size() != graph.offsets[slots] || graph.entry_point < 0 ||
+        static_cast<size_t>(graph.entry_point) >= slots ||
+        graph.levels[graph.entry_point] != graph.max_level + 1)
+      return false;
+    for (size_t i = 0; i < slots; ++i)
+      for (int level = 0; level < graph.levels[i]; ++level)
+        for (size_t j = graph.offsets[i] + cumulative[level]; j < graph.offsets[i] + cumulative[level + 1]; ++j) {
+          const auto next = graph.neighbors[j];
+          if (next >= 0 && (static_cast<size_t>(next) >= slots || graph.levels[next] <= level))
+            return false;
+        }
+    return true;
   }
 
   template <class T>

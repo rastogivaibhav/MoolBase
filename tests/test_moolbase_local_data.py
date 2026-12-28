@@ -1,4 +1,5 @@
 """Erasure, compaction, pagination, backup, export and retrieval. Run against an installed wheel."""
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import importlib
 import io
@@ -69,6 +70,15 @@ class Forget(Case):
         again = reopened.remember(SECRET)
         self.assertFalse(again["replayed"])
         self.assertGreater(again["id"], secret, "forgotten IDs are not reused")
+
+    def test_erases_checkpoint_files_left_by_an_interrupted_write(self):
+        secret = self.db.remember(SECRET)["id"]
+        notes = next(self.home.rglob("graphene.wal")).parent
+        (notes / "graphene.data.tmp").write_bytes(SECRET.encode().hex().encode())
+        self.db.recall()  # Opening the store sets the leftover file aside.
+        self.assertTrue(list((notes / "recovery").glob("graphene.data.tmp.orphan-*")))
+        self.db.forget(secret)
+        self.assertEqual(files_holding(self.home, SECRET), [])
 
     def test_retry_finishes_after_a_failed_compaction(self):
         secret = self.db.remember(SECRET)["id"]
@@ -202,6 +212,16 @@ class BackupAndValidate(Case):
         self.db.revise(a, 1, text="harbor note updated")
         self.db.remember("inland note", workspace="inland")
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
+    def test_backup_is_private_even_in_an_existing_open_directory(self):
+        self.fill()
+        target = self.root / "shared"
+        target.mkdir()
+        target.chmod(0o755)
+        self.db.backup(target)
+        for path in (target, *target.rglob("*")):
+            self.assertEqual(path.stat().st_mode & 0o077, 0, path)
+
     def test_backup_is_usable_as_a_directory(self):
         self.fill()
         target = self.root / "backup"
@@ -233,6 +253,36 @@ class BackupAndValidate(Case):
         code, out = self.cli("doctor", "--backend", "local", "--dir", str(self.home))
         self.assertEqual(code, 0, out)
         self.assertIn("Validated 2 workspace(s).", out)
+
+
+class ReviewRegressions(Case):
+    def test_backup_of_a_directory_without_notes_fails(self):
+        target = self.root / "backup"
+        with self.assertRaisesRegex(SetupError, "Nothing to back up"):
+            self.db.backup(target)
+        self.assertFalse(target.exists())
+
+    def test_import_rejects_repeated_and_dangling_ids(self):
+        a = self.db.remember("first")["id"]
+        self.db.link(self.db.remember("second")["id"], a, "supports")
+        good = self.db.export_data()
+        repeated = json.loads(json.dumps(good))
+        repeated["memories"][1]["id"] = repeated["memories"][0]["id"]
+        dangling = json.loads(json.dumps(good))
+        dangling["links"][0]["to_id"] = 999
+        mistyped = json.loads(json.dumps(good))
+        mistyped["memories"][0]["id"] = [1]
+        for document in (repeated, dangling, mistyped):
+            with self.assertRaisesRegex(SetupError, "export"):
+                self.db.import_data(document, "copy")
+            self.assertFalse((self.home / "workspaces" / "ws-copy").exists())
+        self.assertEqual(self.db.import_data(good, "copy")["memories"], 2)
+
+    def test_export_import_keeps_working_after_a_rejection(self):
+        self.db.remember("kept")
+        with self.assertRaises(SetupError):
+            self.db.import_data({"format": "moolbase-export-v1"}, "copy")
+        self.assertEqual(self.db.import_data(self.db.export_data(), "copy")["memories"], 1)
 
 
 class ExportImport(Case):
@@ -288,8 +338,10 @@ class ExportImport(Case):
         with self.assertRaisesRegex(SetupError, "does not exist yet"):
             self.db.import_data(good)
         broken = json.loads(json.dumps(good))
-        broken["links"][0]["from_id"] = 999
-        for document in (broken, {"format": "other"}, {"format": good["format"]}):
+        broken["links"][0]["relation"] = "bogus"  # Fails after the memories are staged.
+        dangling = json.loads(json.dumps(good))
+        dangling["links"][0]["from_id"] = 999
+        for document in (broken, dangling, {"format": "other"}, {"format": good["format"]}):
             with self.assertRaises(SetupError):
                 self.db.import_data(document, "bad")
         self.assertEqual(self.db.catalog()["workspaces"], ["default"])
@@ -372,6 +424,28 @@ class SemanticRetrieval(Case):
         self.assertEqual(self.db.health("sem")["memories"], 2)
         self.assertEqual(self.db.forget(car, "sem")["revisions_removed"], 1)
         self.assertEqual(len(self.db.recall(workspace="sem")["results"]), 1)
+
+    def test_failed_first_write_leaves_no_embedding_settings(self):
+        with self.enabled():
+            with mock.patch.object(LocalMemory, "_run", side_effect=SetupError("engine down")):
+                with self.assertRaisesRegex(SetupError, "engine down"):
+                    self.db.remember("my automobile is red")
+        self.assertFalse((self.home / "embedding.json").exists())
+        self.db.remember("my automobile is red")
+        self.assertEqual(self.db.health()["retrieval"], "keyword")
+
+    def test_settings_left_by_an_interrupted_first_write_are_discarded(self):
+        (self.home / "embedding.json").write_text('{"embedder": "gone:embed", "dimension": 8}')
+        self.db.remember("plain note")
+        self.assertEqual(self.db.health()["retrieval"], "keyword")
+
+    def test_concurrent_first_writes_agree_on_the_store(self):
+        with self.enabled():
+            with ThreadPoolExecutor(6) as pool:
+                made = list(pool.map(lambda i: self.db.remember(f"note {i}", workspace="race"), range(6)))
+            self.assertEqual(sorted(r["id"] for r in made), list(range(6)))
+            self.assertEqual(self.db.health("race")["retrieval"], "embedding")
+            self.assertTrue(self.db.health("race")["valid"])
 
     def test_existing_keyword_store_keeps_keyword_retrieval(self):
         self.db.remember("my automobile is red")

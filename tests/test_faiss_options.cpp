@@ -2,6 +2,10 @@
 // the derived graph cache and single ownership of stored vectors.
 #include "graphene/db.hpp"
 #include "graphene/faiss_index.hpp"
+#include <faiss/IndexHNSW.h>
+#include <faiss/IndexIDMap.h>
+#include <faiss/impl/io.h>
+#include <faiss/index_io.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -9,6 +13,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <iterator>
 #include <random>
 #include <stdexcept>
@@ -363,6 +369,72 @@ static void check_persistence() {
   CHECK(!fs::exists(cache));
 }
 
+static uint64_t checksum(const std::string& bytes) {
+  uint64_t hash = 1469598103934665603ULL;
+  for (unsigned char c : bytes) {
+    hash ^= c;
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+// Rewrite a one-graph cache with a damaged graph and a matching checksum.
+static std::string tamper(const std::string& cache, const std::function<void(faiss::IndexHNSW&)>& damage) {
+  uint64_t slots = 0, size = 0;
+  std::memcpy(&slots, cache.data() + 24, sizeof(slots));
+  const size_t at = 32 + slots * sizeof(uint64_t);
+  std::memcpy(&size, cache.data() + at, sizeof(size));
+  faiss::VectorIOReader reader;
+  reader.data.assign(cache.begin() + at + 8, cache.begin() + at + 8 + size);
+  std::unique_ptr<faiss::Index> index(faiss::read_index(&reader));
+  auto* map = dynamic_cast<faiss::IndexIDMap2*>(index.get());
+  CHECK(map);
+  damage(dynamic_cast<faiss::IndexHNSW&>(*map->index));
+  faiss::VectorIOWriter writer;
+  faiss::write_index(index.get(), &writer);
+  std::string out = cache.substr(0, at);
+  size = writer.data.size();
+  out.append(reinterpret_cast<const char*>(&size), sizeof(size));
+  out.append(reinterpret_cast<const char*>(writer.data.data()), writer.data.size());
+  const uint64_t sum = checksum(out);
+  out.append(reinterpret_cast<const char*>(&sum), sizeof(sum));
+  return out;
+}
+
+// A crafted cache with a valid checksum must not reach graph traversal.
+static void check_hostile_cache() {
+  constexpr size_t kDim = 16;
+  TempDir dir;
+  const auto cache = dir.path / "graphene.hnsw";
+  const auto opt = faiss_options(kDim);
+  std::vector<Vec> rows;
+  {
+    GrapheneDB db;
+    CHECK(bool(db.open(dir.path, opt)));
+    rows = fill(db, 200, kDim);
+    CHECK(db.vector_search(rows[3], 1).at(0).node_id == 3);
+  }
+  const std::string good = read_file(cache);
+  const std::vector<std::function<void(faiss::IndexHNSW&)>> damages = {
+      [](faiss::IndexHNSW& g) { g.hnsw.neighbors[0] = 1000000; },
+      [](faiss::IndexHNSW& g) { g.hnsw.entry_point = 5000; },
+      [](faiss::IndexHNSW& g) { g.hnsw.max_level = 40; },
+      [](faiss::IndexHNSW& g) { g.hnsw.levels[1] = 900; },
+      [](faiss::IndexHNSW& g) { g.hnsw.offsets[1] += 1000000; }};
+  for (const auto& damage : damages) {
+    { std::ofstream(cache, std::ios::binary | std::ios::trunc) << tamper(good, damage); }
+    GrapheneDB db;
+    CHECK(bool(db.open(dir.path, opt)));
+    CHECK(has(report(db), "vector_index_cache=none\n"));
+    CHECK(db.vector_search(rows[3], 1).at(0).node_id == 3);
+  }
+  // The same rewrite without damage is accepted.
+  { std::ofstream(cache, std::ios::binary | std::ios::trunc) << tamper(good, [](faiss::IndexHNSW&) {}); }
+  GrapheneDB db;
+  CHECK(bool(db.open(dir.path, opt)));
+  CHECK(has(report(db), "vector_index_cache=restored\n"));
+}
+
 // The index is the only holder of live vectors; callers still get exact values.
 static void check_vector_ownership() {
   constexpr size_t kDim = 16;
@@ -400,6 +472,7 @@ int main() {
     check_small_data();
     check_filtered();
     check_persistence();
+    check_hostile_cache();
     check_vector_ownership();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "%s\n", error.what());

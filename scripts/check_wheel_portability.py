@@ -41,6 +41,10 @@ def verify(root):
             old = db.history(0)["revisions"][1]
             assert old["content"] == NOTE and old["attributes"] == ATTRS
             assert db.get_memory(0, "other")["content"] == "Separate record"
+            # An unchanged note replays. Text that was revised away saves again.
+            assert db.remember("Order R43", collection="orders")["replayed"]
+            again = db.remember(NOTE, attributes=ATTRS)
+            assert again["id"] > 1 and not again["replayed"]
             assert db.remember(NOTE, attributes=ATTRS)["replayed"]
             new = db.remember("Destination note")
             assert new["id"] > 1 and not new["replayed"]

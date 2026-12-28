@@ -60,6 +60,8 @@ The default rose from 192 to 512 because 192 missed the 0.95 recall gate on 20,0
 
 `graphene.hnsw` is a derived cache, never a source of truth. On open, each saved graph slot is used only if the loaded row still has the same value, and other rows are indexed as new writes. A file that fails its checksum or was built with a different dimension, `faiss_m` or `faiss_ef_construction` is ignored. Retired vectors are zeroed when it is saved, and every checkpoint removes it until the next close. After a crash, or a delete without compaction, an older cache can still contain the deleted vector until then.
 
+The loaded graph is rejected unless every level, offset, neighbor and entry point is in range. FAISS still parses the file first, and the checksum is not a signature, so for a database directory from an untrusted source delete `graphene.hnsw` or set `persist_vector_index=false`.
+
 ## Current Limitation
 
 Flat and KD-tree indexes are still rebuilt on open from node records, and a FAISS database without a usable cache rebuilds its graph on first search while holding the index lock. Enterprise GA still needs recall and latency evidence on target hardware, and a decision on whether the FAISS path is sufficient as the release backend.

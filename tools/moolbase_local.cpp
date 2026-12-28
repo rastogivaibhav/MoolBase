@@ -10,6 +10,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -247,13 +248,27 @@ int unlink(GrapheneDB& db, const Fields& req, uint32_t from) {
   return 0;
 }
 
+// Opening a store sets aside interrupted checkpoint files. They hold record
+// text, so erasure has to remove them as well.
+bool scrub_quarantine() {
+  const auto quarantine = std::filesystem::path("notes") / "recovery";
+  std::error_code ec;
+  if (!std::filesystem::exists(quarantine, ec)) return !ec;
+  std::vector<std::filesystem::path> leftovers;
+  for (std::filesystem::directory_iterator it(quarantine, ec), end; !ec && it != end; it.increment(ec))
+    if (it->path().filename().string().rfind("graphene.data.tmp", 0) == 0) leftovers.push_back(it->path());
+  for (const auto& path : leftovers)
+    if (!ec) std::filesystem::remove(path, ec);
+  return !ec;
+}
+
 // Delete every revision, then checkpoint so the text leaves the WAL.
 int forget(GrapheneDB& db, uint32_t id) {
   auto root = db.get_node(id);
   if (!root && id < db.next_node_id()) {
     // Already deleted. A retry after a failed checkpoint must still erase the
     // leftover records, and succeeds so the caller knows they are gone.
-    if (!db.compact()) return 9;
+    if (!db.compact() || !scrub_quarantine()) return 9;
     emit({{"id", to_string(id)}, {"revisions_removed", "0"}});
     return 0;
   }
@@ -262,7 +277,7 @@ int forget(GrapheneDB& db, uint32_t id) {
   batch.delete_node_ids = versions(db, id);
   const auto count = batch.delete_node_ids.size();
   if (!db.put_batch(batch)) return 3;
-  if (!db.compact()) return 9;
+  if (!db.compact() || !scrub_quarantine()) return 9;
   emit({{"id", to_string(id)}, {"revisions_removed", to_string(count)}});
   return 0;
 }

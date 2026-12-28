@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 from datetime import datetime, timezone
 import hashlib
 import importlib
@@ -17,6 +18,11 @@ import time
 from typing import Literal
 
 from .cli import SetupError, _validate_home
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 Attributes = dict[str, str | int | float | bool]
 _NUMBERS = {"id", "revision", "version", "edge_id", "from_id", "to_id", "count",
@@ -96,6 +102,30 @@ def _row(line: bytes) -> dict:
     return result
 
 
+@contextlib.contextmanager
+def _initializing(directory):
+    """Serialize the first writes of a store across processes."""
+    path = directory / ".init.lock"
+    if path.is_symlink():
+        raise SetupError("Refusing a symlinked initialization lock.")
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            if os.name == "nt":
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+        except OSError:
+            raise SetupError("Another process is creating this workspace. Retry shortly.") from None
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    finally:
+        os.close(fd)
+
+
 class LocalMemory:
     def __init__(self, home):
         self.home = home
@@ -121,7 +151,25 @@ class LocalMemory:
 
     def _call(self, operation, workspace, fields, limit=1, *, embed=None):
         directory = self._directory(workspace, operation == "remember")
-        return self._run(operation, directory, {**fields, **self._vector(directory, embed)}, limit)
+
+        def run():
+            return self._run(operation, directory, {**fields, **self._vector(directory, embed)}, limit)
+
+        manifest = directory / "notes" / "MANIFEST"
+        if manifest.exists() or not directory.is_dir():
+            return run()
+        with _initializing(directory):
+            # Without a manifest there are no records, so settings left by a
+            # failed or interrupted first write do not bind the store.
+            settings = directory / "embedding.json"
+            if not manifest.exists() and not settings.is_symlink():
+                settings.unlink(missing_ok=True)
+            try:
+                return run()
+            except BaseException:
+                if not manifest.exists() and not settings.is_symlink():
+                    settings.unlink(missing_ok=True)
+                raise
 
     def _run(self, operation, directory, fields, limit=1):
         payload = "".join(f"{k}={v.encode().hex()}\n" for k, v in fields.items()).encode("ascii")
@@ -197,7 +245,9 @@ class LocalMemory:
             if spec != settings["embedder"]:
                 raise SetupError("This workspace needs MOOLBASE_EMBEDDER=" + settings["embedder"])
         if settings.pop("new", False) and directory.is_dir():
-            (directory / "embedding.json").write_text(json.dumps(settings), encoding="utf-8")
+            partial = directory / f".embedding.{os.getpid()}.tmp"
+            partial.write_text(json.dumps(settings), encoding="utf-8")
+            os.replace(partial, directory / "embedding.json")
         fields = {"dim": str(settings["dimension"])}
         if text is not None:
             vector = self._embed(function, text)
@@ -224,7 +274,7 @@ class LocalMemory:
 
     def remember(self, text: str, workspace: str = "default", collection: str = "notes",
                  attributes: Attributes | None = None) -> dict:
-        """Save a user-approved note. Creates workspace and collection on first use. Use lowercase names. Identical initial notes reuse their ID. Never store secrets."""
+        """Save a user-approved note. Creates workspace and collection on first use. Use lowercase names. A note identical to a memory's current text reuses its ID. Never store secrets."""
         fields = {"text": _text(text, 4096), "collection": _name(collection), **_attributes(attributes)}
         result = self._call("remember", workspace, fields, embed=text)[0]
         if not result["replayed"]:
@@ -411,12 +461,14 @@ class LocalMemory:
         destination = Path(destination).expanduser().absolute()
         if destination.is_symlink() or (destination.exists() and any(destination.iterdir())):
             raise SetupError("Choose a new or empty backup directory.")
+        names = [n for n in self._workspaces() if (self._directory(n) / "notes" / "MANIFEST").is_file()]
+        if not names:
+            raise SetupError("Nothing to back up. Check --dir.")
         destination.mkdir(mode=0o700, parents=True, exist_ok=True)
+        destination.chmod(0o700)  # An existing empty directory may be open to others.
         saved = []
-        for name in self._workspaces():
+        for name in names:
             source = self._directory(name)
-            if not (source / "notes").is_dir():
-                continue
             target = destination if name == "default" else destination / "workspaces" / ("ws-" + name)
             target.mkdir(mode=0o700, parents=True, exist_ok=True)
             settings = source / "embedding.json"
@@ -426,6 +478,8 @@ class LocalMemory:
                 fields["dim"] = str(self._embedding(source)["dimension"])
             self._run("backup", source, fields)
             saved.append(name)
+        for path in destination.rglob("*"):
+            path.chmod(0o700 if path.is_dir() else 0o600)
         return {"destination": str(destination), "workspaces": saved}
 
     def export_data(self, workspace: str = "default") -> dict:
@@ -453,6 +507,15 @@ class LocalMemory:
         _name(workspace)
         if not isinstance(document, dict) or document.get("format") != EXPORT_FORMAT:
             raise SetupError("Not a MoolBase export file.")
+        try:
+            numbers = [memory["id"] for memory in document["memories"]]
+            if any(type(n) is not int for n in numbers) or len(set(numbers)) != len(numbers):
+                raise SetupError("The export repeats or mistypes a memory ID.")
+            known = set(numbers)
+            if any(link[end] not in known for link in document["links"] for end in ("from_id", "to_id")):
+                raise SetupError("The export links a memory it does not contain.")
+        except (KeyError, TypeError):
+            raise SetupError("The export file is incomplete or malformed.") from None
         parent = self.home
         if workspace != "default":
             parent = self.home / "workspaces"
