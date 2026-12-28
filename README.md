@@ -15,7 +15,7 @@ moolbase setup --verify
 
 Already installed? Run `pip install --upgrade moolbase` first, then `moolbase setup --verify`. Keep the Python environment installed so your assistant can start MoolBase.
 
-[MoolBase 0.4.2 on PyPI](https://pypi.org/project/moolbase/0.4.2/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+[MoolBase 0.4.3 on PyPI](https://pypi.org/project/moolbase/0.4.3/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
 Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through the Model Context Protocol (MCP). These clients share local memory. To connect only Codex, use `moolbase setup --verify --client codex` as the second command.
 
@@ -32,10 +32,10 @@ Open a terminal in a folder you trust. Choose the command for your client. These
 **Codex** — Request approval for each MoolBase call, including reads.
 
 ```sh
-codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt
+codex --sandbox read-only -c mcp_servers.moolbase.default_tools_approval_mode=prompt
 ```
 
-Complete any Windows sandbox setup before entering a prompt. If the bundled executable reports an incomplete local package, use the standalone Codex CLI.
+This keeps shell access read-only without administrator setup. Approved MoolBase calls can still save notes. If the bundled executable reports an incomplete local package, use the standalone Codex CLI.
 
 **Claude Code** — Start in default permission mode.
 

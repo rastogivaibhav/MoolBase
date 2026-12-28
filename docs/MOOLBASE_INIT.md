@@ -7,7 +7,7 @@ Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Appl
     pip install moolbase
     moolbase setup --verify
 
-The [PyPI package](https://pypi.org/project/moolbase/0.4.2/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+The [PyPI package](https://pypi.org/project/moolbase/0.4.3/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
@@ -21,7 +21,7 @@ Restart the client and review its MCP trust prompts. Ask **Remember that my test
 
 ## Verify the connection
 
-If you have an earlier release, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). The optional HTTP adapter still exposes only `remember` and `recall`.
+If you have an earlier release, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). Version 0.4.3 caps local recall requests above 10 and reports the applied limit. The optional HTTP adapter still exposes only `remember` and `recall`.
 
 Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
 
@@ -38,10 +38,10 @@ Open a terminal in a folder you recognize. Start the client you want to test. Th
 **Codex**
 
 ```sh
-codex -c mcp_servers.moolbase.default_tools_approval_mode=prompt
+codex --sandbox read-only -c mcp_servers.moolbase.default_tools_approval_mode=prompt
 ```
 
-This asks Codex to prompt for MoolBase calls, including reads. Keep your usual sandbox settings. On Windows, if the desktop app's bundled executable reports an incomplete local package, start the standalone Codex CLI instead. Complete any Windows sandbox setup before entering your prompt.
+This asks Codex to prompt for MoolBase calls, including reads. The read-only shell sandbox avoids administrator setup. Approved MCP writes still save notes. On Windows, if the desktop app's bundled executable reports an incomplete local package, start the standalone Codex CLI instead.
 
 **Claude Code**
 

@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested 0.4.2 wheels to PyPI
+        description: Publish the tested 0.4.3 wheels to PyPI
         type: boolean
         required: false
         default: false
@@ -66,6 +66,25 @@ jobs:
           moolbase --help
           moolbase demo --help
           python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
+      - name: Check standalone Codex with read-only sandbox and manual approvals
+        working-directory: wheels
+        shell: bash
+        run: |
+          npm install --prefix ../codex-cli --no-audit --no-fund @openai/codex@0.180.0
+          python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          root = pathlib.Path.cwd().parent
+          env = dict(os.environ, CODEX_HOME=str(root / "codex-profile"))
+          subprocess.run(["moolbase", "setup", "--verify", "--client", "codex",
+                          "--dir", str(root / "test-memory")], env=env, check=True)
+          cli = root / "codex-cli/node_modules/@openai/codex/bin/codex.js"
+          data = subprocess.check_output(["node", str(cli), "--sandbox", "read-only", "-c",
+              "mcp_servers.moolbase.default_tools_approval_mode=prompt",
+              "mcp", "get", "--json", "moolbase"], env=env)
+          entry = json.loads(data)
+          assert entry["enabled"] and entry["transport"]["type"] == "stdio"
+          assert os.path.samefile(entry["transport"]["command"], sys.executable)
+          PY
       - name: Test recovery and create closed databases
         shell: bash
         run: |
@@ -115,11 +134,11 @@ jobs:
 
   publish:
     needs: [cli, exchange]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.2'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.3'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/moolbase/0.4.2/
+      url: https://pypi.org/project/moolbase/0.4.3/
     permissions:
       id-token: write
       contents: read
@@ -133,8 +152,8 @@ jobs:
         run: |
           set -eu
           test "$(find dist -type f | wc -l)" -eq 3
-          test -f dist/moolbase-0.4.2-py3-none-manylinux*_x86_64.whl
-          test -f dist/moolbase-0.4.2-py3-none-macosx_*_arm64.whl
-          test -f dist/moolbase-0.4.2-py3-none-win_amd64.whl
+          test -f dist/moolbase-0.4.3-py3-none-manylinux*_x86_64.whl
+          test -f dist/moolbase-0.4.3-py3-none-macosx_*_arm64.whl
+          test -f dist/moolbase-0.4.3-py3-none-win_amd64.whl
           sha256sum dist/*.whl
       - uses: pypa/gh-action-pypi-publish@release/v1
