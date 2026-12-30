@@ -118,6 +118,26 @@
   assert(reloaded_world.get(multiline_id)->statement == multiline.statement);
   assert(reloaded_world.audit().empty());
 
+  // A pre-0.6 Windows build opened the snapshot in text mode, so every newline
+  // it emitted reached disk as CRLF, including the ones inside a quoted field.
+  // Such a snapshot must still load and must reproduce the original statement;
+  // a stray carriage return in an event reason also breaks its checksum.
+  const fs::path legacy_world_path = directory / "model-world-crlf.snapshot";
+  {
+    std::ifstream saved(model_world_path, std::ios::binary);
+    std::ofstream legacy(legacy_world_path, std::ios::binary | std::ios::trunc);
+    char byte = 0;
+    while (saved.get(byte)) {
+      if (byte == '\n') legacy.put('\r');
+      legacy.put(byte);
+    }
+  }
+  ModelWorld legacy_world;
+  require(legacy_world.load(legacy_world_path), "load CRLF model world");
+  assert(legacy_world.get(multiline_id)->statement == multiline.statement);
+  assert(legacy_world.events().size() == runtime_world.events().size());
+  assert(legacy_world.event_log_hash() == runtime_world.event_log_hash());
+
   // RC4 / V3: a separately supported alternative is not, by itself,
   // material opposition. Enabling DWM research must not manufacture a
   // Challenge/Reopen event from ordinary competing support.

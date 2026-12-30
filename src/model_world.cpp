@@ -161,13 +161,24 @@ Status ModelWorld::load(const std::filesystem::path& path) {
   if (!input) return Status::error(ErrorCode::IoError, "cannot read model-world snapshot");
   std::string header;
   std::getline(input, header);
-  if (!header.empty() && header.back() == '\r') header.pop_back();
+  // A pre-0.6 Windows writer opened the snapshot in text mode and terminated
+  // every line with CRLF. Detect that once from the header: the whole file was
+  // written by one host in one mode, so the convention cannot change midway.
+  const bool carriage_returns = !header.empty() && header.back() == '\r';
+  if (carriage_returns) header.pop_back();
   if (header != "MWV1") return Status::error(ErrorCode::DataCorrupt, "unsupported model-world format");
+  // Strip the terminator only for such a file. An LF snapshot keeps a literal
+  // carriage return, which is content a quoted field is entitled to hold.
+  const auto read_line = [&carriage_returns, &input](std::string& out) {
+    if (!std::getline(input, out)) return false;
+    if (carriage_returns && !out.empty() && out.back() == '\r') out.pop_back();
+    return true;
+  };
   std::vector<ModelWorldNode> nodes;
   std::vector<ModelWorldEvent> events;
   uint64_t max_id = 0;
   std::string line;
-  while (std::getline(input, line)) {
+  while (read_line(line)) {
     // std::quoted preserves literal line breaks. Read the complete logical
     // record when a quoted field spans multiple physical lines.
     bool quoted = false, escaped = false;
@@ -181,12 +192,11 @@ Status ModelWorld::load(const std::filesystem::path& path) {
       }
       if (!quoted) break;
       std::string continuation;
-      if (!std::getline(input, continuation))
+      if (!read_line(continuation))
         return Status::error(ErrorCode::DataCorrupt, "unterminated model-world quoted field");
       line += '\n';
       line += continuation;
     }
-    if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.empty()) continue;
     std::istringstream row(line);
     std::string kind;
