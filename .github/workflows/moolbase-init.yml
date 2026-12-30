@@ -83,15 +83,16 @@ jobs:
           shutil.copyfile(root.parent / "moolbase_installer/cli.py", moolbase_installer.cli.__file__)
           env = dict(os.environ, PIP_NO_INDEX="1", PIP_FIND_LINKS=str(root),
                      PYTHONIOENCODING="cp1252")
-          result = subprocess.run(["moolbase", "update"], env=env, check=True,
+          result = subprocess.run(["moolbase", "update"], env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                   timeout=180)
           print(result.stdout)
+          result.check_returncode()
           assert "Upgrade check complete" in result.stdout
           assert subprocess.check_output(["moolbase", "version"], text=True).strip() == "0.4.4"
           subprocess.run([sys.executable, "-I", "-c",
-                          "from moolbase_installer.local import LocalMemory; import sys; "
-                          "db = LocalMemory(sys.argv[1]); "
+                          "from moolbase_installer.local import LocalMemory; import sys; from pathlib import Path; "
+                          "db = LocalMemory(Path(sys.argv[1])); "
                           "assert db.get_memory(int(sys.argv[2]))['content'] == 'upgrade persistence sentinel'; "
                           "assert db.validate()['valid']", str(store), str(saved["id"])], check=True)
           PY

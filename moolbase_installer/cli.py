@@ -349,7 +349,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.pre:
                 command.append("--pre")
             print(f"Checking for upgrades to MoolBase {installed} using {sys.executable}", flush=True)
-            if sys.platform == "win32" and Path(sys.argv[0]).suffix.lower() == ".exe":
+            launcher = Path(sys.argv[0])
+            if sys.platform == "win32" and (launcher.suffix.lower() == ".exe"
+                                           or launcher.with_suffix(".exe").is_file()):
                 # The Windows console launcher holds moolbase.exe open until
                 # this process exits. Wait for it before pip replaces the file.
                 worker = """
