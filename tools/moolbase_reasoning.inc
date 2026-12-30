@@ -61,6 +61,43 @@ string compact_text(const string& value, size_t limit = 320) {
   return value.substr(0, limit) + "...";
 }
 
+int reasoning_inspect(GrapheneDB& db) {
+  const auto path = std::filesystem::path(".") / "model-world.mwv";
+  if (std::filesystem::is_symlink(path) || std::filesystem::is_symlink(path.string() + ".tmp")) return 3;
+  graphene::ModelWorld world;
+  if (std::filesystem::exists(path) &&
+      (std::filesystem::file_size(path) > 32 * 1024 * 1024 || !world.load(path))) return 3;
+  emit({{"nodes", to_string(db.node_count())}, {"edges", to_string(db.edge_count())},
+        {"snapshot", to_string(db.snapshot())}, {"world_events", to_string(world.events().size())}});
+  return 0;
+}
+
+int reasoning_list(GrapheneDB& db, const Fields& req, int limit) {
+  if (limit > 10) return 1;
+  uint64_t cursor = std::stoull(req.at("cursor"));
+  const uint64_t end = db.next_node_id();
+  if (cursor > end) return 1;
+  const auto stop = std::min(end, cursor + 1000);
+  std::vector<Fields> rows;
+  while (cursor < stop && rows.size() < static_cast<size_t>(limit)) {
+    auto node = db.get_node(static_cast<uint32_t>(cursor++));
+    if (!node) continue;
+    Fields row{{"id", to_string(node->id)}, {"kind", field(node->metadata, "kind")},
+               {"claim_id", field(node->metadata, "claim_id")}, {"source_id", field(node->metadata, "source_id")},
+               {"family_id", field(node->metadata, "evidence_family_id")}, {"excerpt", compact_text(node->content, 2048)},
+               {"incident", to_string(node->incident)}, {"signature", to_string(node->signature)}};
+    if (node->lattice) {
+      row["q"] = to_string(node->lattice->q);
+      row["r"] = to_string(node->lattice->r);
+      row["layer"] = to_string(node->lattice->layer);
+    }
+    rows.push_back(std::move(row));
+  }
+  emit({{"next_cursor", to_string(cursor)}, {"more", cursor < end ? "1" : "0"}});
+  for (const auto& row : rows) emit(row);
+  return 0;
+}
+
 int reason_graph(GrapheneDB& db, const Fields& req, int limit) {
   if (supplied.empty() || limit > 8) return 1;
   const auto path = std::filesystem::path(".") / "model-world.mwv";

@@ -552,6 +552,8 @@ int search(GrapheneDB& db, Fields req, int limit) {
 #include "moolbase_reasoning.inc"
 
 int execute(GrapheneDB& db, const string& op, Fields req, int limit) {
+  if (op == "reasoning_inspect") return reasoning_inspect(db);
+  if (op == "reasoning_list") return reasoning_list(db, req, limit);
   if (op == "reason_graph") return reason_graph(db, req, limit);
   if (op == "ingest_claim") return ingest_claim(db, req);
   if (op == "reasoning_init") {
@@ -671,7 +673,8 @@ int main(int argc, char** argv) try {
   options.dimension = dimension;
   options.wal_rotate_bytes = wal_rotate_bytes;
   const string operation = argv[1];
-  if (operation == "reason_graph" || operation == "ingest_claim" || operation == "reasoning_init") {
+  if (operation == "reason_graph" || operation == "ingest_claim" || operation == "reasoning_init" ||
+      operation == "reasoning_inspect" || operation == "reasoning_list") {
     options.tuning.enable_lattice_retrieval = true;
     options.create_if_missing = operation == "reasoning_init";
   }

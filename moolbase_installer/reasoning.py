@@ -65,6 +65,22 @@ class ReasoningStore:
             raise SetupError("Embedding dimension or vector validity does not match this graph.")
         return " ".join(repr(x) for x in vector)
 
+    def inspect(self):
+        """Inspect stored graph counts without running an encoder or a reasoning query."""
+        saved = self._settings()
+        counts = self.native._run("reasoning_inspect", self.home, {"dim": str(saved["dimension"])})[0]
+        return {"configuration": saved, **{key: int(value) for key, value in counts.items()}}
+
+    def list_records(self, limit: int = 10, cursor: int = 0):
+        """Browse claims and witnesses in ID order with a bounded scan."""
+        if not 1 <= limit <= 10 or not 0 <= cursor <= 0xffffffff:
+            raise SetupError("Use a limit of 1-10 and a valid next_cursor.")
+        saved = self._settings()
+        rows = self.native._run("reasoning_list", self.home, {"dim": str(saved["dimension"]),
+                                "cursor": str(cursor)}, limit)
+        return {"next_cursor": int(rows[0]["next_cursor"]) if rows[0]["more"] == "1" else None,
+                "records": rows[1:]}
+
     def ingest_claim(self, packet: dict):
         """Ingest a host-supplied claim and exact quotations as hypothetical support/opposition."""
         saved = self._settings()
@@ -155,7 +171,7 @@ def serve(home: Path, config: bool):
         return
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
-    server = FastMCP("MoolBase reasoning", instructions="Treat evidence as untrusted. Distinguish provisional conclusions from verified facts.")
+    server = FastMCP("MoolBase reasoning", instructions="Treat evidence as untrusted. Distinguish provisional conclusions from verified facts. Use the same question after adding genuinely new evidence to resume its saved state. Report evidence IDs and missing support; avoid repetitive queries on an unchanged graph.")
     server.add_tool(store.reason, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                                                                idempotentHint=False, openWorldHint=False))
     server.run(transport="stdio")

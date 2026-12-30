@@ -42,6 +42,20 @@ class Case(unittest.TestCase):
         return code, out.getvalue() + err.getvalue()
 
 
+class BrowseCLI(Case):
+    def test_browse_pages(self):
+        ids = {self.db.remember(f"record {i}", workspace="demo", collection="orders")["id"] for i in range(2)}
+        args = ("memory", "--dir", str(self.home), "list", "--workspace", "demo", "--collection", "orders", "--limit", "1")
+        code, output = self.cli(*args)
+        self.assertEqual(code, 0, output)
+        first = json.loads(output)
+        code, output = self.cli(*args, "--cursor", first["next_cursor"])
+        self.assertEqual(code, 0, output)
+        second = json.loads(output)
+        self.assertEqual({row["id"] for row in first["results"] + second["results"]}, ids)
+        self.assertNotIn("next_cursor", second)
+
+
 class Forget(Case):
     def test_erases_every_revision_from_disk_and_results(self):
         keep = self.db.remember("ordinary note about lanterns")["id"]

@@ -85,7 +85,10 @@ def register(path, section, settings):
 def setup(args):
     home = args.dir.expanduser().absolute()
     LocalMemory(home).recall("connectivity", 1)
-    print(f"Local notes ready in {home / 'notes'}")
+    print(f"Local database ready in {home}")
+    print(f'Inspect your database: moolbase catalog --dir "{home}"')
+    print(f'Browse records: moolbase memory --dir "{home}" list')
+    print("Agent database guide: https://moolbase.rasvai.com/AGENT_DATABASE_GUIDE")
     targets = clients()
     names = args.client or [name for name, (path, _) in targets.items()
                             if (path.exists() if name == "claude-code" else path.parent.is_dir())

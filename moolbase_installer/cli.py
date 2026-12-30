@@ -275,6 +275,12 @@ def main(argv: list[str] | None = None) -> int:
     recall.add_argument("--limit", type=int, default=5)
     recall.add_argument("--workspace", default="default")
     recall.add_argument("--collection")
+    recall.add_argument("--cursor")
+    browse = memory_sub.add_parser("list", help="Browse stored records without a search query")
+    browse.add_argument("--limit", type=int, default=10)
+    browse.add_argument("--workspace", default="default")
+    browse.add_argument("--collection")
+    browse.add_argument("--cursor")
     get = memory_sub.add_parser("get", help="Read one note")
     get.add_argument("id", type=int)
     get.add_argument("--workspace", default="default")
@@ -282,12 +288,18 @@ def main(argv: list[str] | None = None) -> int:
     hist.add_argument("id", type=int)
     hist.add_argument("--limit", type=int, default=10)
     hist.add_argument("--workspace", default="default")
+    hist.add_argument("--cursor")
     catalog = sub.add_parser("catalog", help="List workspaces, collections and saved views")
     catalog.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
     catalog.add_argument("--workspace", default="default")
+    catalog.add_argument("--cursor")
     reasoning = sub.add_parser("reasoning", help="Configure and ingest into an independent native reasoning graph")
     reasoning.add_argument("--dir", type=Path, default=DEFAULT_HOME / "reasoning")
     reasoning_sub = reasoning.add_subparsers(dest="reasoning_command", required=True)
+    reasoning_sub.add_parser("inspect", help="Show reasoning graph counts and encoder identity")
+    reasoning_list = reasoning_sub.add_parser("list", help="Browse reasoning graph claims and witnesses")
+    reasoning_list.add_argument("--limit", type=int, default=10)
+    reasoning_list.add_argument("--cursor", type=int, default=0)
     configure = reasoning_sub.add_parser("configure", help="Bind a graph to the exact configured encoder")
     configure.add_argument("--adopt-existing", action="store_true", help="Assert the existing graph uses this exact encoder")
     ingest = reasoning_sub.add_parser("ingest", help="Ingest a claim with exact source quotations")
@@ -427,21 +439,27 @@ sys.exit(result)
             if args.memory_command == "remember":
                 result = db.remember(args.text, args.workspace, args.collection)
             elif args.memory_command == "recall":
-                result = db.recall(args.query, args.limit, args.workspace, args.collection)
+                result = db.recall(args.query, args.limit, args.workspace, args.collection, cursor=args.cursor)
+            elif args.memory_command == "list":
+                result = db.recall("", args.limit, args.workspace, args.collection, cursor=args.cursor, evidence=False)
             elif args.memory_command == "get":
                 result = db.get_memory(args.id, args.workspace)
             else:
-                result = db.history(args.id, args.workspace, args.limit)
+                result = db.history(args.id, args.workspace, args.limit, args.cursor)
             print(json.dumps(result, ensure_ascii=False, indent=2))
         elif args.command == "catalog":
             from .local import LocalMemory
             home = (args.dir or DEFAULT_HOME / "local").expanduser().absolute()
-            print(json.dumps(LocalMemory(home).catalog(args.workspace), ensure_ascii=False, indent=2))
+            print(json.dumps(LocalMemory(home).catalog(args.workspace, args.cursor), ensure_ascii=False, indent=2))
         elif args.command == "reasoning":
             from .reasoning import ReasoningStore
             store = ReasoningStore(args.dir)
             if args.reasoning_command == "configure":
                 result = store.configure(args.adopt_existing)
+            elif args.reasoning_command == "inspect":
+                result = store.inspect()
+            elif args.reasoning_command == "list":
+                result = store.list_records(args.limit, args.cursor)
             elif args.reasoning_command == "ingest":
                 try:
                     packet = json.loads(args.file.read_text(encoding="utf-8"))

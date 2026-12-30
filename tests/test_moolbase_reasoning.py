@@ -35,6 +35,17 @@ class ReasoningWorkspaceTests(unittest.TestCase):
             first = store.ingest_claim(packet)
             self.assertEqual(int(first["nodes_inserted"]), 2)
             self.assertEqual(int(store.ingest_claim(packet)["nodes_inserted"]), 0)
+            with patch.dict(os.environ, {"MOOLBASE_EMBEDDING_ID": "wrong-revision"}):
+                counts = store.inspect()
+                self.assertEqual(counts["nodes"], 2)
+                self.assertEqual(counts["edges"], 1)
+                self.assertEqual(counts["world_events"], 0)
+                first_page = store.list_records(1)
+                second_page = store.list_records(1, first_page["next_cursor"])
+                records = first_page["records"] + second_page["records"]
+                self.assertEqual({record["kind"] for record in records}, {"claim", "claim_witness"})
+                self.assertIsNone(second_page["next_cursor"])
+                self.assertEqual(store.inspect(), counts)
             result = store.reason(claim)
             self.assertTrue(result["fiber_bundle"])
             self.assertNotEqual(result["status"], "resolved")

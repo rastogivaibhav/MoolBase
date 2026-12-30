@@ -39,6 +39,21 @@ revisions, relationships and views. Protect that file as private data.
 The 0.4.5 CLI returns a bounded page of records. Use MCP `recall` and its
 `next_cursor` for subsequent pages, or export the workspace for a full inventory.
 
+### Upcoming CLI improvements (development branch)
+
+The next release candidate adds direct record browsing and pagination:
+
+```sh
+moolbase memory list --workspace demo --collection orders --limit 10
+moolbase reasoning inspect
+moolbase reasoning list --limit 10
+```
+
+Pass the returned `next_cursor` to `--cursor` to continue browsing. The
+reasoning commands inspect the configured native graph and its stored claims,
+witness lineage and lattice coordinates without executing an embedding model
+or adding DWM events. They require an existing reasoning graph.
+
 ## Database concepts
 
 | Relational concept | MoolBase |
