@@ -33,9 +33,10 @@ def clients():
 
 def server_settings(home, backend):
     # Avoid importing packages from a client project's working directory.
+    flags = ["--reasoning"] if backend == "reasoning" else ["--backend", backend]
     return {"command": sys.executable, "args": [
         "-P" if sys.version_info >= (3, 11) else "-I", "-m", "moolbase_installer",
-        "mcp", "--backend", backend, "--dir", str(home)]}
+        "mcp", *flags, "--dir", str(home)]}
 
 
 def unique_object(pairs):

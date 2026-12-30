@@ -6,9 +6,12 @@ on:
       - 'moolbase_installer/**'
       - 'tests/test_moolbase_*.py'
       - tools/moolbase_local.cpp
+      - tools/moolbase_reasoning.inc
+      - src/model_world.cpp
       - src/db.cpp
       - scripts/check_wheel_portability.py
       - tests/test_reopen_contracts.cpp
+      - 'tests/test_hypokosh_runtime*'
       - CMakeLists.txt
       - docs/MOOLBASE_INIT.md
       - .github/workflows/moolbase-init.yml
@@ -19,14 +22,17 @@ on:
       - 'moolbase_installer/**'
       - 'tests/test_moolbase_*.py'
       - tools/moolbase_local.cpp
+      - tools/moolbase_reasoning.inc
+      - src/model_world.cpp
       - src/db.cpp
       - scripts/check_wheel_portability.py
       - tests/test_reopen_contracts.cpp
+      - 'tests/test_hypokosh_runtime*'
       - CMakeLists.txt
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested 0.4.4 wheels to PyPI
+        description: Publish the tested 0.4.5 wheels to PyPI
         type: boolean
         required: false
         default: false
@@ -66,21 +72,18 @@ jobs:
           moolbase --help
           moolbase demo --help
           python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
-      - name: Verify in-place upgrade from 0.4.3
+      - name: Verify in-place upgrade from 0.4.4
         working-directory: wheels
         shell: bash
         run: |
-          python -m pip install moolbase==0.4.3
+          python -m pip install moolbase==0.4.4
           python - <<'PY'
-          import os, pathlib, shutil, subprocess, sys
+          import os, pathlib, subprocess, sys
           from moolbase_installer.local import LocalMemory
-          import moolbase_installer.cli
           root = pathlib.Path.cwd()
           store = root / "upgrade-memory"
           saved = LocalMemory(store).remember("upgrade persistence sentinel")
-          # Bootstrap the updater in the legacy installation, which has no update command.
-          # pip replaces this file and the native engine with the actual candidate wheel.
-          shutil.copyfile(root.parent / "moolbase_installer/cli.py", moolbase_installer.cli.__file__)
+          # Exercise the actual published 0.4.4 updater against the candidate wheel.
           env = dict(os.environ, PIP_NO_INDEX="1", PIP_FIND_LINKS=str(root),
                      PYTHONIOENCODING="cp1252")
           result = subprocess.run(["moolbase", "update"], env=env,
@@ -89,7 +92,7 @@ jobs:
           print(result.stdout)
           result.check_returncode()
           assert "Upgrade check complete" in result.stdout
-          assert subprocess.check_output(["moolbase", "version"], text=True).strip() == "0.4.4"
+          assert subprocess.check_output(["moolbase", "version"], text=True).strip() == "0.4.5"
           subprocess.run([sys.executable, "-I", "-c",
                           "from moolbase_installer.local import LocalMemory; import sys; from pathlib import Path; "
                           "db = LocalMemory(Path(sys.argv[1])); "
@@ -119,8 +122,8 @@ jobs:
         shell: bash
         run: |
           cmake -S . -B native -DCMAKE_BUILD_TYPE=Release -DGRAPHENEDB_BUILD_TESTS=ON -DGRAPHENEDB_BUILD_SERVER=OFF -DGRAPHENEDB_BUILD_BENCH=OFF
-          cmake --build native --config Release --target graphenedb_reopen_contract_tests graphenedb_rc5_fault_injection_tests
-          ctest --test-dir native -C Release --output-on-failure -R 'reopen_contract|rc5_fault_injection'
+          cmake --build native --config Release --target graphenedb_reopen_contract_tests graphenedb_rc5_fault_injection_tests graphenedb_hypokosh_runtime_tests
+          ctest --test-dir native -C Release --output-on-failure -R 'reopen_contract|rc5_fault_injection|hypokosh_runtime_tests'
           python -I scripts/check_wheel_portability.py create fixture
       - uses: actions/upload-artifact@v4
         with:
@@ -164,11 +167,11 @@ jobs:
 
   publish:
     needs: [cli, exchange]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.4'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/release/moolbase-pypi-0.4.5'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/moolbase/0.4.4/
+      url: https://pypi.org/project/moolbase/0.4.5/
     permissions:
       id-token: write
       contents: read
@@ -182,8 +185,8 @@ jobs:
         run: |
           set -eu
           test "$(find dist -type f | wc -l)" -eq 3
-          test -f dist/moolbase-0.4.4-py3-none-manylinux*_x86_64.whl
-          test -f dist/moolbase-0.4.4-py3-none-macosx_*_arm64.whl
-          test -f dist/moolbase-0.4.4-py3-none-win_amd64.whl
+          test -f dist/moolbase-0.4.5-py3-none-manylinux*_x86_64.whl
+          test -f dist/moolbase-0.4.5-py3-none-macosx_*_arm64.whl
+          test -f dist/moolbase-0.4.5-py3-none-win_amd64.whl
           sha256sum dist/*.whl
       - uses: pypa/gh-action-pypi-publish@release/v1

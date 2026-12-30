@@ -1,12 +1,33 @@
 """Exchange closed local databases between release runners. Use the installed wheel."""
 from pathlib import Path
+import hashlib
+import json
+import os
 import shutil
 import sys
 
 from moolbase_installer.local import LocalMemory
+from moolbase_installer.reasoning import ReasoningStore
 
 NOTE = "Iris pickup\r\nSecond line\n\u2603"
 ATTRS = {"active": True, "region": "Oslo", "count": 7}
+CLAIM = "Service connection failed."
+
+
+def fixture_embedding(text):
+    return [float(x + 1) for x in hashlib.sha256(text.encode()).digest()[:8]]
+
+
+def reasoning_store(home):
+    os.environ["MOOLBASE_EMBEDDER"] = "__main__:fixture_embedding"
+    os.environ["MOOLBASE_EMBEDDING_ID"] = "portability-fixture-v1"
+    return ReasoningStore(home)
+
+
+def claim_packet(source, quote):
+    return {"claim_id": "service-failure", "claim": CLAIM, "evidence": [
+        {"source_id": source, "family_id": source, "source_text": quote, "quote": quote}
+    ]}
 
 
 def create(root):
@@ -25,6 +46,16 @@ def create(root):
         data = manifest.read_bytes()
         assert data.startswith(b"graphenedb_manifest_v1\n") and b"\r" not in data
         manifest.write_bytes(data.replace(b"\n", b"\r\n"))
+    reasoning = reasoning_store(root / "reasoning")
+    reasoning.configure()
+    reasoning.ingest_claim(claim_packet("source-a", CLAIM))
+    receipt = reasoning.reason(CLAIM)
+    (root / "reasoning-receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+    # Exercise legacy Windows ModelWorld record endings as well as canonical LF.
+    ledger = root / "reasoning/model-world.mwv"
+    raw = ledger.read_bytes()
+    assert raw.startswith(b"MWV1\n") and b"\r" not in raw
+    ledger.write_bytes(raw.replace(b"\n", b"\r\n"))
 
 
 def verify(root):
@@ -51,6 +82,18 @@ def verify(root):
             assert db.get_memory(new["id"])["content"] == "Destination note"
             assert b"\r" not in (home / "notes/MANIFEST").read_bytes()
             print("PASS", source.name, variant, "on", sys.platform)
+        reasoning = reasoning_store(source / "reasoning")
+        prior = json.loads((source / "reasoning-receipt.json").read_text(encoding="utf-8"))
+        repeat = reasoning.reason(CLAIM)
+        assert repeat["resumed"] and not repeat["prior_applied"]
+        assert repeat["world_events_before"] == prior["world_events_after"]
+        assert repeat["snapshot"] == prior["snapshot"]
+        reasoning.ingest_claim(claim_packet("source-b", "The connection failed again."))
+        after = reasoning.reason(CLAIM)
+        assert after["prior_applied"] and after["snapshot"] > repeat["snapshot"]
+        assert after["status"] != "resolved"
+        assert b"\r" not in (source / "reasoning/model-world.mwv").read_bytes()
+        print("PASS", source.name, "reasoning ledger exchange on", sys.platform)
 
 
 if __name__ == "__main__":

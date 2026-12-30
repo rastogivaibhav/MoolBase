@@ -13,6 +13,12 @@ Starting with the 0.4.1 Python package, the embedded writer uses LF on every OS 
 
 The manifest stays at version 1. No migration or manual conversion is required. The next successful manifest write emits canonical LF. Transfer an entire closed database directory as binary files. Never apply newline conversion to arbitrary database bytes.
 
+The separate native reasoning workspace's ModelWorld ledger uses the existing
+MWV1 format. Starting with Python package 0.4.5, the writer emits LF on all
+platforms and the reader accepts LF and historical CRLF record endings. The
+reader also accepts quoted multiline fields emitted by the existing writer.
+The format version and event checksums remain unchanged.
+
 Current format versions:
 
 | Component | Version | Meaning |

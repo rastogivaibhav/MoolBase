@@ -129,7 +129,8 @@ Status ModelWorld::save(const std::filesystem::path& path) const {
   if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), ec);
   if (ec) return Status::error(ErrorCode::IoError, "cannot create model-world directory: " + ec.message());
   const std::filesystem::path temporary = path.string() + ".tmp";
-  std::ofstream output(temporary, std::ios::trunc);
+  // Keep MWV1 portable across Windows and POSIX hosts.
+  std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
   if (!output) return Status::error(ErrorCode::IoError, "cannot write model-world snapshot");
   output << "MWV1\n";
   for (const auto& node : nodes_) {
@@ -156,16 +157,36 @@ Status ModelWorld::save(const std::filesystem::path& path) const {
 }
 
 Status ModelWorld::load(const std::filesystem::path& path) {
-  std::ifstream input(path);
+  std::ifstream input(path, std::ios::binary);
   if (!input) return Status::error(ErrorCode::IoError, "cannot read model-world snapshot");
   std::string header;
   std::getline(input, header);
+  if (!header.empty() && header.back() == '\r') header.pop_back();
   if (header != "MWV1") return Status::error(ErrorCode::DataCorrupt, "unsupported model-world format");
   std::vector<ModelWorldNode> nodes;
   std::vector<ModelWorldEvent> events;
   uint64_t max_id = 0;
   std::string line;
   while (std::getline(input, line)) {
+    // std::quoted preserves literal line breaks. Read the complete logical
+    // record when a quoted field spans multiple physical lines.
+    bool quoted = false, escaped = false;
+    size_t position = 0;
+    for (;;) {
+      for (; position < line.size(); ++position) {
+        const char c = line[position];
+        if (escaped) { escaped = false; continue; }
+        if (quoted && c == '\\') { escaped = true; continue; }
+        if (c == '"') quoted = !quoted;
+      }
+      if (!quoted) break;
+      std::string continuation;
+      if (!std::getline(input, continuation))
+        return Status::error(ErrorCode::DataCorrupt, "unterminated model-world quoted field");
+      line += '\n';
+      line += continuation;
+    }
+    if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.empty()) continue;
     std::istringstream row(line);
     std::string kind;

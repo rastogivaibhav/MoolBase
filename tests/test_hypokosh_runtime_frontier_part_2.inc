@@ -104,6 +104,10 @@
 
   assert(!runtime_world.nodes().empty());
   assert(runtime_world.audit().empty());
+  ModelWorldNode multiline;
+  multiline.type = ModelWorldNodeType::Hypothesis;
+  multiline.statement = "first line\nsecond \"quoted\" line\r\nthird line";
+  const auto multiline_id = runtime_world.add(multiline, "reason\ncontinued");
   const fs::path model_world_path = directory / "model-world.snapshot";
   require(runtime_world.save(model_world_path), "save model world");
   ModelWorld reloaded_world;
@@ -111,6 +115,7 @@
   assert(reloaded_world.nodes().size() == runtime_world.nodes().size());
   assert(reloaded_world.events().size() == runtime_world.events().size());
   assert(reloaded_world.event_log_hash() == runtime_world.event_log_hash());
+  assert(reloaded_world.get(multiline_id)->statement == multiline.statement);
   assert(reloaded_world.audit().empty());
 
   // RC4 / V3: a separately supported alternative is not, by itself,

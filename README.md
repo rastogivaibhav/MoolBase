@@ -20,7 +20,7 @@ first, then run `moolbase setup --verify` after the update.
 
 For versions before 0.4.4, run `python -m pip install --upgrade moolbase` in the Python environment that owns the CLI. Close connected clients before upgrading. On Windows, wait for the updater's completion message before running setup again.
 
-[MoolBase 0.4.4 on PyPI](https://pypi.org/project/moolbase/0.4.4/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+[MoolBase on PyPI](https://pypi.org/project/moolbase/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
 Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through the Model Context Protocol (MCP). These clients share local memory. To connect only Codex, use `moolbase setup --verify --client codex` as the second command.
 
@@ -119,6 +119,10 @@ See the [data model and tool arguments](docs/DATA_MODEL.md) and [setup troublesh
 Use `moolbase --help` and each subcommand's `--help` for arguments. For example, `moolbase memory --dir my-db remember "Blue Lantern" --workspace harbor --collection projects`.
 
 ### Optional HTTP MCP tools
+
+Starting with 0.4.5, the optional [embedded reasoning workspace](docs/REASONING_WORKSPACE.md)
+provides an encoder-bound claim graph, persistent ModelWorld and a compact
+native reasoning MCP tool.
 
 With a configured, running audit.4 pilot server, `moolbase mcp --backend http --config` prints the HTTP-backed MCP configuration. Its ten tools are `remember`, `recall`, `search_lattice`, `retrieve_bundle`, `retrieve_temporal`, `retrieve_explain`, `reason_dialectic`, `reason_hypokosh`, `inspect` and `validate_server`. Reasoning outputs are evidence-qualified hypotheses. The HTTP backend has its own database; local setup uses embedded memory.
 

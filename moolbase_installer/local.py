@@ -284,7 +284,10 @@ class LocalMemory:
                                         cwd=directory, input=payload, capture_output=True, timeout=120)
             except OSError as exc:
                 if getattr(exc, "winerror", None) == 4551:
-                    raise SetupError("Windows Application Control blocked the native engine. Use an approved wheel.") from None
+                    digest = hashlib.sha256(self.binary.read_bytes()).hexdigest()
+                    raise SetupError("Windows Application Control blocked the native engine. "
+                                     "Ask the policy administrator to approve this executable "
+                                     f"SHA-256: {digest}. Use the published wheel.") from None
                 raise
             except subprocess.TimeoutExpired:
                 raise SetupError("Operation timed out. Retry with the same arguments.") from None

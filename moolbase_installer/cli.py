@@ -26,7 +26,7 @@ class SetupError(Exception):
 def _archive_db(path: Path) -> sqlite3.Connection:
     if not path.is_file():
         raise SetupError(f"Canonical archive not found: {path}")
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
 
 def _run_archive(options: argparse.Namespace) -> None:
@@ -236,6 +236,12 @@ def _run_status(options: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Redirected Windows streams otherwise default to the legacy code page.
+    # Keep CLI JSON and archive text consistently readable as UTF-8.
+    if sys.platform == "win32":
+        for stream in (sys.stdout, sys.stderr):
+            if not stream.isatty() and hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="moolbase", description="Local agent memory. Start with moolbase setup.")
     sub = parser.add_subparsers(dest="command", required=True)
     version = sub.add_parser("version", help="Show the installed MoolBase package version")
@@ -279,6 +285,16 @@ def main(argv: list[str] | None = None) -> int:
     catalog = sub.add_parser("catalog", help="List workspaces, collections and saved views")
     catalog.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
     catalog.add_argument("--workspace", default="default")
+    reasoning = sub.add_parser("reasoning", help="Configure and ingest into an independent native reasoning graph")
+    reasoning.add_argument("--dir", type=Path, default=DEFAULT_HOME / "reasoning")
+    reasoning_sub = reasoning.add_subparsers(dest="reasoning_command", required=True)
+    configure = reasoning_sub.add_parser("configure", help="Bind a graph to the exact configured encoder")
+    configure.add_argument("--adopt-existing", action="store_true", help="Assert the existing graph uses this exact encoder")
+    ingest = reasoning_sub.add_parser("ingest", help="Ingest a claim with exact source quotations")
+    ingest.add_argument("file", type=Path)
+    reason = reasoning_sub.add_parser("query", help="Run native lattice, HypoKosh and DWM with persistent state")
+    reason.add_argument("query")
+    reason.add_argument("--evidence-limit", type=int, default=4)
     api = sub.add_parser("api", help="Call a documented pilot HTTP endpoint")
     api.add_argument("endpoint", help="Relative endpoint such as /v1/retrieve/bundle")
     api.add_argument("--method", choices=["GET", "POST"], default="POST")
@@ -304,6 +320,9 @@ def main(argv: list[str] | None = None) -> int:
         command = sub.add_parser(name, help=help_text)
         command.add_argument("--dir", type=Path)
         command.add_argument("--backend", choices=["local", "http"])
+        if name == "mcp":
+            command.add_argument("--reasoning", action="store_true",
+                                 help="Serve only the compact native reasoning tool from --dir")
     command.add_argument("--config", action="store_true", help="Print client JSON and exit")
     for name, help_text in [("backup", "Copy all local workspaces to an empty directory"),
                             ("validate", "Check the integrity of local workspaces"),
@@ -418,6 +437,23 @@ sys.exit(result)
             from .local import LocalMemory
             home = (args.dir or DEFAULT_HOME / "local").expanduser().absolute()
             print(json.dumps(LocalMemory(home).catalog(args.workspace), ensure_ascii=False, indent=2))
+        elif args.command == "reasoning":
+            from .reasoning import ReasoningStore
+            store = ReasoningStore(args.dir)
+            if args.reasoning_command == "configure":
+                result = store.configure(args.adopt_existing)
+            elif args.reasoning_command == "ingest":
+                try:
+                    packet = json.loads(args.file.read_text(encoding="utf-8"))
+                except ValueError:
+                    raise SetupError("Invalid claim JSON.") from None
+                result = store.ingest_claim(packet)
+            else:
+                result = store.reason(args.query, args.evidence_limit)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif args.command == "mcp" and args.reasoning:
+            from .reasoning import serve
+            serve((args.dir or DEFAULT_HOME / "reasoning").expanduser().absolute(), args.config)
         elif args.command == "api":
             from .memory import Memory
             try:

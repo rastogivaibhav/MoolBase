@@ -7,7 +7,7 @@ Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Appl
     pip install moolbase
     moolbase setup --verify
 
-The [PyPI package](https://pypi.org/project/moolbase/0.4.4/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+The [PyPI package](https://pypi.org/project/moolbase/) includes the native engine. Starting with 0.4.5, an optional [embedded reasoning workspace](REASONING_WORKSPACE.md) provides encoder-bound claims, persistent ModelWorld state and a single reasoning MCP tool. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 

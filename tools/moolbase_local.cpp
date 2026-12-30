@@ -1,6 +1,10 @@
 // Private subprocess protocol. The working directory is the private local home.
 #include "graphene/db.hpp"
+#include "graphene/hypokosh_runtime.hpp"
+#include <iomanip>
+#include <limits>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <map>
@@ -545,7 +549,15 @@ int search(GrapheneDB& db, Fields req, int limit) {
   return finish();
 }
 
+#include "moolbase_reasoning.inc"
+
 int execute(GrapheneDB& db, const string& op, Fields req, int limit) {
+  if (op == "reason_graph") return reason_graph(db, req, limit);
+  if (op == "ingest_claim") return ingest_claim(db, req);
+  if (op == "reasoning_init") {
+    emit({{"valid", "1"}, {"dimension", to_string(db.dimension())}});
+    return 0;
+  }
   if (op == "remember") return remember(db, req);
   if (op == "recall") return search(db, req, limit);
   if (op == "save_view") {
@@ -658,6 +670,11 @@ int main(int argc, char** argv) try {
   graphene::DBOptions options;
   options.dimension = dimension;
   options.wal_rotate_bytes = wal_rotate_bytes;
+  const string operation = argv[1];
+  if (operation == "reason_graph" || operation == "ingest_claim" || operation == "reasoning_init") {
+    options.tuning.enable_lattice_retrieval = true;
+    options.create_if_missing = operation == "reasoning_init";
+  }
   if (!db.open("notes", options)) return 2;
   int result = execute(db, argv[1], req, limit);
   return db.close() ? result : 3;
