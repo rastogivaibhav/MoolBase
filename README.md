@@ -2,7 +2,7 @@
 
 **An embedded C++20 database for agent memory that changes when evidence changes.** Store observations, vectors and typed relationships locally. Compare competing explanations, group copied reports by source and keep a decision receipt showing why an answer changed. Your application supplies hypotheses, provenance and verification.
 
-[Connect an MCP client](docs/MOOLBASE_INIT.md#connect-an-mcp-client) · [Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Install the audit.4 developer preview](docs/DEVELOPER_QUICKSTART.md) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
+[Connect an MCP client](docs/MOOLBASE_INIT.md#connect-an-mcp-client) · [Use MoolBase as a database](docs/AGENT_DATABASE_GUIDE.md) · [Native reasoning workspace](docs/REASONING_WORKSPACE.md) · [Try the Evidence Lab](https://moolbase.rasvai.com/explore) · [Integrate from C++ or Python](docs/AGENT_INTEGRATION.md)
 
 ## Install local memory for your AI assistant
 
@@ -20,13 +20,34 @@ first, then run `moolbase setup --verify` after the update.
 
 For versions before 0.4.4, run `python -m pip install --upgrade moolbase` in the Python environment that owns the CLI. Close connected clients before upgrading. On Windows, wait for the updater's completion message before running setup again.
 
-[MoolBase on PyPI](https://pypi.org/project/moolbase/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+[MoolBase 0.4.5 on PyPI](https://pypi.org/project/moolbase/0.4.5/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
 Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through the Model Context Protocol (MCP). These clients share local memory. To connect only Codex, use `moolbase setup --verify --client codex` as the second command.
 
 **What verification checks**
 
 MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all 12 local tools. Setup cannot grant client permissions or verify sign-in.
+
+### See what is stored
+
+Your first step after installation is to inspect the database.
+
+```sh
+moolbase doctor --backend local
+moolbase catalog
+moolbase memory recall --limit 10
+```
+
+Use `moolbase catalog --workspace demo` to inspect a named workspace, and
+`moolbase memory recall --workspace demo --collection orders --limit 10` to
+browse a collection. Replace the example names with names from your catalog.
+Read a returned ID using `moolbase memory get 0` and `moolbase memory history 0`
+with the corresponding workspace. `moolbase export demo.json --workspace demo`
+exports the complete workspace, including revisions, links and saved views.
+The export is private. MCP clients can page through further records.
+
+A fresh local database is empty until you write or import records. Setup does
+not import agent conversations automatically. See the [database onboarding guide](docs/AGENT_DATABASE_GUIDE.md) for copy-paste prompts, structured data and agent project instructions.
 
 ### First run and manual approvals
 
@@ -50,9 +71,9 @@ claude --permission-mode default
 
 Complete sign-in if prompted, review the folder trust request and check that manual mode is active. Existing permission rules can affect which calls prompt you.
 
-In either client, run `/mcp` and look for `moolbase`. Ask “Use MoolBase to remember that my test project is Blue Lantern.” Check the note and workspace before selecting **Allow** in Codex or **Yes** in Claude Code. Skip any “don't ask again” option.
+In either client, run `/mcp` and look for `moolbase`. Ask the assistant to inspect the catalog and explain its workspaces, collections and saved views. Then ask it to create a synthetic record in workspace `demo`, collection `orders`, with an exact order code and status attributes. Review writes before selecting **Allow** in Codex or **Yes** in Claude Code.
 
-In a new chat, ask “Use MoolBase to recall Lantern.” Review the read request too. If both clients share the same installation, try the second step in the other client.
+In a fresh chat, ask it to retrieve the order by its exact code, inspect its revision, and update its status. The [database onboarding guide](docs/AGENT_DATABASE_GUIDE.md) provides the full example.
 
 ## How local memory works
 
@@ -113,20 +134,33 @@ See the [data model and tool arguments](docs/DATA_MODEL.md) and [setup troublesh
 | `moolbase export notes.json`, `import notes.json --workspace copy` | Export and import into a new workspace. |
 | `moolbase archive sessions\|session\|search\|claims\|tool-output` | Read an existing compatible private SQLite conversation archive; requires separately imported data. |
 | `moolbase mcp --backend local --config` | Print local MCP configuration. Omit `--config` to serve stdio. |
+| `moolbase reasoning --dir reasoning-db configure` | Bind an independent native reasoning graph to an exact encoder. |
+| `moolbase reasoning --dir reasoning-db ingest claim.json` | Ingest a source-checked claim packet. |
+| `moolbase reasoning --dir reasoning-db query "question"` | Run lattice, FiberBundle, HypoKosh and DWM reasoning; persist the receipt state. |
+| `moolbase mcp --reasoning --dir reasoning-db --config` | Print the compact reasoning MCP configuration. |
 | `moolbase init`, `status`, `demo` | Optional native Docker pilot setup/status and Linux demo. |
 | `moolbase api PATH --method GET`, `api PATH --data JSON` | Call a running authenticated pilot HTTP server. POST is the default. |
 
 Use `moolbase --help` and each subcommand's `--help` for arguments. For example, `moolbase memory --dir my-db remember "Blue Lantern" --workspace harbor --collection projects`.
 
-### Optional HTTP MCP tools
+### Native reasoning in 0.4.5
 
 Starting with 0.4.5, the optional [embedded reasoning workspace](docs/REASONING_WORKSPACE.md)
 provides an encoder-bound claim graph, persistent ModelWorld and a compact
-native reasoning MCP tool.
+native reasoning MCP tool. Configure a compatible encoder, ingest explicit claim packets
+with source and evidence-family identifiers, and query the graph using one
+`reason` call. The compact receipt carries evidence, uncertainty and state.
+This is an independent workspace from ordinary notes. [Reasoning setup and example packet](docs/REASONING_WORKSPACE.md).
+
+### Optional HTTP MCP tools
 
 With a configured, running audit.4 pilot server, `moolbase mcp --backend http --config` prints the HTTP-backed MCP configuration. Its ten tools are `remember`, `recall`, `search_lattice`, `retrieve_bundle`, `retrieve_temporal`, `retrieve_explain`, `reason_dialectic`, `reason_hypokosh`, `inspect` and `validate_server`. Reasoning outputs are evidence-qualified hypotheses. The HTTP backend has its own database; local setup uses embedded memory.
 
 For example, use `moolbase api /v1/admin/inspect --method GET` and `moolbase api /v1/admin/validate`. See the [HTTP API reference](https://moolbase.rasvai.com/api) for further endpoints and request bodies.
+
+**Windows signing:** 0.4.5 passed Windows CI, but Smart App Control may block its
+unsigned native engine. The [0.4.6 signing plan](docs/WINDOWS_CODE_SIGNING.md)
+describes the public-trust signing options under investigation.
 
 ## What happens when a user corrects a preference?
 

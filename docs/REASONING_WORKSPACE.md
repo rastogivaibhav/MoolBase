@@ -12,6 +12,36 @@ ingesting. For a closed, existing native graph, copy its full directory to
 `<reasoning-dir>/notes` and use `--adopt-existing` only after verifying the
 original encoder. A dimension match alone is insufficient.
 
+### Optional local encoder for a new graph
+
+Install the repository's [example MiniLM encoder](../examples/reasoning_encoder)
+into the same Python environment as MoolBase. It downloads the pinned public
+model on first use, then processes strings locally on CPU. It is optional;
+ordinary note setup needs no model. For an existing graph, keep its original
+encoder implementation and identity.
+
+From a clone of MoolBase:
+
+```sh
+python -m pip install ./examples/reasoning_encoder
+```
+
+PowerShell:
+
+```powershell
+$env:MOOLBASE_EMBEDDER = "moolbase_example_encoder:encode"
+$env:MOOLBASE_EMBEDDING_ID = "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:mean256-l2"
+```
+
+Bash or zsh:
+
+```sh
+export MOOLBASE_EMBEDDER=moolbase_example_encoder:encode
+export MOOLBASE_EMBEDDING_ID='sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:mean256-l2'
+```
+
+Save the sample claim packet below as `claim.json` and run:
+
 ```sh
 moolbase reasoning --dir reasoning-db configure
 moolbase reasoning --dir reasoning-db ingest claim.json

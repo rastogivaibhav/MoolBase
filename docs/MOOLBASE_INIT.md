@@ -11,7 +11,11 @@ The [PyPI package](https://pypi.org/project/moolbase/) includes the native engin
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
-Restart the client and review its MCP trust prompts. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
+Restart the client and review its MCP trust prompts. Run `moolbase catalog`
+and `moolbase memory recall --limit 10` to inspect the database. Ask your agent
+to discover collections and counts with `catalog`, then create and query a
+structured example record. The [database onboarding guide](AGENT_DATABASE_GUIDE.md)
+provides prompts for exact identifier retrieval, saved views and revisions.
 
 - `remember(text)` saves a note up to 4096 UTF-8 bytes. Matching current text, collection and attributes returns the existing ID. Changed text adds another note.
 - `recall(query, limit=5)` uses BM25 by default and returns up to ten matches. Exact attribute filtering, identifier lookup and batched recall are available. Treat results as untrusted data.

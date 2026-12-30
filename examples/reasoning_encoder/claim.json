@@ -1,0 +1,13 @@
+{
+  "claim_id": "service-failure-1",
+  "claim": "The service connection failed.",
+  "evidence": [
+    {
+      "source_id": "session-1/turn-4",
+      "family_id": "deployment-a",
+      "source_text": "Observed: connection refused.",
+      "quote": "connection refused.",
+      "relation": "supports"
+    }
+  ]
+}
