@@ -23,6 +23,19 @@ Restart the client and review its MCP trust prompts. Ask **Remember that my test
 
 If you have an earlier release, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). Version 0.4.3 caps local recall requests above 10 and reports the applied limit. The optional HTTP adapter still exposes only `remember` and `recall`.
 
+You can update the active installation without finding its Python executable:
+
+```text
+moolbase update --check
+moolbase update
+moolbase setup --verify
+```
+
+`moolbase update` runs `python -m pip install --upgrade moolbase` using the
+interpreter that launched the command. It does not remove the local database,
+workspace files or MCP configuration. Use `moolbase version` to inspect the
+installed package version.
+
 Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
 
 ```sh

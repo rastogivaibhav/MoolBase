@@ -49,7 +49,9 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             params = StdioServerParameters(**json.loads(out.getvalue())["mcpServers"]["moolbase"])
             async with stdio_client(params) as streams, ClientSession(*streams) as client:
                 await client.initialize()
-                self.assertEqual({t.name for t in (await client.list_tools()).tools}, {"remember", "recall"})
+                self.assertEqual({t.name for t in (await client.list_tools()).tools}, {
+                    "remember", "recall", "search_lattice", "retrieve_bundle", "retrieve_temporal",
+                    "retrieve_explain", "reason_dialectic", "reason_hypokosh", "inspect", "validate_server"})
                 for replay in (False, True):
                     reply = await client.call_tool("remember", {"text": "blue"})
                     self.assertFalse(reply.isError, reply)

@@ -63,6 +63,56 @@ class Memory:
             raise SetupError("Unexpected search response. Check the MoolBase port.")
         return {"results": result["results"][:limit]}
 
+    def api(self, endpoint: str, payload: dict | None = None, method: str = "POST") -> dict:
+        """Call one documented pilot endpoint. Endpoint must be a relative /v1 path."""
+        if not endpoint.startswith("/v1/") or ".." in endpoint:
+            raise SetupError("Use a documented relative /v1 endpoint.")
+        if method.upper() == "GET":
+            # The pilot surface uses GET only for probes, node reads and lattice reads.
+            path = endpoint
+            headers = {"X-API-Key": self.key}
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            try:
+                conn.request("GET", path, headers=headers)
+                response = conn.getresponse()
+                data = json.loads(response.read(2**20))
+                if response.status >= 300:
+                    raise SetupError(f"Memory request failed (HTTP {response.status}).")
+                return data
+            finally:
+                conn.close()
+        return self.post(endpoint, payload or {})
+
+    def search_lattice(self, node_id: int, hops: int = 2):
+        return self.api(f"/v1/search/lattice?node_id={int(node_id)}&hops={int(hops)}", method="GET")
+
+    def retrieve_bundle(self, anchor: int, max_hops: int = 3, mode: str = "balanced"):
+        """Read a bounded evidence bundle from an existing node ID."""
+        return self.api("/v1/retrieve/bundle", {"anchor": anchor, "max_hops": max_hops, "mode": mode})
+
+    def retrieve_temporal(self, as_of: str | None = None, limit: int = 100, offset: int = 0):
+        """Read nodes valid at a specified time."""
+        data = {"limit": limit, "offset": offset}
+        if as_of is not None:
+            data["as_of"] = as_of
+        return self.api("/v1/retrieve/temporal", data)
+
+    def retrieve_explain(self, anchor: int, max_hops: int = 3, mode: str = "balanced"):
+        """Read explainable evidence from an existing node ID."""
+        return self.api("/v1/retrieve/explain", {"anchor": anchor, "max_hops": max_hops, "mode": mode})
+
+    def reason_dialectic(self, query: str, options: dict | None = None):
+        return self.api("/v1/reason/dialectic", {**(options or {}), "query": query})
+
+    def reason_hypokosh(self, query: str, options: dict | None = None):
+        return self.api("/v1/reason/hypokosh", {**(options or {}), "query": query})
+
+    def inspect(self):
+        return self.api("/v1/admin/inspect", method="GET")
+
+    def validate_server(self):
+        return self.api("/v1/admin/validate", {})
+
 
 def run(args):
     from .cli import DEFAULT_HOME
@@ -102,6 +152,11 @@ def run(args):
         for tool in (memory.forget, memory.unlink, memory.delete_view):
             server.add_tool(tool, annotations=ToolAnnotations(
                 readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    else:
+        for tool in (memory.search_lattice, memory.retrieve_bundle, memory.retrieve_temporal,
+                     memory.retrieve_explain, memory.reason_dialectic, memory.reason_hypokosh,
+                     memory.inspect, memory.validate_server):
+            server.add_tool(tool, annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
     for tool in reads:
         server.add_tool(tool, annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
     for tool in writes:

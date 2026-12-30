@@ -9,6 +9,8 @@ import secrets
 import shutil
 import subprocess
 import sys
+import sqlite3
+import json
 
 DEFAULT_IMAGE = "moolbase:audit.4"
 PINNED_SOURCE = "https://github.com/rastogivaibhav/MoolBase.git#2b9c9228352a029bcd0f95002a0ae75f4d30b718"
@@ -19,6 +21,46 @@ KEY_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
 
 class SetupError(Exception):
     """Actionable setup failure without revealing credentials."""
+
+
+def _archive_db(path: Path) -> sqlite3.Connection:
+    if not path.is_file():
+        raise SetupError(f"Canonical archive not found: {path}")
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+def _run_archive(options: argparse.Namespace) -> None:
+    path = options.db.expanduser().absolute()
+    db = _archive_db(path)
+    try:
+        if options.archive_command == "sessions":
+            rows = db.execute("select session_id,harness,project_alias,scope,first_seen,last_seen from sessions order by session_id")
+            for row in rows:
+                print("\t".join("" if value is None else str(value) for value in row))
+        elif options.archive_command == "session":
+            rows = db.execute("select ordinal,role,created_at,raw_json from turns where session_id=? order by ordinal", (options.session_id,))
+            for row in rows:
+                print(json.dumps({"ordinal": row[0], "role": row[1], "created_at": row[2], "raw": json.loads(row[3])}, ensure_ascii=False))
+        elif options.archive_command == "search":
+            pattern = f"%{options.text}%"
+            rows = db.execute("select session_id,ordinal,role,created_at,substr(raw_json,1,500) from turns where raw_json like ? order by session_id,ordinal limit ?", (pattern, options.limit))
+            for row in rows:
+                print("\t".join("" if value is None else str(value) for value in row))
+        elif options.archive_command == "claims":
+            claims_db = path.parent / "views" / "views.sqlite"
+            claims = _archive_db(claims_db)
+            try:
+                for row in claims.execute("select claim_id,claim_type,text,metadata_json from claims order by claim_id limit ?", (options.limit,)):
+                    print(json.dumps({"id": row[0], "type": row[1], "text": row[2].decode("utf-8"), "metadata": json.loads(row[3])}, ensure_ascii=False))
+            finally:
+                claims.close()
+        elif options.archive_command == "tool-output":
+            row = db.execute("select session_id,turn_id,channel,status,raw_json from tool_events where event_id=?", (options.output_id,)).fetchone()
+            if row is None:
+                raise SetupError(f"Tool event not found: {options.output_id}")
+            print(json.dumps({"session_id": row[0], "turn_id": row[1], "channel": row[2], "status": row[3], "raw": json.loads(row[4])}, ensure_ascii=False))
+    finally:
+        db.close()
 
 
 def _parse_env(path: Path) -> dict[str, str]:
@@ -196,6 +238,11 @@ def _run_status(options: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="moolbase", description="Local agent memory. Start with moolbase setup.")
     sub = parser.add_subparsers(dest="command", required=True)
+    version = sub.add_parser("version", help="Show the installed MoolBase package version")
+    version.add_argument("--check", action="store_true", help="Ask PyPI for the latest published version")
+    update = sub.add_parser("update", help="Update this installation from PyPI in place")
+    update.add_argument("--check", action="store_true", help="Show the latest PyPI version without installing")
+    update.add_argument("--pre", action="store_true", help="Allow pre-release versions")
     setup = sub.add_parser("setup", help="Prepare local notes and connect installed MCP clients")
     setup.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
     setup.add_argument("--verify", action="store_true",
@@ -210,6 +257,46 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--no-start", action="store_true", help="Write configuration only, without Docker")
     status = sub.add_parser("status", help="Show Docker Compose status")
     status.add_argument("--dir", type=Path, default=DEFAULT_HOME)
+    memory = sub.add_parser("memory", help="Inspect and manage local memories")
+    memory.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
+    memory_sub = memory.add_subparsers(dest="memory_command", required=True)
+    remember = memory_sub.add_parser("remember", help="Store a note")
+    remember.add_argument("text")
+    remember.add_argument("--workspace", default="default")
+    remember.add_argument("--collection", default="notes")
+    recall = memory_sub.add_parser("recall", help="Search notes")
+    recall.add_argument("query", nargs="?", default="")
+    recall.add_argument("--limit", type=int, default=5)
+    recall.add_argument("--workspace", default="default")
+    recall.add_argument("--collection")
+    get = memory_sub.add_parser("get", help="Read one note")
+    get.add_argument("id", type=int)
+    get.add_argument("--workspace", default="default")
+    hist = memory_sub.add_parser("history", help="Read note revisions")
+    hist.add_argument("id", type=int)
+    hist.add_argument("--limit", type=int, default=10)
+    hist.add_argument("--workspace", default="default")
+    catalog = sub.add_parser("catalog", help="List workspaces, collections and saved views")
+    catalog.add_argument("--dir", type=Path, default=DEFAULT_HOME / "local")
+    catalog.add_argument("--workspace", default="default")
+    api = sub.add_parser("api", help="Call a documented pilot HTTP endpoint")
+    api.add_argument("endpoint", help="Relative endpoint such as /v1/retrieve/bundle")
+    api.add_argument("--method", choices=["GET", "POST"], default="POST")
+    api.add_argument("--data", default="{}", help="JSON request body")
+    api.add_argument("--dir", type=Path, default=DEFAULT_HOME)
+    archive = sub.add_parser("archive", help="Read the private canonical conversation archive")
+    archive.add_argument("--db", type=Path, default=Path.home() / "AppData/Local/MoolBase/canonical-history/canonical.sqlite")
+    archive_sub = archive.add_subparsers(dest="archive_command", required=True)
+    archive_sub.add_parser("sessions", help="List archived sessions")
+    session = archive_sub.add_parser("session", help="Read one session")
+    session.add_argument("session_id", type=int)
+    search = archive_sub.add_parser("search", help="Search raw turn JSON")
+    search.add_argument("text")
+    search.add_argument("--limit", type=int, default=20)
+    claims = archive_sub.add_parser("claims", help="List review-only derived claims")
+    claims.add_argument("--limit", type=int, default=20)
+    output = archive_sub.add_parser("tool-output", help="Read one native tool event")
+    output.add_argument("output_id")
     demo = sub.add_parser("demo", help="Download verified audit.4 packages, compile and replay three examples on Linux x86_64")
     demo.add_argument("--output", type=Path, help="Save synthetic JSON receipts in a new directory")
     for name, help_text in [("doctor", "Check memory access"),
@@ -233,7 +320,35 @@ def main(argv: list[str] | None = None) -> int:
             data.add_argument("--workspace", default="default")
     args = parser.parse_args(argv)
     try:
-        if args.command == "setup":
+        if args.command in ("version", "update"):
+            import importlib.metadata
+            import urllib.request
+            try:
+                installed = importlib.metadata.version("moolbase")
+            except importlib.metadata.PackageNotFoundError:
+                from . import __version__
+                installed = __version__ + " (source)"
+            if args.command == "version" and not args.check:
+                print(installed)
+                return 0
+            try:
+                with urllib.request.urlopen("https://pypi.org/pypi/moolbase/json", timeout=5) as response:
+                    latest = json.load(response)["info"]["version"]
+            except (OSError, KeyError, json.JSONDecodeError) as exc:
+                raise SetupError(f"Cannot check PyPI: {exc}") from None
+            if args.command == "version" or args.check:
+                print(json.dumps({"installed": installed, "latest": latest,
+                                  "update_available": installed != latest}, indent=2))
+                return 0
+            command = [sys.executable, "-m", "pip", "install", "--upgrade", "moolbase"]
+            if args.pre:
+                command.append("--pre")
+            print(f"Updating MoolBase {installed} → {latest} using {sys.executable}")
+            completed = subprocess.run(command, check=False)
+            if completed.returncode:
+                raise SetupError("Update failed. Try the printed pip command manually.")
+            print("Update complete. Run `moolbase setup --verify` to reconnect clients.")
+        elif args.command == "setup":
             from .integration import setup as configure_clients
             configure_clients(args)
         elif args.command == "demo":
@@ -245,6 +360,36 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command in ("backup", "validate", "export", "import"):
             from .data import run
             run(args)
+        elif args.command == "archive":
+            _run_archive(args)
+        elif args.command == "memory":
+            from .local import LocalMemory
+            home = (args.dir or DEFAULT_HOME / "local").expanduser().absolute()
+            db = LocalMemory(home)
+            if args.memory_command == "remember":
+                result = db.remember(args.text, args.workspace, args.collection)
+            elif args.memory_command == "recall":
+                result = db.recall(args.query, args.limit, args.workspace, args.collection)
+            elif args.memory_command == "get":
+                result = db.get_memory(args.id, args.workspace)
+            else:
+                result = db.history(args.id, args.workspace, args.limit)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif args.command == "catalog":
+            from .local import LocalMemory
+            home = (args.dir or DEFAULT_HOME / "local").expanduser().absolute()
+            print(json.dumps(LocalMemory(home).catalog(args.workspace), ensure_ascii=False, indent=2))
+        elif args.command == "api":
+            from .memory import Memory
+            try:
+                payload = json.loads(args.data)
+            except json.JSONDecodeError as exc:
+                raise SetupError(f"Invalid JSON in --data: {exc.msg}") from None
+            if not isinstance(payload, dict):
+                raise SetupError("--data must be a JSON object.")
+            result = Memory((args.dir or DEFAULT_HOME).expanduser().absolute()).api(
+                args.endpoint, payload, args.method)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
         elif args.command in ("doctor", "mcp"):
             from .memory import run
             run(args)

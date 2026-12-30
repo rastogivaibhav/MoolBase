@@ -13,6 +13,11 @@ pip install moolbase
 moolbase setup --verify
 ```
 
+To update an existing installation in place, run `moolbase update`. This uses
+the same Python environment to install the newest PyPI release, preserving your
+local memories and client configuration. Use `moolbase update --check` to check
+first, then run `moolbase setup --verify` after the update.
+
 Already installed? Run `pip install --upgrade moolbase` first, then `moolbase setup --verify`. Keep the Python environment installed so your assistant can start MoolBase.
 
 [MoolBase 0.4.3 on PyPI](https://pypi.org/project/moolbase/0.4.3/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
@@ -69,6 +74,12 @@ You can start with just a note. MoolBase uses the `default` workspace and `notes
 | `save_view` | Name a reusable search so you can run it again as records change. |
 
 **Recall limits in 0.4.3** — Local `recall` returns up to 5 matches by default. A request like `limit=50` now returns up to 10 matches with `applied_limit: 10` instead of failing. Use a positive limit.
+
+**Source build** — Default text search uses BM25 over current notes that match your filters. It scans those notes on each query. Workspaces with a configured embedding model keep vector search. MCP returns excerpts of long notes. In a batch, a repeated excerpt for the same ID has null content. Use `get_memory` with that ID to read the full note.
+
+**Automatic evidence chains in the source build** — When you search, local `recall` follows current links from the first two matches on the page. It looks in both directions up to three hops, checks up to 96 edges and returns at most six steps under `evidence`. Collection and attribute filters apply at every step. Browsing without a query does not expand links.
+
+Each step gives the reached `id`, its revision, the hop number and the original `from_id`, `relation` and `to_id`. Linked notes outside the direct results include an excerpt of up to 600 characters. The selector favors query matches and reported outcomes, keeps short lists and comparison tables together, and marks gaps with an ellipsis. It can omit context. Links are hypothetical. Read the full notes with `get_memory` before relying on them. Batch evidence follows query order. Set `evidence=false` for direct results only.
 
 ### Try a correction across two clients
 

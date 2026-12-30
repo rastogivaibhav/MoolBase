@@ -10,6 +10,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -363,7 +364,114 @@ bool identifier(const string& query) {
   return letter && digit;
 }
 
+// Keep term boundaries consistent with the legacy vectors, without hashing
+// different words into the same feature. Views borrow only during the callback.
+template<class Visit>
+void words(string text, Visit visit) {
+  size_t start = 0;
+  text += ' ';
+  for (size_t i = 0; i < text.size(); ++i) {
+    unsigned char c = text[i];
+    if (c >= 'A' && c <= 'Z') text[i] += 'a' - 'A';
+    else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 128) continue;
+    else {
+      if (start < i) visit(std::string_view(text).substr(start, i - start));
+      start = i + 1;
+    }
+  }
+}
+
+// Collect only query-term postings for the eligible corpus. No persistent
+// index or rebuild is required when opening a pre-existing workspace.
+struct BM25 {
+  struct Posting { uint32_t id; size_t length, frequency; };
+  std::map<string, std::vector<Posting>, std::less<>> terms;
+  size_t documents = 0, total = 0;
+
+  explicit BM25(const string& query) {
+    words(query, [&](auto term) { terms.try_emplace(string(term)); });
+  }
+  void add(const Node& note) {
+    ++documents;
+    size_t length = 0;
+    std::map<std::string_view, size_t> counts;
+    words(note.content, [&](auto word) {
+      ++length;
+      auto it = terms.find(word);
+      if (it != terms.end()) ++counts[it->first];
+    });
+    total += length;
+    for (auto [term, count] : counts)
+      terms.find(term)->second.push_back({note.id, length, count});
+  }
+  auto ranked(size_t window) const {
+    constexpr double k = 1.2, b = 0.75;
+    std::map<uint32_t, double> scores;
+    for (const auto& [term, postings] : terms) {
+      const double idf = std::log1p((documents - postings.size() + 0.5) / (postings.size() + 0.5));
+      for (auto [id, length, tf] : postings) {
+        const double norm = 1 - b + b * length * documents / total;
+        scores[id] += idf * tf * (k + 1) / (tf + k * norm);
+      }
+    }
+    std::vector<std::pair<double, uint32_t>> hits;
+    for (auto [id, score] : scores) hits.emplace_back(score, id);
+    window = std::min(window, hits.size());
+    std::partial_sort(hits.begin(), hits.begin() + window, hits.end(), std::greater<>());
+    hits.resize(window);
+    return hits;
+  }
+};
+
+// Traverse within the same locked read as recall. The traversal direction
+// need not be the direction of the claim, so retain both endpoints.
+void evidence(GrapheneDB& db, const std::vector<uint32_t>& seeds,
+              const string& group, const Fields& filters) {
+  constexpr size_t max_steps = 6, max_examined = 96;
+  struct Visit { uint32_t id; unsigned depth; };
+  std::vector<Visit> queue;
+  for (auto id : seeds) queue.push_back({id, 0});
+  std::set<uint32_t> seen(seeds.begin(), seeds.end());
+  std::set<uint32_t> emitted;
+  size_t examined = 0;
+  for (size_t i = 0; i < queue.size(); ++i) {
+    const auto [parent, depth] = queue[i];
+    if (depth == 3) break;
+    for (bool reverse : {false, true}) {
+      for (const auto& e : reverse ? db.incoming_edges(parent) : db.outgoing_edges(parent)) {
+        if (++examined > max_examined) return;
+        const auto other = reverse ? e.from : e.to;
+        const bool seed = std::find(seeds.begin(), seeds.end(), other) != seeds.end();
+        if (emitted.contains(e.id) || (seen.contains(other) && !(seed && depth == 0)) ||
+            !e.metadata.contains("local_relation") || unlinked(db, e.id)) continue;
+        const auto ids = versions(db, other);
+        if (field(e.metadata, reverse ? "from_revision" : "to_revision", "1") != to_string(ids.size()) ||
+            field(e.metadata, reverse ? "to_revision" : "from_revision", "1") !=
+                to_string(versions(db, parent).size())) continue;
+        auto node = db.get_node(ids.back());
+        if (!node || (!group.empty() && collection(*node) != group)) continue;
+        if (std::any_of(filters.begin(), filters.end(), [&](const auto& attr) {
+              return field(node->metadata, attr.first) != attr.second;
+            })) continue;
+        if (seen.insert(other).second) queue.push_back({other, depth + 1});
+        Fields step{{"origin", "hypothetical"}, {"id", to_string(other)},
+                    {"from_id", to_string(e.from)}, {"to_id", to_string(e.to)},
+                    {"relation", e.metadata.at("local_relation")},
+                    {"revision", to_string(ids.size())}, {"hop", to_string(depth + 1)}};
+        if (!seed) step["content"] = node->content;
+        emit(step);
+        emitted.insert(e.id);
+        if (emitted.size() == max_steps) return;
+      }
+    }
+  }
+}
+
 int search(GrapheneDB& db, Fields req, int limit) {
+  const bool expand = field(req, "evidence") == "1";
+  // The adapter requests one extra result for the pagination cursor.
+  const size_t seed_limit = std::min(2, limit - 1);
+  std::vector<uint32_t> seeds;
   size_t skip = std::stoul(field(req, "offset", "0"));
   std::optional<std::vector<float>> stored;
   if (req.contains("view")) {
@@ -377,10 +485,14 @@ int search(GrapheneDB& db, Fields req, int limit) {
   const auto query = field(req, "query");
   const auto filters = attributes(req);
   const auto group = field(req, "collection");
+  auto finish = [&]() {
+    if (!seeds.empty()) evidence(db, seeds, group, filters);
+    return 0;
+  };
   // Only current nodes participate in results. Grow the ranked candidate
   // window when filters reject hits, keeping ordinary queries inexpensive.
   size_t matched = 0;
-  auto match = [&](uint32_t id, double score, const string& exact = "") {
+  auto match = [&](uint32_t id, double score, const string& exact = "", BM25* index = nullptr) {
     auto n = db.get_node(id);
     if (!n || (!group.empty() && collection(*n) != group)) return;
     if (!is_root(*n) && !n->metadata.contains("revision_of")) return;
@@ -390,11 +502,14 @@ int search(GrapheneDB& db, Fields req, int limit) {
         })) return;
     for (const auto& [key, value] : filters)
       if (field(n->metadata, key) != value) return;
+    if (versions(db, std::stoul(field(n->metadata, "revision_of", to_string(id)))).back() != id) return;
+    if (index) { index->add(*n); return; }
     auto row = memory(*n);
-    if (versions(db, std::stoul(row.at("id"))).back() != id) return;
     ++matched;
     if (skip) { --skip; return; }
     if (score > 0) row["score"] = to_string(score);
+    if (expand && !query.empty() && seeds.size() < seed_limit)
+      seeds.push_back(std::stoul(row.at("id")));
     emit(row);
     --limit;
   };
@@ -405,7 +520,14 @@ int search(GrapheneDB& db, Fields req, int limit) {
       const string exact = "\"" + query + "\"";
       for (uint32_t i = db.next_node_id(); i && limit; --i) match(i - 1, 0, exact);
       // Never fill an exact result set with unrelated keyword hits.
-      if (matched) return 0;
+      if (matched) return finish();
+    }
+    if (!stored && supplied.empty()) {
+      BM25 index(query);
+      if (index.terms.empty()) return 0;
+      for (uint32_t i = db.next_node_id(); i; --i) match(i - 1, 0, "", &index);
+      for (auto [score, id] : index.ranked(skip + limit)) match(id, score);
+      return finish();
     }
     const auto vector = stored ? *stored : embedding(query);
     const size_t count = db.node_count();
@@ -414,13 +536,13 @@ int search(GrapheneDB& db, Fields req, int limit) {
       size_t k = std::min(count, std::max<size_t>(limit, seen * 2));
       auto hits = db.vector_search(vector, k);
       for (; seen < hits.size() && limit; ++seen) {
-        if (hits[seen].score <= 0) return 0;
+        if (hits[seen].score <= 0) return finish();
         match(hits[seen].node_id, hits[seen].score);
       }
       if (hits.size() < k) break;
     }
   }
-  return 0;
+  return finish();
 }
 
 int execute(GrapheneDB& db, const string& op, Fields req, int limit) {

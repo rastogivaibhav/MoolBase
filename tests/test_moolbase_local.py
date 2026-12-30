@@ -125,6 +125,28 @@ class InstalledMemory(unittest.IsolatedAsyncioTestCase):
                 self.assertNotEqual(run("setup", "--client", "cursor").returncode, 0)
                 self.assertEqual(files[0].read_text(), invalid)
 
+    def test_lexical_recall_and_compact_batch(self):
+        from moolbase_installer.local import LocalMemory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = LocalMemory(Path(tmp))
+            db.remember("timeout during 00 " * 30)
+            text = "background " * 80 + "Webcam failed on wake"
+            note = db.remember(text)
+            for term in ("webcam", "wake"):
+                rows = db.recall(term)["results"]
+                self.assertEqual([row["id"] for row in rows], [note["id"]])
+                self.assertEqual(rows[0]["content"], text)
+            batch = json.loads(db.mcp_recall(["webcam vanished after wake", "wake"]))
+            col = batch["columns"].index("content")
+            excerpt = batch["results"][0][0][col]
+            self.assertIn("Webcam failed on wake", excerpt)
+            self.assertLess(len(excerpt), 440)
+            self.assertIsNone(batch["results"][1][0][col])
+            self.assertEqual(db.get_memory(note["id"])["content"], text)
+            db.revise(note["id"], 1, text="fixed")
+            self.assertEqual(db.recall("webcam")["results"], [])
+
     def test_identifier_recall(self):
         from moolbase_installer.local import LocalMemory
 

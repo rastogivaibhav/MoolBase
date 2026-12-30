@@ -163,6 +163,84 @@ class LinksAndViews(Case):
         self.assertEqual(len(self.db.catalog()["views"]), 1)
 
 
+class EvidenceChains(Case):
+    def test_middle_findings_and_table_survive_without_query_words(self):
+        a = self.db.remember("sunflower")["id"]
+        filler = "Unrelated planning notes. " * 40
+        findings = "**Verified results**\n- Legacy files loaded.\n- Corrupt input was rejected."
+        table = "| Mode | Time |\n|---|---|\n| Before | 98 |\n| After | 41 |"
+        b = self.db.remember(f"{filler}\n{findings}\n{filler}")["id"]
+        c = self.db.remember(f"{filler}\n{table}\n{filler}")["id"]
+        self.db.link(a, b, "supports")
+        self.db.link(b, c, "supports")
+        page = json.loads(self.db.mcp_recall("sunflower"))
+        self.assertLess(list(page).index("evidence"), list(page).index("results"))
+        first, second = page["evidence"]
+        self.assertIn(findings, first["excerpt"])
+        self.assertIn(table, second["excerpt"])
+        for step in (first, second):
+            self.assertLessEqual(len(step["excerpt"]), 600)
+        self.assertNotIn("evidence", json.loads(self.db.mcp_recall("sunflower", evidence=False)))
+
+    def test_mid_paragraph_preserves_negation_and_limits(self):
+        from moolbase_installer.local import _evidence_excerpt
+
+        filler = "Background discussion. " * 60
+        fact = "It was not verified that the backup completed."
+        text = filler + fact + " " + filler
+        self.assertIn(fact, _evidence_excerpt(text, "unrelated"))
+        self.assertEqual(_evidence_excerpt(fact, "backup"), fact)
+        self.assertLessEqual(len(_evidence_excerpt("x" * 5000, "other")), 600)
+
+    def test_three_hops_direction_and_batch(self):
+        a, b, c, d, e = [self.db.remember(t)["id"] for t in
+                         ("seed", "bridge", "decision", "old " * 300 + "conclusion", "fourth")]
+        self.db.link(b, a, "supports")
+        self.db.link(b, c, "contradicts")
+        self.db.link(d, c, "supersedes")
+        self.db.link(e, d, "analogous")
+        result = json.loads(self.db.mcp_recall("seed"))
+        steps = result.pop("evidence")
+        self.assertEqual(result, self.db.recall("seed", evidence=False))
+        self.assertEqual([(s["hop"], s["id"]) for s in steps], [(1, b), (2, c), (3, d)])
+        self.assertEqual((steps[0]["from_id"], steps[0]["to_id"]), (b, a))
+        self.assertEqual(steps[-1]["relation"], "supersedes")
+        self.assertTrue(all(s["origin"] == "hypothetical" for s in steps))
+        self.assertLessEqual(len(steps[-1]["excerpt"]), 600)
+        self.assertIn("conclusion", steps[-1]["excerpt"])
+        batch = json.loads(self.db.mcp_recall(["seed", "absent"]))
+        self.assertEqual(batch["evidence"], [steps, []])
+        self.assertNotIn("evidence", self.db.recall())
+        self.db.unlink(b, c, "contradicts")
+        self.assertEqual(self.db.recall("seed")["evidence"], steps[:1])
+        self.db.revise(b, 1, text="updated")
+        self.assertNotIn("evidence", self.db.recall("seed"))
+
+    def test_constraints_apply_to_every_hop(self):
+        a = self.db.remember("start", attributes={"public": True})["id"]
+        b = self.db.remember("middle", collection="other")["id"]
+        c = self.db.remember("destination", attributes={"public": True})["id"]
+        self.db.link(a, b, "supports")
+        self.db.link(b, c, "supports")
+        self.db.save_view("filtered", query="start", attributes={"public": True})
+        self.assertNotIn("evidence", self.db.recall(view="filtered"))
+        self.assertNotIn("evidence", self.db.recall("start", collection="notes"))
+        self.db.link(c, a, "supports")
+        self.assertEqual(len(self.db.recall("start")["evidence"]), 2)
+
+    def test_fanout_and_pagination(self):
+        a = self.db.remember("seed old")["id"]
+        b = self.db.remember("seed new")["id"]
+        for i in range(8):
+            self.db.link(a, self.db.remember(f"leaf {i}")["id"], "supports")
+        first = self.db.recall("seed", limit=1)
+        self.assertEqual(first["results"][0]["id"], b)
+        self.assertNotIn("evidence", first)
+        second = self.db.recall("seed", limit=1, cursor=first["next_cursor"])
+        self.assertEqual(len(second["evidence"]), 6)
+        self.assertNotIn("next_cursor", second)
+
+
 class Pagination(Case):
     def walk(self, call, key, **kwargs):
         seen, pages, cursor = [], 0, None
