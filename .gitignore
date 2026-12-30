@@ -46,3 +46,10 @@ reports/storage-reduction/
 .env.*
 !.env.example
 moolbase_installer.egg-info/
+
+# Local release staging
+dist-release/
+
+# Private history conformance harness. Its inputs and outputs are local
+# archived history; use git add -f to track the harness sources themselves.
+scripts/history_conformance/
