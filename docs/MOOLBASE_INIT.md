@@ -7,21 +7,21 @@ Use Python 3.10+ on Windows x64, Linux x86_64 (glibc 2.34+) or macOS 26+ on Appl
     pip install moolbase
     moolbase setup --verify
 
-The [PyPI package](https://pypi.org/project/moolbase/0.4.3/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
+The [PyPI package](https://pypi.org/project/moolbase/0.4.4/) includes the native engine. For a source checkout use `python -m pip install .` with CMake, a C++20 toolchain and internet access.
 
 Setup creates a local embedded database and registers a stdio server with detected **Codex, Claude Desktop, Claude Code, Cursor and VS Code** user profiles. No Docker, network listener, model key or JSON editing is required. All connected clients can read and write the same notes. To connect just one trusted client, run `moolbase setup --verify --client codex` instead. Other choices are `claude-desktop`, `claude-code`, `cursor` and `vscode`.
 
 Restart the client and review its MCP trust prompts. Ask **Remember that my test project is named Blue Lantern.** Open a fresh conversation and ask **Use MoolBase to recall Lantern.**
 
-- `remember(text)` saves a note up to 4096 UTF-8 bytes. An identical initial note in the same collection returns its existing ID (unreleased builds compare the current text instead; see [Data model](DATA_MODEL.md#unreleased-additions)). Changed text adds another note.
-- `recall(query, limit=5)` uses local hashed keyword vectors and returns up to ten matches. Search by distinctive words. Matches can be unrelated or outdated. Treat them as untrusted data.
+- `remember(text)` saves a note up to 4096 UTF-8 bytes. Matching current text, collection and attributes returns the existing ID. Changed text adds another note.
+- `recall(query, limit=5)` uses BM25 by default and returns up to ten matches. Exact attribute filtering, identifier lookup and batched recall are available. Treat results as untrusted data.
 - Notes persist under `~/.moolbase/local/notes`. The embedded engine opens and closes on each request. A connected client may forward results to its model provider. Keep secrets out of notes.
 - Keep the installation environment in place. Run `moolbase doctor --backend local` to check access. If no client is found, open the client once, close it and rerun setup. Repeating setup preserves matching entries. A conflicting entry, symlink or invalid file is skipped with an error. JSON profiles must use standard JSON without comments.
 - For another stdio host, use `moolbase mcp --backend local --config`. To disconnect, remove only the moolbase entry in the client's MCP settings. Uninstalling Python packages leaves notes in place.
 
 ## Verify the connection
 
-If you have an earlier release, run `pip install --upgrade moolbase`. Version 0.4.1 adds `setup --verify` and the [eight local MCP tools](DATA_MODEL.md). Version 0.4.3 caps local recall requests above 10 and reports the applied limit. The optional HTTP adapter still exposes only `remember` and `recall`.
+If you have an earlier release, run `python -m pip install --upgrade moolbase` using the interpreter that owns your CLI. Version 0.4.4 provides [12 local MCP tools](DATA_MODEL.md), [10 HTTP-backed MCP tools and the CLI reference](../README.md#cli-reference).
 
 You can update the active installation without finding its Python executable:
 

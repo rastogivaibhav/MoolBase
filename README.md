@@ -18,15 +18,15 @@ the same Python environment to install the newest PyPI release, preserving your
 local memories and client configuration. Use `moolbase update --check` to check
 first, then run `moolbase setup --verify` after the update.
 
-Already installed? Run `pip install --upgrade moolbase` first, then `moolbase setup --verify`. Keep the Python environment installed so your assistant can start MoolBase.
+For versions before 0.4.4, run `python -m pip install --upgrade moolbase` in the Python environment that owns the CLI. Close connected clients before upgrading. On Windows, wait for the updater's completion message before running setup again.
 
-[MoolBase 0.4.3 on PyPI](https://pypi.org/project/moolbase/0.4.3/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
+[MoolBase 0.4.4 on PyPI](https://pypi.org/project/moolbase/0.4.4/) includes the native engine for Windows x64, Linux x86_64 (glibc 2.34+) and Apple Silicon Macs running macOS 26 or later. No Docker, compiler or API key is needed on these platforms.
 
 Setup connects detected Codex, Claude Code, Claude Desktop, Cursor and VS Code profiles through the Model Context Protocol (MCP). These clients share local memory. To connect only Codex, use `moolbase setup --verify --client codex` as the second command.
 
 **What verification checks**
 
-MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all eight tools. Setup cannot grant client permissions or verify sign-in.
+MoolBase writes a temporary note, recalls it in a second MCP session and removes the test database. It checks each selected profile's saved settings and confirms the server lists all 12 local tools. Setup cannot grant client permissions or verify sign-in.
 
 ### First run and manual approvals
 
@@ -60,24 +60,28 @@ A **workspace** is a separate database. Inside it, a **collection** groups **mem
 
 You can start with just a note. MoolBase uses the `default` workspace and `notes` collection in `~/.moolbase/local/notes`. For a named workspace, include its name on every call. Workspaces organize data. They do not restrict access by connected clients.
 
-### Eight local MCP tools
+### 12 local MCP tools
 
 | Tool | What it does |
 | --- | --- |
 | `remember` | Save a note and create its workspace and collection on first use. |
-| `recall` | Search keywords, filter attributes or run a saved view. The source build checks codes like `AB-12` against exact string attributes first. |
+| `recall` | Search keywords, filter attributes or run a saved view. Codes like `AB-12` match exact string attributes first. |
 | `catalog` | List workspaces and inspect a workspace's collections, counts and saved views. |
 | `get_memory` | Read one memory by ID, including its current revision and links. |
 | `revise` | Append a correction using the current revision number. Keep the memory ID. |
 | `history` | Read previous text and attributes, newest revision first. |
 | `link` | Connect two memories with a directed, hypothetical relationship. |
 | `save_view` | Name a reusable search so you can run it again as records change. |
+| `unlink` | Remove a relationship. |
+| `forget` | Permanently delete a memory, its revisions and links. |
+| `delete_view` | Remove a saved search. |
+| `health` | Inspect integrity, counts, file sizes and retrieval mode. |
 
 **Recall limits in 0.4.3** — Local `recall` returns up to 5 matches by default. A request like `limit=50` now returns up to 10 matches with `applied_limit: 10` instead of failing. Use a positive limit.
 
-**Source build** — Default text search uses BM25 over current notes that match your filters. It scans those notes on each query. Workspaces with a configured embedding model keep vector search. MCP returns excerpts of long notes. In a batch, a repeated excerpt for the same ID has null content. Use `get_memory` with that ID to read the full note.
+Default text search uses BM25 over current notes that match your filters. It scans those notes on each query. Workspaces with a configured embedding model keep vector search. MCP returns excerpts of long notes. In a batch, a repeated excerpt for the same ID has null content. Use `get_memory` with that ID to read the full note.
 
-**Automatic evidence chains in the source build** — When you search, local `recall` follows current links from the first two matches on the page. It looks in both directions up to three hops, checks up to 96 edges and returns at most six steps under `evidence`. Collection and attribute filters apply at every step. Browsing without a query does not expand links.
+**Automatic evidence chains** — When you search, local `recall` follows current links from the first two matches on the page. It looks in both directions up to three hops, checks up to 96 edges and returns at most six steps under `evidence`. Collection and attribute filters apply at every step. Browsing without a query does not expand links.
 
 Each step gives the reached `id`, its revision, the hop number and the original `from_id`, `relation` and `to_id`. Linked notes outside the direct results include an excerpt of up to 600 characters. The selector favors query matches and reported outcomes, keeps short lists and comparison tables together, and marks gaps with an ellipsis. It can omit context. Links are hypothetical. Read the full notes with `get_memory` before relying on them. Batch evidence follows query order. Set `evidence=false` for direct results only.
 
@@ -94,6 +98,31 @@ In a new Claude Code chat connected to the same installation, ask
 In an empty workspace the view goes from one match to zero. History shows both preferences. Use `revise` for a correction. Saving different text with `remember` creates another memory. Links to older revisions show `needs_review`.
 
 See the [data model and tool arguments](docs/DATA_MODEL.md) and [setup troubleshooting](docs/MOOLBASE_INIT.md#verify-the-connection).
+
+### CLI reference
+
+| Command | Purpose |
+| --- | --- |
+| `moolbase version [--check]` | Installed version and optional PyPI comparison. |
+| `moolbase update [--check] [--pre]` | Upgrade in place, check only, or allow prereleases. |
+| `moolbase setup --verify`, `doctor --backend local` | Configure clients and validate local memory. |
+| `moolbase memory remember "Blue Lantern"`, `memory recall "Lantern"` | Write and search local notes. |
+| `moolbase memory get 0`, `memory history 0` | Read a memory and revisions (replace 0 with its ID). |
+| `moolbase catalog`, `validate` | Inspect workspaces and check integrity. |
+| `moolbase backup backup-dir` | Copy workspaces to an empty directory. |
+| `moolbase export notes.json`, `import notes.json --workspace copy` | Export and import into a new workspace. |
+| `moolbase archive sessions\|session\|search\|claims\|tool-output` | Read an existing compatible private SQLite conversation archive; requires separately imported data. |
+| `moolbase mcp --backend local --config` | Print local MCP configuration. Omit `--config` to serve stdio. |
+| `moolbase init`, `status`, `demo` | Optional native Docker pilot setup/status and Linux demo. |
+| `moolbase api PATH --method GET`, `api PATH --data JSON` | Call a running authenticated pilot HTTP server. POST is the default. |
+
+Use `moolbase --help` and each subcommand's `--help` for arguments. For example, `moolbase memory --dir my-db remember "Blue Lantern" --workspace harbor --collection projects`.
+
+### Optional HTTP MCP tools
+
+With a configured, running audit.4 pilot server, `moolbase mcp --backend http --config` prints the HTTP-backed MCP configuration. Its ten tools are `remember`, `recall`, `search_lattice`, `retrieve_bundle`, `retrieve_temporal`, `retrieve_explain`, `reason_dialectic`, `reason_hypokosh`, `inspect` and `validate_server`. Reasoning outputs are evidence-qualified hypotheses. The HTTP backend has its own database; local setup uses embedded memory.
+
+For example, use `moolbase api /v1/admin/inspect --method GET` and `moolbase api /v1/admin/validate`. See the [HTTP API reference](https://moolbase.rasvai.com/api) for further endpoints and request bodies.
 
 ## What happens when a user corrects a preference?
 

@@ -1,6 +1,6 @@
 # Local memory data model
 
-The local MCP adapter in the **0.4.1 release** exposes eight tools. PyPI 0.4.0 and the optional HTTP adapter expose only `remember` and `recall`. Existing 0.4.0 notes open in the default workspace, in the `notes` collection, at revision 1.
+The local MCP adapter in the **0.4.4 release** exposes 12 tools. The optional HTTP adapter exposes [10 pilot tools](../README.md#optional-http-mcp-tools). Existing 0.4.0 notes open in the default workspace, in the `notes` collection, at revision 1.
 
 ## Start with one note
 
@@ -30,13 +30,13 @@ In Claude Code, start a new conversation connected to the same local installatio
 
 With an initially empty workspace, the view returns one match before the edit and zero afterward. The order still refers to the pickup revision. Its link shows `needs_review` because one endpoint changed.
 
-## Automatic identifier lookup (source build)
+## Automatic identifier lookup
 
 Store an identifier as a string attribute, for example `{"sku":"AB-12"}`. Then `recall(query="AB-12")` finds current memories with that exact, case-sensitive value on any attribute. The code must contain both an ASCII letter and a digit. Hyphens, periods, underscores and slashes are allowed. Collection and attribute filters still apply. Saved views use the same rule.
 
-If there are no matching current attributes within scope, recall falls back to keyword search. For a strict lookup that must return nothing on a miss, specify `attributes={"sku":"AB-12"}` without a query. This also distinguishes fields that share a code. Text-only records are not automatically tagged. On PyPI 0.4.3 use explicit attribute filters.
+If there are no matching current attributes within scope, recall falls back to keyword search. For a strict lookup that must return nothing on a miss, specify `attributes={"sku":"AB-12"}` without a query. This also distinguishes fields that share a code. Text-only records are not automatically tagged.
 
-## Fewer MCP round trips (source build)
+## Fewer MCP round trips
 
 For two or three independent lookups, pass an array to the local MCP tool. For example, `recall(query=["AB-12","XY-99"], limit=10)` makes one MCP request. Single queries keep their original JSON fields.
 
@@ -50,7 +50,7 @@ The examples use Python-style notation to show the MCP arguments. Supply the wor
 
 | Tool | Use |
 | --- | --- |
-| `remember(text, workspace, collection, attributes)` | Creates missing groups. The default collection is `notes`. Replaying the original text, collection and attributes returns the same ID in the published release; unreleased builds compare the current revision instead (see [Unreleased additions](#unreleased-additions)). It never rolls back later revisions. |
+| `remember(text, workspace, collection, attributes)` | Creates missing groups. The default collection is `notes`. Matching current text, collection and attributes returns the same ID. It never rolls back later revisions. |
 | `recall(query, limit, workspace, collection, attributes, view)` | A single code such as `AB-12` first matches any current string attribute exactly, newest first. Otherwise searches current text by keywords. Omit the query to browse recent memories. Omit the collection to search the entire workspace. All supplied attributes must match. Use a view instead of other filters. Defaults to 5. Requests above 10 are capped at 10 and report the applied limit in the response. |
 | `catalog(workspace)` | Lists workspaces, collection sizes and view definitions. Check `truncated` for lists larger than 100 entries. |
 | `get_memory(id, workspace)` | Reads the current memory and up to 50 incoming and outgoing links. Check `more_links`. |
@@ -61,9 +61,9 @@ The examples use Python-style notation to show the MCP arguments. Supply the wor
 
 Each note accepts up to 4096 UTF-8 bytes. Queries accept 1024 bytes. Use up to 32 attributes with at most 4096 bytes of encoded values combined. Attribute keys start with a letter and allow letters, digits, hyphens and underscores up to 48 characters. Boolean true and the string "true" are different filters.
 
-## Unreleased additions
+<a id="unreleased-additions"></a>
 
-These are in the source tree and are not in the published 0.4.3 package.
+## Additional tools and commands in 0.4.4
 
 | Tool or command | Behavior |
 |---|---|
