@@ -14,7 +14,7 @@ classifiers = ["Programming Language :: Python :: 3"]
 
 keywords = ["agent-memory", "provenance", "embedded-database", "evidence"]
 
-dependencies = ["mcp>=1.12,<2", "tomlkit>=0.12,<1"]
+dependencies = ["mcp>=1.12,<2", "tomlkit>=0.12,<1", "packaging>=24"]
 
 [project.urls]
 Homepage = "https://moolbase.rasvai.com/"

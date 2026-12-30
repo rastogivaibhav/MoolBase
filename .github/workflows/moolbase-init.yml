@@ -66,6 +66,35 @@ jobs:
           moolbase --help
           moolbase demo --help
           python -m unittest discover -s ../tests -p "test_moolbase_*.py" -v
+      - name: Verify in-place upgrade from 0.4.3
+        working-directory: wheels
+        shell: bash
+        run: |
+          python -m pip install moolbase==0.4.3
+          python - <<'PY'
+          import os, pathlib, shutil, subprocess, sys
+          from moolbase_installer.local import LocalMemory
+          import moolbase_installer.cli
+          root = pathlib.Path.cwd()
+          store = root / "upgrade-memory"
+          saved = LocalMemory(store).remember("upgrade persistence sentinel")
+          # Bootstrap the updater in the legacy installation, which has no update command.
+          # pip replaces this file and the native engine with the actual candidate wheel.
+          shutil.copyfile(root.parent / "moolbase_installer/cli.py", moolbase_installer.cli.__file__)
+          env = dict(os.environ, PIP_NO_INDEX="1", PIP_FIND_LINKS=str(root),
+                     PYTHONIOENCODING="cp1252")
+          result = subprocess.run(["moolbase", "update"], env=env, check=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                  timeout=180)
+          print(result.stdout)
+          assert "Upgrade check complete" in result.stdout
+          assert subprocess.check_output(["moolbase", "version"], text=True).strip() == "0.4.4"
+          subprocess.run([sys.executable, "-I", "-c",
+                          "from moolbase_installer.local import LocalMemory; import sys; "
+                          "db = LocalMemory(sys.argv[1]); "
+                          "assert db.get_memory(int(sys.argv[2]))['content'] == 'upgrade persistence sentinel'; "
+                          "assert db.validate()['valid']", str(store), str(saved["id"])], check=True)
+          PY
       - name: Check standalone Codex with read-only sandbox and manual approvals
         working-directory: wheels
         shell: bash

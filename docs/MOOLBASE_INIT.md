@@ -36,6 +36,9 @@ interpreter that launched the command. It does not remove the local database,
 workspace files or MCP configuration. Use `moolbase version` to inspect the
 installed package version.
 
+On Windows, the command starts an update process that waits for the CLI launcher
+to exit. Wait for the completion message before running setup again.
+
 Close the clients before changing their settings. To configure and test just Codex and Claude Code, run
 
 ```sh

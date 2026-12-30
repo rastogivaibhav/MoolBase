@@ -323,31 +323,68 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("version", "update"):
             import importlib.metadata
             import urllib.request
+            from packaging.version import Version
             try:
                 installed = importlib.metadata.version("moolbase")
             except importlib.metadata.PackageNotFoundError:
                 from . import __version__
-                installed = __version__ + " (source)"
+                installed = __version__
             if args.command == "version" and not args.check:
                 print(installed)
                 return 0
-            try:
-                with urllib.request.urlopen("https://pypi.org/pypi/moolbase/json", timeout=5) as response:
-                    latest = json.load(response)["info"]["version"]
-            except (OSError, KeyError, json.JSONDecodeError) as exc:
-                raise SetupError(f"Cannot check PyPI: {exc}") from None
             if args.command == "version" or args.check:
+                try:
+                    with urllib.request.urlopen("https://pypi.org/pypi/moolbase/json", timeout=5) as response:
+                        release = json.load(response)
+                    latest = release["info"]["version"]
+                    if getattr(args, "pre", False):
+                        latest = str(max(Version(v) for v, files in release["releases"].items()
+                                         if any(not f.get("yanked", False) for f in files)))
+                except (OSError, KeyError, ValueError) as exc:
+                    raise SetupError(f"Cannot check PyPI: {exc}") from None
                 print(json.dumps({"installed": installed, "latest": latest,
-                                  "update_available": installed != latest}, indent=2))
+                                  "update_available": Version(latest) > Version(installed)}, indent=2))
                 return 0
             command = [sys.executable, "-m", "pip", "install", "--upgrade", "moolbase"]
             if args.pre:
                 command.append("--pre")
-            print(f"Updating MoolBase {installed} → {latest} using {sys.executable}")
+            print(f"Checking for upgrades to MoolBase {installed} using {sys.executable}", flush=True)
+            if sys.platform == "win32" and Path(sys.argv[0]).suffix.lower() == ".exe":
+                # The Windows console launcher holds moolbase.exe open until
+                # this process exits. Wait for it before pip replaces the file.
+                worker = """
+import ctypes
+from ctypes import wintypes
+import subprocess
+import sys
+
+kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+kernel.OpenProcess.restype = wintypes.HANDLE
+kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+handle = kernel.OpenProcess(0x00100000, False, int(sys.argv[1]))
+if handle:
+    result = kernel.WaitForSingleObject(handle, 30000)
+    kernel.CloseHandle(handle)
+    if result != 0:
+        sys.exit("MoolBase launcher did not exit. Retry using python -m moolbase_installer update.")
+elif ctypes.get_last_error() != 87:
+    sys.exit("Cannot wait for MoolBase launcher. Retry using python -m moolbase_installer update.")
+result = subprocess.run(sys.argv[2:]).returncode
+if result == 0:
+    print("Upgrade check complete. Run moolbase setup --verify.")
+else:
+    print("Update failed. Check the pip error above.", file=sys.stderr)
+sys.exit(result)
+"""
+                subprocess.Popen([sys.executable, "-I", "-c", worker, str(os.getppid()), *command])
+                print("Update will finish after this launcher exits. Wait for the completion message.")
+                return 0
             completed = subprocess.run(command, check=False)
             if completed.returncode:
                 raise SetupError("Update failed. Try the printed pip command manually.")
-            print("Update complete. Run `moolbase setup --verify` to reconnect clients.")
+            print("Upgrade check complete. Run `moolbase setup --verify` to reconnect clients.")
         elif args.command == "setup":
             from .integration import setup as configure_clients
             configure_clients(args)
